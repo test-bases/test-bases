@@ -2381,39 +2381,31 @@ app = FastAPI(title="Quest Bot API", lifespan=lifespan)
 async def sleep_mode_check(request: Request, call_next):
     path = request.url.path
     
-    # 1. БЕЛЫЙ СПИСОК (Пропускаем служебные запросы без проверки базы)
-    if path.startswith(("/api/v1/admin", "/admin", "/api/v1/webhooks", "/public", "/favicon.ico", "/api/v1/bootstrap", "/api/v1/user/me")):
+    # 1. БЕЛЫЙ СПИСОК (добавили /api/v1/status и /api/v1/user/heartbeat)
+    if path.startswith((
+        "/api/v1/admin", "/admin", "/api/v1/webhooks", "/public", "/favicon.ico",
+        "/api/v1/bootstrap", "/api/v1/user/me", "/api/v1/status", "/api/v1/user/heartbeat"
+    )):
         return await call_next(request)
 
-    # 2. АВТО-ОБНОВЛЕНИЕ СТАТУСА ИЗ БАЗЫ (КЭШ 60 СЕКУНД)
+    # 2. АВТО-ОБНОВЛЕНИЕ СТАТУСА ИЗ БАЗЫ (снизили с 60 до 15 сек)
     now = time.time()
-    if (now - sleep_cache.get("last_checked", 0)) > 60: 
+    if (now - sleep_cache.get("last_checked", 0)) > 15:
         try:
-            # ИСПОЛЬЗУЕМ ГЛОБАЛЬНЫЙ КЛИЕНТ (Предполагается, что у вас есть функция get_supabase_client или глобальная переменная)
-            # Если глобальной нет, обязательно создайте её один раз при старте приложения
-            async with httpx.AsyncClient(
-                base_url=f"{SUPABASE_URL}/rest/v1",
-                headers={"apikey": SUPABASE_KEY, "Authorization": f"Bearer {SUPABASE_KEY}"},
-                timeout=5.0
-            ) as client: # <-- В ИДЕАЛЕ ЗАМЕНИТЬ ЭТО НА ВАШ ГЛОБАЛЬНЫЙ supabase_client
-                resp = await client.get("/settings", params={"key": "eq.sleep_mode", "select": "value"})
-                
-                if resp.status_code == 200:
-                    data_list = resp.json()
-                    if data_list:
-                        data = data_list[0].get("value", {})
-                        sleep_cache["is_sleeping"] = data.get("is_sleeping", False)
-                        sleep_cache["wake_up_at"] = data.get("wake_up_at")
-            
-            # Обновляем таймер даже при ошибке, чтобы не спамить БД каждую миллисекунду, если она легла
+            client = await get_supabase_client()
+            resp = await client.get("/settings", params={"key": "eq.sleep_mode", "select": "value"})
+            if resp.status_code == 200:
+                data_list = resp.json()
+                if data_list:
+                    data = data_list[0].get("value", {})
+                    sleep_cache["is_sleeping"] = data.get("is_sleeping", False)
+                    sleep_cache["wake_up_at"] = data.get("wake_up_at")
             sleep_cache["last_checked"] = now
         except Exception as e:
-            # Логируем, но не роняем запрос
             print(f"Ошибка обновления sleep_cache: {e}")
             sleep_cache["last_checked"] = now
 
     # 3. Таймер пробуждения (если задан)
-    # Вынес это ВЫШЕ проверки тех. режима, чтобы он сначала "проснулся", а потом пускал
     wake_up = sleep_cache.get("wake_up_at")
     if wake_up and now > wake_up:
         sleep_cache["is_sleeping"] = False
@@ -2421,21 +2413,18 @@ async def sleep_mode_check(request: Request, call_next):
 
     # 4. ПРОВЕРКА ТЕХ. РЕЖИМА
     if sleep_cache.get("is_sleeping"):
-        # Проверяем "пропуск" админа (Cookie или параметр в ссылке)
         has_bypass = (
             request.query_params.get("admin_bypass") == "1" or 
             request.cookies.get("maintenance_bypass") == "1"
         )
 
         if not has_bypass:
-            # Если это API (и это не белый список)
             if path.startswith("/api/"):
-                 return JSONResponse(
-                    status_code=200, 
-                    content={"maintenance": True, "detail": "Maintenance Mode"}
-                 )
-            
-            # Если это обычная страница (не главная) -> РЕДИРЕКТ
+                return JSONResponse(
+                    status_code=200,
+                    content={"maintenance": True, "detail": "Maintenance Mode"},
+                    headers={"Cache-Control": "no-store"},
+                )
             if path not in ["/", "/index.html"]:
                 return RedirectResponse(url="/")
 
@@ -5687,6 +5676,11 @@ async def resolve_active_promo_banners(global_settings: dict, supabase: httpx.As
                 item["max_activations"] = st["max"]
 
     return active_list
+
+class LayoutSaveRequest(BaseModel):
+    initData: str
+    platform: str = "tg"
+    layout: Any
 
 # ============================== КЭШИРОВАНИЕ И СТАТУС ==============================
 NO_CACHE_HEADERS = {
