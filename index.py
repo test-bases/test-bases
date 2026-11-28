@@ -5712,6 +5712,12 @@ class AppVersionBumpRequest(InitDataRequest):
     version: str = ""
 
 
+class LayoutSaveRequest(BaseModel):
+    initData: str
+    platform: str = "tg"
+    layout: Any
+
+
 class WelcomeClaimRequest(BaseModel):
     initData: str = ""
     platform: str = "tg"
@@ -5824,7 +5830,7 @@ async def get_system_status(
 ):
     """Сверхлёгкая проверка техрежима и версии кэша перед рендером главной."""
     app_ver = await _get_app_version(supabase)
-    is_maint = _is_sleeping() and (uid not in ADMIN_IDS)
+    is_maint = (await _is_sleeping(supabase)) and (uid not in ADMIN_IDS)
     return _no_cache_json({"maintenance": is_maint, "app_version": app_ver})
 
 
@@ -5918,7 +5924,7 @@ async def get_bootstrap_data(
 
     # --- ГОСТЕВОЙ РЕЖИМ ---
     if not user_info:
-        if _is_sleeping():
+        if await _is_sleeping(supabase):
             return _no_cache_json({"maintenance": True, "detail": "Maintenance Mode"})
 
         s_res, admin_res, c_res, r_res, a_res, streak_conf_res = await asyncio.gather(
@@ -5980,7 +5986,7 @@ async def get_bootstrap_data(
     photo_url = user_info.get("photo_url")
     is_admin = telegram_id in ADMIN_IDS
 
-    if _is_sleeping() and not is_admin:
+    if await _is_sleeping(supabase) and not is_admin:
         return _no_cache_json({"maintenance": True, "detail": "Maintenance Mode"})
 
     if platform != "vk":
@@ -6196,7 +6202,7 @@ async def get_current_user_data(
         return _no_cache_json({"is_guest": True})
 
     telegram_id = user_info["id"]
-    if _is_sleeping() and telegram_id not in ADMIN_IDS:
+    if await _is_sleeping(supabase) and telegram_id not in ADMIN_IDS:
         return _no_cache_json({"detail": "Ботик спит 😴", "maintenance": True}, status_code=503)
 
     client_ip = _client_ip(request)
@@ -6307,7 +6313,7 @@ async def user_heartbeat(
         return _no_cache_json({"is_active": False})
 
     # Мгновенный техрежим во время активной сессии
-    if _is_sleeping() and telegram_id not in ADMIN_IDS:
+    if await _is_sleeping(supabase) and telegram_id not in ADMIN_IDS:
         return _no_cache_json({"maintenance": True, "is_active": False})
 
     now = time.time()
