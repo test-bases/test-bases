@@ -39705,7 +39705,8 @@ def fill_missing_quest_data(quests: List[Dict[str, Any]]) -> List[Dict[str, Any]
 # ==========================================
 # 🌐 РАЗДАЧА ФРОНТЕНДА И РОУТИНГ (ЗАМЕНА VERCEL.JSON)
 # ==========================================
-app.mount("/public", StaticFiles(directory=TEMPLATES_DIR), name="public")
+if TEMPLATES_DIR.exists():
+    app.mount("/public", StaticFiles(directory=TEMPLATES_DIR), name="public")
 if (TEMPLATES_DIR / "static").exists():
     app.mount("/static", StaticFiles(directory=TEMPLATES_DIR / "static"), name="static")
 
