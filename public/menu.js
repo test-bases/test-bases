@@ -1084,7 +1084,9 @@ async function main() {
         // 1. Быстрый шлюз техрежима и автосброс кэша по версии с сервера
         const fastStatus = await statusPromise;
         if (fastStatus?.reloading) return;
-        if (fastStatus?.maintenance) {
+        // В браузере с Twitch-токеном ждём вердикта /bootstrap (там проверяется is_admin по JWT)
+        const hasWebToken = Boolean(isBrowserMode && AppCache.getRaw('tg_web_auth_token'));
+        if (fastStatus?.maintenance && !hasWebToken) {
             showMaintenanceScreen();
             return;
         }
