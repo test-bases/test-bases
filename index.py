@@ -5689,7 +5689,6 @@ NO_CACHE_HEADERS = {
     "Expires": "0",
 }
 
-# Автоматически подхватывает хэш коммита на Render (основа) и Vercel (тест)
 DEPLOY_BUILD_ID = (
     os.getenv("RENDER_GIT_COMMIT")
     or os.getenv("VERCEL_GIT_COMMIT_SHA")
@@ -5698,6 +5697,7 @@ DEPLOY_BUILD_ID = (
 
 APP_VERSION_CACHE = {"db_version": "1", "timestamp": 0.0}
 APP_VERSION_CACHE_TTL = 15
+SLEEP_CHECK_TTL = 15
 
 HEARTBEAT_DB_CACHE = {}
 DB_WRITE_INTERVAL = 45
@@ -5706,6 +5706,7 @@ GAME_STATUS_CACHE = {"data": None, "timestamp": 0.0}
 CACHE_TTL = 10
 
 _TG_API_CLIENT: httpx.AsyncClient | None = None
+_TG_API_LOOP = None
 
 
 class AppVersionBumpRequest(InitDataRequest):
@@ -5748,7 +5749,37 @@ def _client_ip(request: Request) -> str:
     return raw.split(",")[0].strip() if raw else ""
 
 
-SLEEP_CHECK_TTL = 15
+def _resolve_auth(request_data: InitDataRequest) -> tuple[dict | None, int | None]:
+    """Единая авторизация TG / Web JWT / VK для /user/me и /heartbeat."""
+    if getattr(request_data, "platform", "tg") == "vk":
+        user_info = is_valid_vk_query(request_data.initData, VK_APP_SECRET)
+        if user_info and "id" in user_info:
+            return user_info, -1 * abs(int(user_info["id"]))
+        return None, None
+    user_info = is_valid_init_data(request_data.initData, ALL_VALID_TOKENS)
+    if user_info and "id" in user_info:
+        return user_info, int(user_info["id"])
+    return None, None
+
+
+def _parse_wake_up_ts(wake_up) -> float | None:
+    if wake_up is None:
+        return None
+    if isinstance(wake_up, (int, float)):
+        return float(wake_up)
+    if isinstance(wake_up, str):
+        s = wake_up.strip()
+        if not s:
+            return None
+        try:
+            return float(s)
+        except ValueError:
+            try:
+                return datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
+            except Exception:
+                return None
+    return None
+
 
 async def _is_sleeping(supabase: httpx.AsyncClient) -> bool:
     now = time.time()
@@ -5764,8 +5795,8 @@ async def _is_sleeping(supabase: httpx.AsyncClient) -> bool:
             pass
         sleep_cache["last_checked"] = now
 
-    wake_up = sleep_cache.get("wake_up_at")
-    if wake_up and now > wake_up:
+    wake_ts = _parse_wake_up_ts(sleep_cache.get("wake_up_at"))
+    if wake_ts is not None and now > wake_ts:
         sleep_cache["is_sleeping"] = False
         sleep_cache["wake_up_at"] = None
 
@@ -5780,6 +5811,13 @@ def _format_app_version(db_version) -> str:
 def get_current_app_version_sync() -> str:
     """Текущая версия для подстановки в HTML (?v=...) без походов в БД."""
     return _format_app_version(APP_VERSION_CACHE["db_version"])
+
+
+def _update_app_version_from_settings(global_settings: dict):
+    raw_ver = global_settings.get("app_version")
+    if raw_ver is not None:
+        APP_VERSION_CACHE["db_version"] = str(raw_ver).strip() or "1"
+        APP_VERSION_CACHE["timestamp"] = time.time()
 
 
 async def _get_app_version(supabase: httpx.AsyncClient, force: bool = False) -> str:
@@ -5799,12 +5837,12 @@ async def _get_app_version(supabase: httpx.AsyncClient, force: bool = False) -> 
 
 def _extract_raffles_premium(row: dict) -> tuple[bool, object, int]:
     prem_until = row.get("raffles_premium_until")
-    is_active = bool(row.get("has_raffles_premium", False))
+    is_active = False
     if prem_until:
         try:
             is_active = datetime.fromisoformat(str(prem_until).replace("Z", "+00:00")) > datetime.now(timezone.utc)
         except Exception:
-            pass
+            is_active = bool(row.get("has_raffles_premium", False))
     return is_active, prem_until, int(row.get("free_raffle_passes") or 0)
 
 
@@ -5860,9 +5898,12 @@ async def bump_app_version(
 
 # ============================== WELCOME / ПРОВЕРКА ЧАТА И КАНАЛА ==============================
 def _get_tg_api_client() -> httpx.AsyncClient:
-    global _TG_API_CLIENT
-    if _TG_API_CLIENT is None or _TG_API_CLIENT.is_closed:
+    """На Render переиспользует keep-alive клиент; на Vercel пересоздаёт при смене event loop."""
+    global _TG_API_CLIENT, _TG_API_LOOP
+    cur_loop = asyncio.get_running_loop()
+    if _TG_API_CLIENT is None or _TG_API_CLIENT.is_closed or _TG_API_LOOP is not cur_loop:
         _TG_API_CLIENT = httpx.AsyncClient(timeout=5.0)
+        _TG_API_LOOP = cur_loop
     return _TG_API_CLIENT
 
 
@@ -5942,8 +5983,7 @@ async def get_bootstrap_data(
             {i["key"]: i.get("value") for i in s_data if isinstance(i, dict) and "key" in i}
             if isinstance(s_data, list) else {}
         )
-        APP_VERSION_CACHE["db_version"] = str(global_settings.get("app_version") or "1")
-        APP_VERSION_CACHE["timestamp"] = time.time()
+        _update_app_version_from_settings(global_settings)
 
         menu_content = dict(_first_row(_safe_json(admin_res), {}))
         menu_content["coins_purchases_enabled"] = global_settings.get("coins_purchases_enabled", True)
@@ -6046,8 +6086,7 @@ async def get_bootstrap_data(
             {i["key"]: i.get("value") for i in s_data if isinstance(i, dict) and "key" in i}
             if isinstance(s_data, list) else {}
         )
-        APP_VERSION_CACHE["db_version"] = str(global_settings.get("app_version") or "1")
-        APP_VERSION_CACHE["timestamp"] = time.time()
+        _update_app_version_from_settings(global_settings)
 
         menu_content = db_data.get("admin_settings") or {}
         if not isinstance(menu_content, dict):
@@ -6100,9 +6139,10 @@ async def get_bootstrap_data(
                 user_data["equipped_title"] = inner.get("title")
                 user_data["equipped_glow"] = inner.get("glow_color")
 
-        gift_available = True
+        gift_available = False
         user_msg_row = _first_row(_safe_json(balance_res, []), {})
         if user_msg_row:
+            gift_available = True
             user_data["balance"] = user_msg_row.get("bot_t_coins", 0) / 100.0
             user_data["tickets"] = user_msg_row.get("tickets", 0)
             user_data["last_grind_at"] = user_msg_row.get("last_grind_at") or user_data.get("last_grind_at")
@@ -6197,18 +6237,18 @@ async def get_current_user_data(
     background_tasks: BackgroundTasks,
     supabase: httpx.AsyncClient = Depends(get_supabase_client),
 ):
-    user_info = is_valid_init_data(request_data.initData, ALL_VALID_TOKENS)
-    if not user_info or "id" not in user_info:
+    user_info, telegram_id = _resolve_auth(request_data)
+    if not user_info or not telegram_id:
         return _no_cache_json({"is_guest": True})
 
-    telegram_id = user_info["id"]
     if await _is_sleeping(supabase) and telegram_id not in ADMIN_IDS:
         return _no_cache_json({"detail": "Ботик спит 😴", "maintenance": True}, status_code=503)
 
     client_ip = _client_ip(request)
     device_id = request.headers.get("X-Device-Id")
     platform_type = request.headers.get("X-Platform-Type") or getattr(request_data, "platform_type", None)
-    background_tasks.add_task(silent_update_twitch_user, telegram_id)
+    if getattr(request_data, "platform", "tg") != "vk":
+        background_tasks.add_task(silent_update_twitch_user, telegram_id)
 
     try:
         settings_task = asyncio.gather(
@@ -6297,22 +6337,10 @@ async def user_heartbeat(
     request_data: InitDataRequest,
     supabase: httpx.AsyncClient = Depends(get_supabase_client),
 ):
-    user_info = None
-    telegram_id = None
-
-    if request_data.platform == "vk":
-        user_info = is_valid_vk_query(request_data.initData, VK_APP_SECRET)
-        if user_info and "id" in user_info:
-            telegram_id = -1 * abs(user_info["id"])
-    else:
-        user_info = is_valid_init_data(request_data.initData, ALL_VALID_TOKENS)
-        if user_info and "id" in user_info:
-            telegram_id = user_info["id"]
-
+    user_info, telegram_id = _resolve_auth(request_data)
     if not user_info or not telegram_id:
         return _no_cache_json({"is_active": False})
 
-    # Мгновенный техрежим во время активной сессии
     if await _is_sleeping(supabase) and telegram_id not in ADMIN_IDS:
         return _no_cache_json({"maintenance": True, "is_active": False})
 
