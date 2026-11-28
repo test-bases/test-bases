@@ -5312,18 +5312,6 @@ class WelcomeClaimRequest(BaseModel):
     completed_extra_ids: list[str] = []
 
 
-@app.post("/api/v1/welcome/check_tg")
-async def check_welcome_tg(
-    user_info: dict = Depends(multi_acc_protection),
-):
-    telegram_id = int(user_info.get("id"))
-    in_channel, in_chat = await asyncio.gather(
-        check_tg_membership(telegram_id, WELCOME_TG_CHANNEL),
-        check_tg_membership(telegram_id, WELCOME_TG_CHAT),
-    )
-    return {"in_channel": in_channel, "in_chat": in_chat}
-
-
 class WelcomeAdminSaveRequest(BaseModel):
     initData: str = ""
     platform: str = "tg"
@@ -5700,9 +5688,211 @@ async def resolve_active_promo_banners(global_settings: dict, supabase: httpx.As
 
     return active_list
 
-# =================================================================
-# ТВОЙ ЭНДПОИНТ (ИЗМЕНЕННЫЙ С ПОДДЕРЖКОЙ ПОДПИСКИ РОЗЫГРЫШЕЙ + АПГРЕЙД КЕЙСОВ)
-# =================================================================
+# ============================== КЭШИРОВАНИЕ И СТАТУС ==============================
+NO_CACHE_HEADERS = {
+    "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+    "Pragma": "no-cache",
+    "Expires": "0",
+}
+
+# Автоматически подхватывает хэш коммита на Render (основа) и Vercel (тест)
+DEPLOY_BUILD_ID = (
+    os.getenv("RENDER_GIT_COMMIT")
+    or os.getenv("VERCEL_GIT_COMMIT_SHA")
+    or ""
+)[:7]
+
+APP_VERSION_CACHE = {"db_version": "1", "timestamp": 0.0}
+APP_VERSION_CACHE_TTL = 15
+
+HEARTBEAT_DB_CACHE = {}
+DB_WRITE_INTERVAL = 45
+
+GAME_STATUS_CACHE = {"data": None, "timestamp": 0.0}
+CACHE_TTL = 10
+
+_TG_API_CLIENT: httpx.AsyncClient | None = None
+
+
+class AppVersionBumpRequest(InitDataRequest):
+    version: str = ""
+
+
+class WelcomeClaimRequest(BaseModel):
+    initData: str = ""
+    platform: str = "tg"
+    completed_extra_ids: list[str] = []
+
+
+def _no_cache_json(content: dict, status_code: int = 200) -> JSONResponse:
+    return JSONResponse(status_code=status_code, content=content, headers=NO_CACHE_HEADERS)
+
+
+def _safe_json(res, default=None):
+    if isinstance(res, Exception) or getattr(res, "status_code", 500) != 200:
+        return default
+    try:
+        return res.json()
+    except Exception:
+        return default
+
+
+def _first_row(data, default=None):
+    if isinstance(data, list):
+        return data[0] if data else default
+    return data if isinstance(data, dict) else default
+
+
+def _client_ip(request: Request) -> str:
+    raw = request.headers.get("X-Forwarded-For") or (request.client.host if request.client else "")
+    return raw.split(",")[0].strip() if raw else ""
+
+
+def _is_sleeping() -> bool:
+    return bool(sleep_cache.get("is_sleeping"))
+
+
+def _format_app_version(db_version) -> str:
+    v = str(db_version or "1").strip() or "1"
+    return f"{DEPLOY_BUILD_ID}-{v}" if DEPLOY_BUILD_ID else v
+
+
+def get_current_app_version_sync() -> str:
+    """Текущая версия для подстановки в HTML (?v=...) без походов в БД."""
+    return _format_app_version(APP_VERSION_CACHE["db_version"])
+
+
+async def _get_app_version(supabase: httpx.AsyncClient, force: bool = False) -> str:
+    now = time.time()
+    if not force and (now - APP_VERSION_CACHE["timestamp"] < APP_VERSION_CACHE_TTL):
+        return _format_app_version(APP_VERSION_CACHE["db_version"])
+    try:
+        res = await supabase.get("/settings", params={"key": "eq.app_version", "select": "value"})
+        row = _first_row(_safe_json(res, []), {})
+        if row and row.get("value") is not None:
+            APP_VERSION_CACHE["db_version"] = str(row["value"]).strip() or "1"
+        APP_VERSION_CACHE["timestamp"] = now
+    except Exception:
+        pass
+    return _format_app_version(APP_VERSION_CACHE["db_version"])
+
+
+def _extract_raffles_premium(row: dict) -> tuple[bool, object, int]:
+    prem_until = row.get("raffles_premium_until")
+    is_active = bool(row.get("has_raffles_premium", False))
+    if prem_until:
+        try:
+            is_active = datetime.fromisoformat(str(prem_until).replace("Z", "+00:00")) > datetime.now(timezone.utc)
+        except Exception:
+            pass
+    return is_active, prem_until, int(row.get("free_raffle_passes") or 0)
+
+
+async def safe_update_last_active(telegram_id: int):
+    try:
+        client = await get_background_client()
+        await client.patch(
+            "/users",
+            params={"telegram_id": f"eq.{telegram_id}"},
+            json={"last_active": datetime.now(timezone.utc).isoformat(), "is_online": True},
+            timeout=5.0,
+        )
+    except httpx.HTTPError:
+        pass
+    except Exception as e:
+        logging.error(f"Background heartbeat write failed: {e}")
+
+
+@app.get("/api/v1/status")
+async def get_system_status(
+    uid: int = 0,
+    supabase: httpx.AsyncClient = Depends(get_supabase_client),
+):
+    """Сверхлёгкая проверка техрежима и версии кэша перед рендером главной."""
+    app_ver = await _get_app_version(supabase)
+    is_maint = _is_sleeping() and (uid not in ADMIN_IDS)
+    return _no_cache_json({"maintenance": is_maint, "app_version": app_ver})
+
+
+@app.post("/api/v1/admin/app_version/bump")
+async def bump_app_version(
+    req: AppVersionBumpRequest,
+    supabase: httpx.AsyncClient = Depends(get_supabase_client),
+):
+    """(Админ) Принудительно обновляет версию кэша в БД для всех юзеров без деплоя."""
+    user_info = is_valid_init_data(req.initData, ALL_VALID_TOKENS)
+    if not user_info or user_info.get("id") not in ADMIN_IDS:
+        raise HTTPException(status_code=403, detail="Доступ запрещен")
+
+    new_ver = req.version.strip() or str(int(time.time()))
+    resp = await supabase.post(
+        "/settings",
+        json={"key": "app_version", "value": new_ver},
+        headers={"Prefer": "resolution=merge-duplicates"},
+    )
+    if resp.status_code not in (200, 201, 204):
+        raise HTTPException(status_code=500, detail="Не удалось обновить версию в БД")
+
+    APP_VERSION_CACHE["db_version"] = new_ver
+    APP_VERSION_CACHE["timestamp"] = time.time()
+    return _no_cache_json({"success": True, "app_version": _format_app_version(new_ver)})
+
+
+# ============================== WELCOME / ПРОВЕРКА ЧАТА И КАНАЛА ==============================
+def _get_tg_api_client() -> httpx.AsyncClient:
+    global _TG_API_CLIENT
+    if _TG_API_CLIENT is None or _TG_API_CLIENT.is_closed:
+        _TG_API_CLIENT = httpx.AsyncClient(timeout=5.0)
+    return _TG_API_CLIENT
+
+
+async def _check_tg_membership_detailed(user_id: int, chat_id: str) -> tuple[bool, bool]:
+    """Возвращает (is_member, api_error). Учитывает статус restricted + is_member=True."""
+    if not WELCOME_BOT_TOKEN or not chat_id:
+        return False, True
+    url = f"https://api.telegram.org/bot{WELCOME_BOT_TOKEN}/getChatMember"
+    try:
+        client = _get_tg_api_client()
+        resp = await client.get(url, params={"chat_id": chat_id, "user_id": user_id})
+        if resp.status_code != 200:
+            logging.warning(f"[WELCOME] Telegram API {resp.status_code} для {chat_id}/{user_id}: {resp.text[:200]}")
+            return False, True
+
+        result = resp.json().get("result") or {}
+        status = result.get("status", "")
+        if status in ("member", "administrator", "creator"):
+            return True, False
+        if status == "restricted":
+            return bool(result.get("is_member")), False
+        return False, False
+    except Exception as e:
+        logging.warning(f"[WELCOME] Ошибка проверки {chat_id} для {user_id}: {e}")
+        return False, True
+
+
+async def check_tg_membership(user_id: int, chat_id: str) -> bool:
+    """Обратная совместимость: возвращает bool (используется в welcome/claim и т.д.)."""
+    is_member, _ = await _check_tg_membership_detailed(user_id, chat_id)
+    return is_member
+
+
+@app.post("/api/v1/welcome/check_tg")
+async def check_welcome_tg(
+    user_info: dict = Depends(multi_acc_protection),
+):
+    telegram_id = int(user_info.get("id"))
+    (in_channel, err_ch), (in_chat, err_chat) = await asyncio.gather(
+        _check_tg_membership_detailed(telegram_id, WELCOME_TG_CHANNEL),
+        _check_tg_membership_detailed(telegram_id, WELCOME_TG_CHAT),
+    )
+    return _no_cache_json({
+        "in_channel": in_channel,
+        "in_chat": in_chat,
+        "api_error": bool(err_ch or err_chat),
+    })
+
+
+# ============================== BOOTSTRAP / USER ME / HEARTBEAT ==============================
 @app.post("/api/v1/bootstrap")
 async def get_bootstrap_data(
     request: Request,
@@ -5712,404 +5902,166 @@ async def get_bootstrap_data(
 ):
     platform = getattr(req, "platform", "tg")
 
-    # =================================================================
-    # 🌐 ГОСТЕВОЙ РЕЖИМ (Браузер без авторизации)
-    # =================================================================
+    # --- ГОСТЕВОЙ РЕЖИМ ---
     if not user_info:
-        settings_task = supabase.get("/settings")
-        admin_task = supabase.get("/admin_settings", params={"limit": 1})
-        cauldron_task = supabase.get("/cauldron", params={"limit": 1})
-        raffles_task = supabase.get("/raffles", params={"status": "eq.active"})
-        auctions_task = supabase.post(
-            "/rpc/get_public_auctions_for_user", json={"p_user_id": 0}
-        )
-        streak_config_task = supabase.get(
-            "/streak_rewards_config", params={"order": "step_target.asc"}
+        if _is_sleeping():
+            return _no_cache_json({"maintenance": True, "detail": "Maintenance Mode"})
+
+        s_res, admin_res, c_res, r_res, a_res, streak_conf_res = await asyncio.gather(
+            supabase.get("/settings"),
+            supabase.get("/admin_settings", params={"limit": 1}),
+            supabase.get("/cauldron", params={"limit": 1}),
+            supabase.get("/raffles", params={"status": "eq.active"}),
+            supabase.post("/rpc/get_public_auctions_for_user", json={"p_user_id": 0}),
+            supabase.get("/streak_rewards_config", params={"order": "step_target.asc"}),
+            return_exceptions=True,
         )
 
-        s_res, admin_res, c_res, r_res, a_res, streak_conf_res = (
-            await asyncio.gather(
-                settings_task,
-                admin_task,
-                cauldron_task,
-                raffles_task,
-                auctions_task,
-                streak_config_task,
-                return_exceptions=True,
-            )
+        s_data = _safe_json(s_res, [])
+        global_settings = (
+            {i["key"]: i.get("value") for i in s_data if isinstance(i, dict) and "key" in i}
+            if isinstance(s_data, list) else {}
         )
+        APP_VERSION_CACHE["db_version"] = str(global_settings.get("app_version") or "1")
+        APP_VERSION_CACHE["timestamp"] = time.time()
 
-        global_settings = {}
-        if (
-            not isinstance(s_res, Exception)
-            and getattr(s_res, "status_code", 500) == 200
-        ):
-            s_data = s_res.json()
-            if isinstance(s_data, list):
-                global_settings = {
-                    item.get("key"): item.get("value")
-                    for item in s_data
-                    if "key" in item
-                }
-
-        menu_content = {}
-        if (
-            not isinstance(admin_res, Exception)
-            and getattr(admin_res, "status_code", 500) == 200
-        ):
-            a_data = admin_res.json()
-            if isinstance(a_data, list) and len(a_data) > 0:
-                menu_content = a_data[0]
-            elif isinstance(a_data, dict):
-                menu_content = a_data
-
-        menu_content["coins_purchases_enabled"] = global_settings.get(
-            "coins_purchases_enabled", True
-        )
-        menu_content["grind_enabled"] = global_settings.get(
-            "grind_enabled", True
-        )
-
-        cauldron_data = {"is_visible_to_users": False}
-        if (
-            not isinstance(c_res, Exception)
-            and getattr(c_res, "status_code", 500) == 200
-        ):
-            c_data = c_res.json()
-            if isinstance(c_data, list) and len(c_data) > 0:
-                cauldron_data = c_data[0]
-            elif isinstance(c_data, dict):
-                cauldron_data = c_data
-
-        raffles_list = (
-            r_res.json()
-            if not isinstance(r_res, Exception)
-            and getattr(r_res, "status_code", 500) == 200
-            else []
-        )
-        auctions_list = (
-            a_res.json()
-            if not isinstance(a_res, Exception)
-            and getattr(a_res, "status_code", 500) == 200
-            else []
-        )
-        streak_config = (
-            streak_conf_res.json()
-            if not isinstance(streak_conf_res, Exception)
-            and getattr(streak_conf_res, "status_code", 500) == 200
-            else []
-        )
+        menu_content = dict(_first_row(_safe_json(admin_res), {}))
+        menu_content["coins_purchases_enabled"] = global_settings.get("coins_purchases_enabled", True)
+        menu_content["grind_enabled"] = global_settings.get("grind_enabled", True)
 
         promo_banners = await resolve_active_promo_banners(global_settings, supabase)
 
-        return {
+        return _no_cache_json({
+            "maintenance": False,
+            "app_version": get_current_app_version_sync(),
             "user": {
-                "id": None,
-                "telegram_id": None,
-                "full_name": "Гость",
+                "id": None, "telegram_id": None, "full_name": "Гость",
                 "photo_url": "https://placehold.co/64x64/2c2c2e/FFD700?text=G",
-                "tickets": 0,
-                "balance": 0,
-                "trust_level": "gray",
-                "trust_score": 30,
-                "last_grind_at": None,
-                "last_free_ticket_claimed_at": None,
-                "streak_days": 1,
-                "has_raffles_premium": False,
-                "raffles_premium_until": None,
-                "free_raffle_passes": 0,
-                "challenge": None,
+                "tickets": 0, "balance": 0, "trust_level": "gray", "trust_score": 30,
+                "last_grind_at": None, "last_free_ticket_claimed_at": None, "streak_days": 1,
+                "has_raffles_premium": False, "raffles_premium_until": None,
+                "free_raffle_passes": 0, "challenge": None,
             },
             "challenge": None,
             "menu": menu_content,
             "promo_banners": promo_banners,
             "quests": [],
-            "weekly_goals": {
-                "goals": [],
-                "system_enabled": menu_content.get(
-                    "weekly_goals_enabled", False
-                ),
-            },
-            "cauldron": cauldron_data,
-            "auctions": auctions_list,
-            "raffles": raffles_list,
+            "weekly_goals": {"goals": [], "system_enabled": menu_content.get("weekly_goals_enabled", False)},
+            "cauldron": _first_row(_safe_json(c_res), {"is_visible_to_users": False}),
+            "auctions": _safe_json(a_res, []),
+            "raffles": _safe_json(r_res, []),
             "my_active_cases": [],
             "unread_notifications": 0,
             "gift_available": False,
             "p2p_trades": [],
             "matrix_quest": None,
-            "streak_config": streak_config,
-            "user_streak": {
-                "total_streak": 0,
-                "visual_tier": 0,
-                "current_week_str": "",
-            },
+            "streak_config": _safe_json(streak_conf_res, []),
+            "user_streak": {"total_streak": 0, "visual_tier": 0, "current_week_str": ""},
             "case_upgrade_rules": [],
             "active_case_upgrade": None,
-        }
+        })
 
-    # =================================================================
-    # 👤 АВТОРИЗОВАННЫЙ РЕЖИМ
-    # =================================================================
+    # --- АВТОРИЗОВАННЫЙ РЕЖИМ ---
     telegram_id = user_info.get("id")
     photo_url = user_info.get("photo_url")
-
     is_admin = telegram_id in ADMIN_IDS
-    if sleep_cache["is_sleeping"] and not is_admin:
-        return JSONResponse(
-            status_code=200,
-            content={"maintenance": True, "detail": "Maintenance Mode"},
-        )
+
+    if _is_sleeping() and not is_admin:
+        return _no_cache_json({"maintenance": True, "detail": "Maintenance Mode"})
 
     if platform != "vk":
         asyncio.create_task(silent_update_twitch_user(telegram_id))
 
     try:
-        raw_full_name = f"{user_info.get('first_name', '')} {user_info.get('last_name', '')}".strip()
-        full_name_tg = clean_user_name_text(raw_full_name)
+        full_name_tg = clean_user_name_text(f"{user_info.get('first_name', '')} {user_info.get('last_name', '')}".strip())
         username_tg = user_info.get("username")
-
-        client_ip = request.headers.get("X-Forwarded-For", request.client.host)
-        if client_ip:
-            client_ip = client_ip.split(",")[0].strip()
+        client_ip = _client_ip(request)
         device_id = request.headers.get("X-Device-Id")
-        platform_type = request.headers.get("X-Platform-Type")
-
-        rpc_task = supabase.post(
-            "/rpc/get_bootstrap_all_data",
-            json={
-                "p_telegram_id": telegram_id,
-                "p_username": username_tg,
-                "p_full_name": full_name_tg,
-                "p_photo_url": photo_url,
-                "p_client_ip": client_ip,
-                "p_device_id": device_id,
-                "p_platform_type": platform_type,
-            },
-        )
-
-        notifs_task = supabase.get(
-            "/in_app_notifications",
-            params={
-                "user_id": f"eq.{telegram_id}",
-                "is_read": "is.false",
-                "select": "id",
-            },
-        )
-        p2p_task = supabase.get(
-            "/p2p_trades",
-            params={"user_id": f"eq.{telegram_id}", "order": "created_at.desc"},
-        )
-        # 👇 ДОБАВЛЕНЫ ПОЛЯ ПОДПИСКИ РОЗЫГРЫШЕЙ И СЧЕТЧИКИ СООБЩЕНИЙ ДЛЯ АПГРЕЙДА 👇
-        balance_task = supabase.get(
-            "/users",
-            params={
-                "telegram_id": f"eq.{telegram_id}",
-                "select": (
-                    "bot_t_coins, tickets, last_new_year_gift_at, last_grind_at, last_free_ticket_claimed_at, streak_days, has_raffles_premium, raffles_premium_until, free_raffle_passes, total_message_count, telegram_total_message_count"
-                ),
-            },
-        )
-        auctions_task = supabase.post(
-            "/rpc/get_public_auctions_for_user",
-            json={"p_user_id": telegram_id},
-        )
-        matrix_task = supabase.get(
-            "/event_matrix_quest", params={"user_id": f"eq.{telegram_id}"}
-        )
-
-        coupons_task = supabase.get(
-            "/cs_codes",
-            params={
-                "or": (
-                    f"(activated_by_ids.cs.{{{telegram_id}}},assigned_to.eq.{telegram_id})"
-                ),
-                "is_active": "eq.true",
-                "select": (
-                    "code, target_case_name, activated_by_ids, used_by_ids, assigned_to, bypass_lock"
-                ),
-            },
-        )
-
-        equipped_ach_task = supabase.get(
-            "/user_achievements",
-            params={
-                "telegram_id": f"eq.{telegram_id}",
-                "select": "*, achievements(title,glow_color)",
-            },
-        )
-        settings_task = supabase.get("/settings")
-        counters_task = supabase.post(
-            "/rpc/get_user_case_counters", json={"p_user_id": telegram_id}
-        )
-        constructor_task = supabase.post(
-            "/rpc/get_user_constructor_state", json={"p_user_id": telegram_id}
-        )
-        streak_config_task = supabase.get(
-            "/streak_rewards_config", params={"order": "step_target.asc"}
-        )
-        raffle_parts_task = supabase.get(
-            "/raffle_participants",
-            params={"user_id": f"eq.{telegram_id}", "select": "raffle_id"},
-        )
-        daily_challenge_task = get_or_sync_daily_challenge(telegram_id, supabase)
-        user_streak_task = calculate_user_streak(telegram_id, supabase)
-        upgrade_rules_task = supabase.get(
-            "/case_upgrade_rules",
-            params={"enabled": "eq.true", "select": "*"},
-        )
+        platform_type = request.headers.get("X-Platform-Type") or getattr(req, "platform_type", None)
 
         (
-            db_res,
-            notifs_res,
-            p2p_res,
-            balance_res,
-            auctions_res,
-            matrix_res,
-            coupons_res,
-            settings_res,
-            equipped_ach_res,
-            counters_res,
-            constructor_res,
-            streak_conf_res,
-            raffle_parts_res,
-            daily_challenge_res,
-            user_streak_res,
-            upgrade_rules_res,
+            db_res, notifs_res, p2p_res, balance_res, auctions_res, matrix_res,
+            coupons_res, settings_res, equipped_ach_res, counters_res, constructor_res,
+            streak_conf_res, raffle_parts_res, daily_challenge_res, user_streak_res, upgrade_rules_res,
         ) = await asyncio.gather(
-            rpc_task,
-            notifs_task,
-            p2p_task,
-            balance_task,
-            auctions_task,
-            matrix_task,
-            coupons_task,
-            settings_task,
-            equipped_ach_task,
-            counters_task,
-            constructor_task,
-            streak_config_task,
-            raffle_parts_task,
-            daily_challenge_task,
-            user_streak_task,
-            upgrade_rules_task,
+            supabase.post("/rpc/get_bootstrap_all_data", json={
+                "p_telegram_id": telegram_id, "p_username": username_tg, "p_full_name": full_name_tg,
+                "p_photo_url": photo_url, "p_client_ip": client_ip, "p_device_id": device_id,
+                "p_platform_type": platform_type,
+            }),
+            supabase.get("/in_app_notifications", params={"user_id": f"eq.{telegram_id}", "is_read": "is.false", "select": "id"}),
+            supabase.get("/p2p_trades", params={"user_id": f"eq.{telegram_id}", "order": "created_at.desc"}),
+            supabase.get("/users", params={
+                "telegram_id": f"eq.{telegram_id}",
+                "select": "bot_t_coins, tickets, last_new_year_gift_at, last_grind_at, last_free_ticket_claimed_at, streak_days, has_raffles_premium, raffles_premium_until, free_raffle_passes, total_message_count, telegram_total_message_count",
+            }),
+            supabase.post("/rpc/get_public_auctions_for_user", json={"p_user_id": telegram_id}),
+            supabase.get("/event_matrix_quest", params={"user_id": f"eq.{telegram_id}"}),
+            supabase.get("/cs_codes", params={
+                "or": f"(activated_by_ids.cs.{{{telegram_id}}},assigned_to.eq.{telegram_id})",
+                "is_active": "eq.true",
+                "select": "code, target_case_name, activated_by_ids, used_by_ids, assigned_to, bypass_lock",
+            }),
+            supabase.get("/settings"),
+            supabase.get("/user_achievements", params={"telegram_id": f"eq.{telegram_id}", "select": "*, achievements(title,glow_color)"}),
+            supabase.post("/rpc/get_user_case_counters", json={"p_user_id": telegram_id}),
+            supabase.post("/rpc/get_user_constructor_state", json={"p_user_id": telegram_id}),
+            supabase.get("/streak_rewards_config", params={"order": "step_target.asc"}),
+            supabase.get("/raffle_participants", params={"user_id": f"eq.{telegram_id}", "select": "raffle_id"}),
+            get_or_sync_daily_challenge(telegram_id, supabase),
+            calculate_user_streak(telegram_id, supabase),
+            supabase.get("/case_upgrade_rules", params={"enabled": "eq.true", "select": "*"}),
             return_exceptions=True,
         )
 
-        constructor_state = None
-        if (
-            not isinstance(constructor_res, Exception)
-            and getattr(constructor_res, "status_code", 500) == 200
-        ):
-            constructor_state = constructor_res.json()
-
-        matrix_state = None
-        if (
-            not isinstance(matrix_res, Exception)
-            and getattr(matrix_res, "status_code", 500) == 200
-        ):
-            m_data = matrix_res.json()
-            if isinstance(m_data, list) and len(m_data) > 0:
-                matrix_state = m_data[0]
-
-        global_settings = {}
-        if (
-            not isinstance(settings_res, Exception)
-            and getattr(settings_res, "status_code", 500) == 200
-        ):
-            s_data = settings_res.json()
-            if isinstance(s_data, list):
-                global_settings = {
-                    item.get("key"): item.get("value")
-                    for item in s_data
-                    if "key" in item
-                }
-
-        case_counters = {}
-        if (
-            not isinstance(counters_res, Exception)
-            and getattr(counters_res, "status_code", 500) == 200
-        ):
-            case_counters = counters_res.json()
-
-        if (
-            isinstance(db_res, Exception)
-            or getattr(db_res, "status_code", 500) != 200
-        ):
-            raise Exception(
-                f"Database RPC Error: {getattr(db_res, 'text', str(db_res))}"
-            )
+        if isinstance(db_res, Exception) or getattr(db_res, "status_code", 500) != 200:
+            raise Exception(f"Database RPC Error: {getattr(db_res, 'text', str(db_res))}")
 
         db_data = db_res.json()
-
         if db_data.get("error") == "BANNED":
             raise HTTPException(status_code=403, detail="BANNED")
+
+        s_data = _safe_json(settings_res, [])
+        global_settings = (
+            {i["key"]: i.get("value") for i in s_data if isinstance(i, dict) and "key" in i}
+            if isinstance(s_data, list) else {}
+        )
+        APP_VERSION_CACHE["db_version"] = str(global_settings.get("app_version") or "1")
+        APP_VERSION_CACHE["timestamp"] = time.time()
 
         menu_content = db_data.get("admin_settings") or {}
         if not isinstance(menu_content, dict):
             menu_content = {}
-
-        menu_content["coins_purchases_enabled"] = global_settings.get(
-            "coins_purchases_enabled", True
-        )
-        menu_content["grind_enabled"] = global_settings.get(
-            "grind_enabled", True
-        )
+        menu_content["coins_purchases_enabled"] = global_settings.get("coins_purchases_enabled", True)
+        menu_content["grind_enabled"] = global_settings.get("grind_enabled", True)
 
         rpc_data = db_data.get("dashboard", {})
-        user_data = rpc_data.get("profile")
-
-        if not user_data:
-            user_data = {
-                "telegram_id": telegram_id,
-                "full_name": full_name_tg,
-                "username": username_tg,
-                "photo_url": photo_url,
-                "tickets": 0,
-                "coins": 0,
-                "challenge": None,
-                "event_participations": {},
-                "trust_level": "gray",
-                "trust_score": 30,
-                "last_grind_at": None,
-                "last_free_ticket_claimed_at": None,
-                "streak_days": 1,
-                "has_raffles_premium": False,
-                "raffles_premium_until": None,
-                "free_raffle_passes": 0,
-            }
-        else:
-            if not user_data.get("trust_level"):
-                user_data["trust_level"] = "gray"
-                user_data["trust_score"] = 30
-
-        trade_status_map = {
-            "pending": "creating",
-            "active": "confirming",
-            "review": "sending",
+        user_data = rpc_data.get("profile") or {
+            "telegram_id": telegram_id, "full_name": full_name_tg, "username": username_tg,
+            "photo_url": photo_url, "tickets": 0, "coins": 0, "challenge": None,
+            "event_participations": {}, "trust_level": "gray", "trust_score": 30,
+            "last_grind_at": None, "last_free_ticket_claimed_at": None, "streak_days": 1,
+            "has_raffles_premium": False, "raffles_premium_until": None, "free_raffle_passes": 0,
         }
+        if not user_data.get("trust_level"):
+            user_data["trust_level"], user_data["trust_score"] = "gray", 30
 
+        trade_status_map = {"pending": "creating", "active": "confirming", "review": "sending"}
         user_data.update({
             "event_participations": rpc_data.get("event_participations", {}),
             "is_admin": is_admin,
-            "is_checkpoint_globally_enabled": menu_content.get(
-                "checkpoint_enabled", False
-            ),
-            "quest_rewards_enabled": menu_content.get(
-                "quest_promocodes_enabled", False
-            ),
+            "is_checkpoint_globally_enabled": menu_content.get("checkpoint_enabled", False),
+            "quest_rewards_enabled": menu_content.get("quest_promocodes_enabled", False),
             "is_stream_online": db_data.get("stream_status", False),
-            "is_telegram_subscribed": bool(
-                user_data.get("referral_activated_at")
-            ),
+            "is_telegram_subscribed": bool(user_data.get("referral_activated_at")),
             "active_referrals_count": db_data.get("ref_count", 0),
-            "active_trade_status": trade_status_map.get(
-                db_data.get("trade_status"), "none"
-            ),
+            "active_trade_status": trade_status_map.get(db_data.get("trade_status"), "none"),
             "active_secret_code": db_data.get("secret_code"),
             "bp_quests": db_data.get("bp_quests", []),
             "checkpoint_level": user_data.get("checkpoint_level", 0),
-            "case_counters": case_counters,
+            "case_counters": _safe_json(counters_res, {}),
+            "equipped_title": None,
+            "equipped_glow": None,
             **db_data.get("user_extra", {}),
             **db_data.get("user_settings", {}),
         })
@@ -6117,99 +6069,41 @@ async def get_bootstrap_data(
         if not isinstance(daily_challenge_res, Exception):
             user_data["challenge"] = daily_challenge_res
         else:
-            logging.error(
-                f"[BOOTSTRAP] Ошибка загрузки daily_challenge для {telegram_id}: {daily_challenge_res}"
-            )
+            logging.error(f"[BOOTSTRAP] daily_challenge error ({telegram_id}): {daily_challenge_res}")
             user_data["challenge"] = None
 
-        user_data["equipped_title"] = None
-        user_data["equipped_glow"] = None
-
-        if (
-            not isinstance(equipped_ach_res, Exception)
-            and getattr(equipped_ach_res, "status_code", 500) == 200
-        ):
-            ach_data = equipped_ach_res.json()
-            if isinstance(ach_data, list):
-                active_ach = next(
-                    (a for a in ach_data if a.get("is_equipped") is True), None
-                )
-                if active_ach:
-                    inner_ach = active_ach.get("achievements") or active_ach.get(
-                        "achievement"
-                    )
-                    if inner_ach:
-                        user_data["equipped_title"] = inner_ach.get("title")
-                        user_data["equipped_glow"] = inner_ach.get("glow_color")
+        ach_data = _safe_json(equipped_ach_res, [])
+        if isinstance(ach_data, list):
+            active_ach = next((a for a in ach_data if a.get("is_equipped") is True), None)
+            inner = (active_ach.get("achievements") or active_ach.get("achievement")) if active_ach else None
+            if inner:
+                user_data["equipped_title"] = inner.get("title")
+                user_data["equipped_glow"] = inner.get("glow_color")
 
         gift_available = True
-        user_msg_row = {}
-        if (
-            not isinstance(balance_res, Exception)
-            and getattr(balance_res, "status_code", 500) == 200
-        ):
-            b_data = balance_res.json()
-            if b_data:
-                user_msg_row = b_data[0]
-                user_data["balance"] = b_data[0].get("bot_t_coins", 0) / 100.0
-                user_data["tickets"] = b_data[0].get("tickets", 0)
-                user_data["last_grind_at"] = b_data[0].get(
-                    "last_grind_at"
-                ) or user_data.get("last_grind_at")
-                user_data["last_free_ticket_claimed_at"] = b_data[0].get(
-                    "last_free_ticket_claimed_at"
-                ) or user_data.get("last_free_ticket_claimed_at")
-                if "streak_days" in b_data[0]:
-                    user_data["streak_days"] = b_data[0].get("streak_days", 1)
+        user_msg_row = _first_row(_safe_json(balance_res, []), {})
+        if user_msg_row:
+            user_data["balance"] = user_msg_row.get("bot_t_coins", 0) / 100.0
+            user_data["tickets"] = user_msg_row.get("tickets", 0)
+            user_data["last_grind_at"] = user_msg_row.get("last_grind_at") or user_data.get("last_grind_at")
+            user_data["last_free_ticket_claimed_at"] = (
+                user_msg_row.get("last_free_ticket_claimed_at") or user_data.get("last_free_ticket_claimed_at")
+            )
+            if "streak_days" in user_msg_row:
+                user_data["streak_days"] = user_msg_row.get("streak_days", 1)
 
-                # 👇 ЗАПИСЫВАЕМ ПОЛЯ ПОДПИСКИ РОЗЫГРЫШЕЙ НАПРЯМУЮ ИЗ ТАБЛИЦЫ USERS 👇
-                prem_until_raw = b_data[0].get("raffles_premium_until")
-                is_prem_active = False
-                if prem_until_raw:
-                    try:
-                        dt_u = datetime.fromisoformat(str(prem_until_raw).replace("Z", "+00:00"))
-                        is_prem_active = dt_u > datetime.now(timezone.utc)
-                    except Exception:
-                        is_prem_active = bool(b_data[0].get("has_raffles_premium", False))
+            is_prem, prem_until, free_passes = _extract_raffles_premium(user_msg_row)
+            user_data["has_raffles_premium"] = is_prem
+            user_data["raffles_premium_until"] = prem_until
+            user_data["free_raffle_passes"] = free_passes
 
-                user_data["has_raffles_premium"] = is_prem_active
-                user_data["raffles_premium_until"] = prem_until_raw
-                user_data["free_raffle_passes"] = int(
-                    b_data[0].get("free_raffle_passes") or 0
-                )
-
-                last_gift = b_data[0].get("last_new_year_gift_at")
-                if last_gift:
-                    last_dt = datetime.fromisoformat(
-                        last_gift.replace("Z", "+00:00")
-                    )
-                    if last_dt.date() == datetime.now(timezone.utc).date():
+            last_gift = user_msg_row.get("last_new_year_gift_at")
+            if last_gift:
+                try:
+                    if datetime.fromisoformat(last_gift.replace("Z", "+00:00")).date() == datetime.now(timezone.utc).date():
                         gift_available = False
-
-        unread_count = 0
-        if (
-            not isinstance(notifs_res, Exception)
-            and getattr(notifs_res, "status_code", 500) == 200
-        ):
-            n_data = notifs_res.json()
-            if isinstance(n_data, list):
-                unread_count = len(n_data)
-
-        p2p_trades = []
-        if (
-            not isinstance(p2p_res, Exception)
-            and getattr(p2p_res, "status_code", 500) == 200
-        ):
-            p_data = p2p_res.json()
-            if isinstance(p_data, list):
-                p2p_trades = p_data
-
-        auctions_list = []
-        if (
-            not isinstance(auctions_res, Exception)
-            and getattr(auctions_res, "status_code", 500) == 200
-        ):
-            auctions_list = auctions_res.json()
+                except Exception:
+                    pass
 
         quests_list = db_data.get("quests", [])
         try:
@@ -6218,98 +6112,276 @@ async def get_bootstrap_data(
             pass
 
         goals_data = db_data.get("goals", {"goals": []})
-        goals_data["system_enabled"] = menu_content.get(
-            "weekly_goals_enabled", False
-        )
-        cauldron_data = db_data.get("cauldron", {"is_visible_to_users": False})
+        goals_data["system_enabled"] = menu_content.get("weekly_goals_enabled", False)
 
-        my_active_cases = []
-        if (
-            not isinstance(coupons_res, Exception)
-            and getattr(coupons_res, "status_code", 500) == 200
-        ):
-            my_active_cases = coupons_res.json()
-
-        streak_config = (
-            streak_conf_res.json()
-            if not isinstance(streak_conf_res, Exception)
-            and getattr(streak_conf_res, "status_code", 500) == 200
-            else []
-        )
-
-        if not isinstance(user_streak_res, Exception) and isinstance(user_streak_res, dict):
-            user_streak = user_streak_res
-        else:
-            logging.error(f"[STREAK] Ошибка расчета серии: {user_streak_res}")
-            user_streak = {
-                "total_streak": 0,
-                "visual_tier": 0,
-                "current_week_str": "",
-            }
-
-        # Проставляем актуальный флаг is_joined для розыгрышей в bootstrap
-        joined_ids = set()
-        if (
-            not isinstance(raffle_parts_res, Exception)
-            and getattr(raffle_parts_res, "status_code", 500) == 200
-        ):
-            parts_list = raffle_parts_res.json()
-            if isinstance(parts_list, list):
-                joined_ids = {p.get("raffle_id") for p in parts_list if isinstance(p, dict)}
-
+        parts_list = _safe_json(raffle_parts_res, [])
+        joined_ids = {p.get("raffle_id") for p in parts_list if isinstance(p, dict)} if isinstance(parts_list, list) else set()
         boot_raffles = db_data.get("raffles", [])
         if isinstance(boot_raffles, list):
             for r in boot_raffles:
                 if isinstance(r, dict):
                     r["is_joined"] = r.get("id") in joined_ids
 
-        promo_banners = await resolve_active_promo_banners(global_settings, supabase)
-
-        # 🚀 Правила апгрейда кейсов и активное испытание юзера
-        case_upgrade_rules = (
-            upgrade_rules_res.json()
-            if not isinstance(upgrade_rules_res, Exception)
-            and getattr(upgrade_rules_res, "status_code", 500) == 200
-            else []
-        )
-        active_case_upgrade = await get_active_case_upgrade(
-            telegram_id, user_msg_row, supabase
+        promo_banners, active_case_upgrade = await asyncio.gather(
+            resolve_active_promo_banners(global_settings, supabase),
+            get_active_case_upgrade(telegram_id, user_msg_row, supabase),
         )
 
-        return {
+        notifs_list = _safe_json(notifs_res, [])
+        p2p_list = _safe_json(p2p_res, [])
+        user_streak = (
+            user_streak_res if (not isinstance(user_streak_res, Exception) and isinstance(user_streak_res, dict))
+            else {"total_streak": 0, "visual_tier": 0, "current_week_str": ""}
+        )
+        welcome_cfg_raw = global_settings.get("welcome_quest_config")
+
+        return _no_cache_json({
+            "maintenance": False,
+            "app_version": get_current_app_version_sync(),
             "user": user_data,
             "challenge": user_data.get("challenge"),
-            "constructor": constructor_state,
+            "constructor": _safe_json(constructor_res, None),
             "menu": menu_content,
             "promo_banners": promo_banners,
             "quests": quests_list,
             "weekly_goals": goals_data,
-            "cauldron": cauldron_data,
-            "auctions": auctions_list,
+            "cauldron": db_data.get("cauldron", {"is_visible_to_users": False}),
+            "auctions": _safe_json(auctions_res, []),
             "raffles": boot_raffles,
-            "my_active_cases": my_active_cases,
-            "unread_notifications": unread_count,
+            "my_active_cases": _safe_json(coupons_res, []),
+            "unread_notifications": len(notifs_list) if isinstance(notifs_list, list) else 0,
             "gift_available": gift_available,
-            "p2p_trades": p2p_trades,
-            "matrix_quest": matrix_state,
+            "p2p_trades": p2p_list if isinstance(p2p_list, list) else [],
+            "matrix_quest": _first_row(_safe_json(matrix_res, []), None),
             "welcome_config": (
-                {**DEFAULT_WELCOME_QUEST_CONFIG, **global_settings["welcome_quest_config"]}
-                if isinstance(global_settings.get("welcome_quest_config"), dict)
-                else DEFAULT_WELCOME_QUEST_CONFIG
+                {**DEFAULT_WELCOME_QUEST_CONFIG, **welcome_cfg_raw}
+                if isinstance(welcome_cfg_raw, dict) else DEFAULT_WELCOME_QUEST_CONFIG
             ),
-            "streak_config": streak_config,
+            "streak_config": _safe_json(streak_conf_res, []),
             "user_streak": user_streak,
-            "case_upgrade_rules": case_upgrade_rules,
+            "case_upgrade_rules": _safe_json(upgrade_rules_res, []),
             "active_case_upgrade": active_case_upgrade,
-        }
+        })
 
     except HTTPException:
         raise
     except Exception as e:
         logging.error(f"🔥 CRITICAL Bootstrap Error: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=500, detail=f"Bootstrap Failed: {str(e)}"
+        raise HTTPException(status_code=500, detail=f"Bootstrap Failed: {str(e)}")
+
+
+@app.post("/api/v1/user/me")
+async def get_current_user_data(
+    request: Request,
+    request_data: InitDataRequest,
+    background_tasks: BackgroundTasks,
+    supabase: httpx.AsyncClient = Depends(get_supabase_client),
+):
+    user_info = is_valid_init_data(request_data.initData, ALL_VALID_TOKENS)
+    if not user_info or "id" not in user_info:
+        return _no_cache_json({"is_guest": True})
+
+    telegram_id = user_info["id"]
+    if _is_sleeping() and telegram_id not in ADMIN_IDS:
+        return _no_cache_json({"detail": "Ботик спит 😴", "maintenance": True}, status_code=503)
+
+    client_ip = _client_ip(request)
+    device_id = request.headers.get("X-Device-Id")
+    platform_type = request.headers.get("X-Platform-Type") or getattr(request_data, "platform_type", None)
+    background_tasks.add_task(silent_update_twitch_user, telegram_id)
+
+    try:
+        settings_task = asyncio.gather(
+            get_grind_settings_async_global(),
+            get_admin_settings_async_global(),
+            supabase.get("/users", params={
+                "telegram_id": f"eq.{telegram_id}",
+                "select": "has_raffles_premium, raffles_premium_until, free_raffle_passes, tickets, bot_t_coins, has_accepted_oferta",
+            }),
+            return_exceptions=True,
         )
+
+        try:
+            await sync_current_week_bp_progress(telegram_id, supabase)
+        except Exception as bp_err:
+            logging.error(f"[USER/ME] sync_current_week_bp_progress ({telegram_id}): {bp_err}", exc_info=True)
+
+        rpc_payload = {
+            "p_telegram_id": telegram_id, "p_client_ip": None,
+            "p_device_id": device_id, "p_platform_type": platform_type,
+        }
+        rpc_resp = await supabase.post("/rpc/get_user_dashboard_data", json=rpc_payload)
+        data = _safe_json(rpc_resp, None)
+        grind_settings, admin_settings, direct_prem_res = await settings_task
+
+        if not data or not data.get("profile"):
+            full_name_tg = f"{user_info.get('first_name', '')} {user_info.get('last_name', '')}".strip() or "Без имени"
+            await supabase.post(
+                "/users",
+                json={"telegram_id": telegram_id, "username": user_info.get("username"), "full_name": full_name_tg},
+                headers={"Prefer": "resolution=merge-duplicates"},
+            )
+            data = _safe_json(await supabase.post("/rpc/get_user_dashboard_data", json=rpc_payload), None)
+
+        if not data or not data.get("profile"):
+            raise HTTPException(status_code=500, detail="Не удалось загрузить профиль")
+
+        twinks = data.pop("twinks_detected", [])
+        if twinks:
+            background_tasks.add_task(
+                check_twinks_and_send_alert,
+                telegram_id=telegram_id, username=user_info.get("username"),
+                client_ip=client_ip, device_id=device_id, platform_type=platform_type,
+                twinks=twinks, is_banned=data.get("profile", {}).get("is_banned", False),
+            )
+
+        final_response = data.get("profile", {})
+        final_response.update({
+            "challenge": data.get("challenge"),
+            "event_participations": data.get("event_participations", {}),
+            "active_referrals_count": data.get("active_referrals_count", 0),
+            "is_stream_online": data.get("is_stream_online", False),
+            "fake_message_codes": data.get("fake_message_codes", {}),
+            "my_active_cases": data.get("my_active_cases", []),
+            "bp_quests": data.get("bp_quests", []),
+            "topskin_views": final_response.get("topskin_views") or data.get("topskin_views") or 0,
+            "is_admin": telegram_id in ADMIN_IDS,
+            "grind_settings": grind_settings.dict() if (not isinstance(grind_settings, Exception) and hasattr(grind_settings, "dict")) else {},
+            "is_checkpoint_globally_enabled": getattr(admin_settings, "checkpoint_enabled", True) if not isinstance(admin_settings, Exception) else True,
+            "quest_rewards_enabled": getattr(admin_settings, "quest_promocodes_enabled", True) if not isinstance(admin_settings, Exception) else True,
+            "is_telegram_subscribed": bool(final_response.get("referral_activated_at")),
+        })
+
+        p_row = _first_row(_safe_json(direct_prem_res, []), {})
+        if p_row:
+            is_prem, prem_until, free_passes = _extract_raffles_premium(p_row)
+            final_response["has_raffles_premium"] = is_prem
+            final_response["raffles_premium_until"] = prem_until
+            final_response["free_raffle_passes"] = free_passes
+            final_response["has_accepted_oferta"] = bool(p_row.get("has_accepted_oferta", False))
+            if p_row.get("tickets") is not None:
+                final_response["tickets"] = p_row.get("tickets")
+
+        return _no_cache_json(final_response)
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logging.error(f"[USER/ME] сбой для {telegram_id}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Ошибка загрузки профиля")
+
+
+@app.post("/api/v1/user/heartbeat")
+async def user_heartbeat(
+    request: Request,
+    request_data: InitDataRequest,
+    supabase: httpx.AsyncClient = Depends(get_supabase_client),
+):
+    user_info = None
+    telegram_id = None
+
+    if request_data.platform == "vk":
+        user_info = is_valid_vk_query(request_data.initData, VK_APP_SECRET)
+        if user_info and "id" in user_info:
+            telegram_id = -1 * abs(user_info["id"])
+    else:
+        user_info = is_valid_init_data(request_data.initData, ALL_VALID_TOKENS)
+        if user_info and "id" in user_info:
+            telegram_id = user_info["id"]
+
+    if not user_info or not telegram_id:
+        return _no_cache_json({"is_active": False})
+
+    # Мгновенный техрежим во время активной сессии
+    if _is_sleeping() and telegram_id not in ADMIN_IDS:
+        return _no_cache_json({"maintenance": True, "is_active": False})
+
+    now = time.time()
+    game_needs_update = GAME_STATUS_CACHE["data"] is None or (now - GAME_STATUS_CACHE["timestamp"] >= CACHE_TTL)
+    ver_needs_update = now - APP_VERSION_CACHE["timestamp"] >= APP_VERSION_CACHE_TTL
+
+    try:
+        tasks = [
+            supabase.post("/rpc/get_user_heartbeat_data", json={"p_telegram_id": telegram_id}),
+            supabase.get("/in_app_notifications", params={"user_id": f"eq.{telegram_id}", "is_read": "eq.false", "select": "id"}),
+            supabase.get("/user_case_upgrades", params={
+                "telegram_id": f"eq.{telegram_id}", "status": "in.(active,ready)", "order": "id.desc", "limit": "1",
+            }),
+        ]
+        if game_needs_update:
+            tasks.append(supabase.get("/guess_state", params={"id": "eq.1", "select": "is_active"}))
+        if ver_needs_update:
+            tasks.append(supabase.get("/settings", params={"key": "eq.app_version", "select": "value"}))
+
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+        rpc_resp, notif_resp, upg_resp = results[0], results[1], results[2]
+
+        if isinstance(rpc_resp, Exception) or getattr(rpc_resp, "status_code", 500) != 200:
+            logging.error(f"Heartbeat RPC Error: {rpc_resp}")
+            return _no_cache_json({"is_active": False})
+
+        data = rpc_resp.json()
+        notifs_list = _safe_json(notif_resp, [])
+        data["unread_notifications"] = len(notifs_list) if isinstance(notifs_list, list) else 0
+
+        active_upgrade = None
+        upg_rows = _safe_json(upg_resp, [])
+        if isinstance(upg_rows, list) and upg_rows:
+            u_msg_res = await supabase.get("/users", params={
+                "telegram_id": f"eq.{telegram_id}",
+                "select": "total_message_count,telegram_total_message_count",
+            })
+            u_msg_row = _first_row(_safe_json(u_msg_res, []), {})
+            active_upgrade = await get_active_case_upgrade(telegram_id, u_msg_row, supabase)
+        data["active_case_upgrade"] = active_upgrade
+
+        idx = 3
+        if game_needs_update:
+            fresh_game = _safe_json(results[idx], None)
+            if fresh_game is not None:
+                GAME_STATUS_CACHE["data"] = fresh_game
+                GAME_STATUS_CACHE["timestamp"] = now
+            idx += 1
+
+        if ver_needs_update:
+            v_row = _first_row(_safe_json(results[idx], []), {})
+            if v_row and v_row.get("value") is not None:
+                APP_VERSION_CACHE["db_version"] = str(v_row["value"]).strip() or "1"
+            APP_VERSION_CACHE["timestamp"] = now
+
+        data["game_status"] = GAME_STATUS_CACHE["data"] or [{"is_active": False}]
+        data["maintenance"] = False
+        data["app_version"] = get_current_app_version_sync()
+
+        if now - HEARTBEAT_DB_CACHE.get(telegram_id, 0) > DB_WRITE_INTERVAL:
+            asyncio.create_task(safe_update_last_active(telegram_id))
+            HEARTBEAT_DB_CACHE[telegram_id] = now
+
+        return _no_cache_json(data)
+
+    except Exception as e:
+        logging.error(f"Heartbeat execution error: {e}")
+        return _no_cache_json({"is_active": False})
+
+
+@app.post("/api/v1/admin/layout/save")
+async def save_admin_layout(
+    request_data: LayoutSaveRequest,
+    supabase: httpx.AsyncClient = Depends(get_supabase_client),
+):
+    user_info = is_valid_init_data(request_data.initData, ALL_VALID_TOKENS)
+    if not user_info or user_info.get("id") not in ADMIN_IDS:
+        raise HTTPException(status_code=403, detail="Доступ запрещен")
+
+    resp = await supabase.post(
+        "/settings",
+        json={"key": f"admin_layout_{user_info['id']}", "value": request_data.layout},
+        headers={"Prefer": "resolution=merge-duplicates"},
+    )
+    if resp.status_code not in (200, 201, 204):
+        raise HTTPException(status_code=500, detail="Ошибка сохранения макета в БД")
+    return {"success": True, "message": "Рабочий стол сохранен!"}
+# ============================== КЭШИРОВАНИЕ И СТАТУС (КОНЕЦ) ==============================
         
 class ScheduleRequest(BaseModel):
     initData: str
@@ -13142,238 +13214,7 @@ async def check_channel_subscription(
 async def get_telegram_js():
     """Проксирует запросы фронтенда на официальный SDK Telegram, устраняя ошибку 404"""
     return RedirectResponse(url="https://telegram.org/js/telegram-web-app.js", status_code=307)
-    
-@app.post("/api/v1/user/me")
-async def get_current_user_data(
-    request: Request,
-    request_data: InitDataRequest,
-    background_tasks: BackgroundTasks,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client),
-):
-    """
-    Получение профиля пользователя с прямой подгрузкой статуса подписки на розыгрыши.
-    """
-    # Убрали вывод сырых данных, чтобы не спамить логи и не светить токены
-    user_info = is_valid_init_data(request_data.initData, ALL_VALID_TOKENS)
-    if not user_info or "id" not in user_info:
-        logging.warning("[USER/ME] Невалидные initData или отсутствует ID")
-        return JSONResponse(content={"is_guest": True})
-
-    telegram_id = user_info["id"]
-    logging.info(
-        f"[USER/ME] Старт обработки профиля для telegram_id={telegram_id}"
-    )
-
-    client_ip = request.headers.get("X-Forwarded-For", request.client.host)
-    if client_ip:
-        client_ip = client_ip.split(",")[0].strip()
-
-    device_id = request.headers.get("X-Device-Id")
-    platform_type = getattr(request_data, "platform_type", None)
-
-    if sleep_cache["is_sleeping"] and telegram_id not in ADMIN_IDS:
-        logging.info(f"[USER/ME] От ворот поворот для {telegram_id}: ботик спит")
-        return JSONResponse(
-            status_code=503,
-            content={"detail": "Ботик спит 😴", "maintenance": True},
-        )
-
-    background_tasks.add_task(silent_update_twitch_user, telegram_id)
-
-    try:
-        # 👇 ПАРАЛЛЕЛЬНО ЗАПРАШИВАЕМ ПРЯМЫЕ ДАННЫЕ ПОДПИСКИ РОЗЫГРЫШЕЙ И ОФЕРТЫ ИЗ ТАБЛИЦЫ USERS 👇
-        direct_user_prem_task = supabase.get(
-            "/users",
-            params={
-                "telegram_id": f"eq.{telegram_id}",
-                "select": (
-                    "has_raffles_premium, raffles_premium_until, free_raffle_passes, tickets, bot_t_coins, has_accepted_oferta"
-                ),
-            },
-        )
-
-        settings_task = asyncio.gather(
-            get_grind_settings_async_global(),
-            get_admin_settings_async_global(),
-            direct_user_prem_task,
-            return_exceptions=True,
-        )
-
-        try:
-            await sync_current_week_bp_progress(telegram_id, supabase)
-        except Exception as bp_err:
-            logging.error(
-                f"[USER/ME] Ошибка в sync_current_week_bp_progress для {telegram_id}: {bp_err}",
-                exc_info=True,
-            )
-
-        logging.info(f"[USER/ME] Запуск вызова RPC для {telegram_id}")
-        rpc_resp = await supabase.post(
-            "/rpc/get_user_dashboard_data",
-            json={
-                "p_telegram_id": telegram_id,
-                "p_client_ip": None,
-                "p_device_id": device_id,
-                "p_platform_type": platform_type,
-            },
-        )
-
-        data = None
-        if isinstance(rpc_resp, Exception):
-            logging.error(
-                f"[USER/ME] Критическая ошибка вызова RPC для {telegram_id}: {rpc_resp}",
-                exc_info=rpc_resp,
-            )
-        elif rpc_resp.status_code != 200:
-            logging.error(
-                f"[USER/ME] RPC вернул статус {rpc_resp.status_code} для {telegram_id}. Боди: {rpc_resp.text}"
-            )
-        else:
-            data = rpc_resp.json()
-            logging.info(
-                f"[USER/ME] RPC успешно вернул данные для {telegram_id}"
-            )
-
-        grind_settings, admin_settings, direct_prem_res = await settings_task
-
-        if not data or not data.get("profile"):
-            logging.warning(
-                f"[USER/ME] Профиль для {telegram_id} не найден в БД. Запускаем регистрацию..."
-            )
-            full_name_tg = (
-                f"{user_info.get('first_name', '')} {user_info.get('last_name', '')}".strip()
-                or "Без имени"
-            )
-            reg_resp = await supabase.post(
-                "/users",
-                json={
-                    "telegram_id": telegram_id,
-                    "username": user_info.get("username"),
-                    "full_name": full_name_tg,
-                },
-                headers={"Prefer": "resolution=merge-duplicates"},
-            )
-
-            retry_resp = await supabase.post(
-                "/rpc/get_user_dashboard_data",
-                json={
-                    "p_telegram_id": telegram_id,
-                    "p_client_ip": None,
-                    "p_device_id": device_id,
-                    "p_platform_type": platform_type,
-                },
-            )
-
-            if retry_resp.status_code == 200:
-                data = retry_resp.json()
-            else:
-                data = None
-
-        if not data or not data.get("profile"):
-            raise HTTPException(
-                status_code=500, detail="Не удалось загрузить профиль"
-            )
-
-        twinks = data.pop("twinks_detected", [])
-        if twinks:
-            user_is_banned = data.get("profile", {}).get("is_banned", False)
-            background_tasks.add_task(
-                check_twinks_and_send_alert,
-                telegram_id=telegram_id,
-                username=user_info.get("username"),
-                client_ip=client_ip,
-                device_id=device_id,
-                platform_type=platform_type,
-                twinks=twinks,
-                is_banned=user_is_banned,
-            )
-
-        final_response = data.get("profile", {})
-        final_response["challenge"] = data.get("challenge")
-        final_response["event_participations"] = data.get(
-            "event_participations", {}
-        )
-        final_response["active_referrals_count"] = data.get(
-            "active_referrals_count", 0
-        )
-        final_response["is_stream_online"] = data.get("is_stream_online", False)
-        final_response["fake_message_codes"] = data.get(
-            "fake_message_codes", {}
-        )
-        final_response["my_active_cases"] = data.get("my_active_cases", [])
-        final_response["bp_quests"] = data.get("bp_quests", [])
-        final_response["topskin_views"] = (
-            final_response.get("topskin_views")
-            or data.get("topskin_views")
-            or 0
-        )
-
-        # 👇 ГАРАНТИРОВАННО ВШИВАЕМ СТАТУС ПОДПИСКИ РОЗЫГРЫШЕЙ И АКТУАЛЬНЫЕ БИЛЕТЫ ИЗ USERS 👇
-        if (
-            not isinstance(direct_prem_res, Exception)
-            and getattr(direct_prem_res, "status_code", 500) == 200
-        ):
-            prem_rows = direct_prem_res.json()
-            if isinstance(prem_rows, list) and len(prem_rows) > 0:
-                p_row = prem_rows[0]
-                prem_until_raw = p_row.get("raffles_premium_until")
-                is_prem_active = False
-                if prem_until_raw:
-                    try:
-                        dt_u = datetime.fromisoformat(str(prem_until_raw).replace("Z", "+00:00"))
-                        is_prem_active = dt_u > datetime.now(timezone.utc)
-                    except Exception:
-                        is_prem_active = bool(p_row.get("has_raffles_premium", False))
-
-                final_response["has_raffles_premium"] = is_prem_active
-                final_response["raffles_premium_until"] = prem_until_raw
-                final_response["free_raffle_passes"] = int(
-                    p_row.get("free_raffle_passes") or 0
-                )
-                final_response["has_accepted_oferta"] = bool(
-                    p_row.get("has_accepted_oferta", False)
-                )
-                if p_row.get("tickets") is not None:
-                    final_response["tickets"] = p_row.get("tickets")
-
-        final_response["is_admin"] = telegram_id in ADMIN_IDS
-
-        if not isinstance(grind_settings, Exception) and hasattr(
-            grind_settings, "dict"
-        ):
-            final_response["grind_settings"] = grind_settings.dict()
-        else:
-            final_response["grind_settings"] = {}
-
-        if not isinstance(admin_settings, Exception):
-            final_response["is_checkpoint_globally_enabled"] = getattr(
-                admin_settings, "checkpoint_enabled", True
-            )
-            final_response["quest_rewards_enabled"] = getattr(
-                admin_settings, "quest_promocodes_enabled", True
-            )
-        else:
-            final_response["is_checkpoint_globally_enabled"] = True
-            final_response["quest_rewards_enabled"] = True
-
-        final_response["is_telegram_subscribed"] = (
-            True if final_response.get("referral_activated_at") else False
-        )
-
-        logging.info(f"[USER/ME] Успешная отправка ответа для {telegram_id}")
-        return JSONResponse(content=final_response)
-
-    except HTTPException as http_ex:
-        raise http_ex
-    except Exception as e:
-        logging.error(
-            f"[USER/ME] Глобальный сбой эндпоинта /user/me для {telegram_id}: {e}",
-            exc_info=True,
-        )
-        raise HTTPException(
-            status_code=500, detail="Ошибка загрузки профиля"
-        )
-        
+            
 # --- ГЛОБАЛЬНЫЙ КЭШ ---
 HEARTBEAT_DB_CACHE = {}
 DB_WRITE_INTERVAL = 45
@@ -13406,167 +13247,8 @@ async def safe_update_last_active(telegram_id: int):
 # --- ГЛОБАЛЬНЫЙ КЭШ ДЛЯ ИГРЫ (если он у вас еще не объявлен выше) ---
 GAME_STATUS_CACHE = {"data": None, "timestamp": 0}
 CACHE_TTL = 10
-
-# --- ИСПРАВЛЕННЫЙ HEARTBEAT (ПОДДЕРЖКА VK + GAME STATUS) ---
-@app.post("/api/v1/user/heartbeat")
-async def user_heartbeat(
-    request: Request,
-    request_data: InitDataRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    """
-    Фоновое обновление данных. Поддерживает Telegram, VK, 
-    отдает уведомления, статус игры и прогресс активного апгрейда кейса.
-    """
-    user_info = None
-    telegram_id = None
-
-    # 1. ГИБРИДНАЯ АВТОРИЗАЦИЯ
-    if request_data.platform == "vk":
-        user_info = is_valid_vk_query(request_data.initData, VK_APP_SECRET)
-        if user_info and "id" in user_info:
-            telegram_id = -1 * abs(user_info["id"])
-    else:
-        user_info = is_valid_init_data(request_data.initData, ALL_VALID_TOKENS)
-        if user_info and "id" in user_info:
-            telegram_id = user_info["id"]
-
-    if not user_info or not telegram_id:
-        return {"is_active": False}
-
-    now = time.time()
-
-    # 2. ПРОВЕРКА МИКРО-КЭША ИГРЫ ДО ЗАПРОСОВ
-    game_status_data = None
-    game_needs_update = False
-    
-    if GAME_STATUS_CACHE["data"] is not None and (now - GAME_STATUS_CACHE["timestamp"] < CACHE_TTL):
-        game_status_data = GAME_STATUS_CACHE["data"]
-    else:
-        game_needs_update = True
-
-    try:
-        # 🔥 3. ФОРМИРУЕМ ЗАДАЧИ ДЛЯ ПАРАЛЛЕЛЬНОГО ВЫПОЛНЕНИЯ 🔥
-        tasks = [
-            supabase.post("/rpc/get_user_heartbeat_data", json={"p_telegram_id": telegram_id}),
-            supabase.get(
-                "/in_app_notifications", 
-                params={"user_id": f"eq.{telegram_id}", "is_read": "eq.false", "select": "id"}
-            ),
-            supabase.get(
-                "/user_case_upgrades",
-                params={
-                    "telegram_id": f"eq.{telegram_id}",
-                    "status": "in.(active,ready)",
-                    "order": "id.desc",
-                    "limit": "1"
-                }
-            )
-        ]
-        
-        # Если кэш игры протух, добавляем запрос к БД четвёртой задачей
-        if game_needs_update:
-            tasks.append(
-                supabase.get("/guess_state", params={"id": "eq.1", "select": "is_active"})
-            )
-
-        # Выполняем все собранные задачи одновременно
-        results = await asyncio.gather(*tasks, return_exceptions=True)
-        
-        rpc_resp = results[0]
-        notif_resp = results[1]
-        upg_resp = results[2]
-
-        if isinstance(rpc_resp, Exception) or rpc_resp.status_code == 400:
-            logging.error(f"Heartbeat RPC Error: {rpc_resp}")
-            return {"is_active": False}
-
-        data = rpc_resp.json()
-
-        # 🔥 Считаем уведомления
-        unread_count = 0
-        if not isinstance(notif_resp, Exception) and notif_resp.status_code == 200:
-            unread_count = len(notif_resp.json())
-            
-        data['unread_notifications'] = unread_count
-
-        # 🚀 Прогресс активного апгрейда кейса (если он запущен)
-        active_upgrade = None
-        if not isinstance(upg_resp, Exception) and getattr(upg_resp, "status_code", 500) == 200:
-            upg_rows = upg_resp.json()
-            if isinstance(upg_rows, list) and upg_rows:
-                u_msg_res = await supabase.get(
-                    "/users",
-                    params={
-                        "telegram_id": f"eq.{telegram_id}",
-                        "select": "total_message_count,telegram_total_message_count"
-                    }
-                )
-                u_msg_row = u_msg_res.json()[0] if (u_msg_res.status_code == 200 and u_msg_res.json()) else {}
-                active_upgrade = await get_active_case_upgrade(telegram_id, u_msg_row, supabase)
-        data['active_case_upgrade'] = active_upgrade
-
-        # 🔥 Обрабатываем статус игры, если мы его запрашивали у БД
-        if game_needs_update:
-            game_resp = results[3]
-            if not isinstance(game_resp, Exception) and game_resp.status_code == 200:
-                game_status_data = game_resp.json()
-                # Обновляем кэш
-                GAME_STATUS_CACHE["data"] = game_status_data
-                GAME_STATUS_CACHE["timestamp"] = now
-            else:
-                logging.error(f"Heartbeat: Ошибка получения статуса игры из БД")
-                # Фоллбэк: отдаем старый кэш при ошибке
-                game_status_data = GAME_STATUS_CACHE["data"]
-
-        # Вкладываем статус игры в ответ (клиент найдет его в data.game_status)
-        data['game_status'] = game_status_data or [{"is_active": False}] # Защита от null
-
-        # 4. ЗАПИСЬ ОНЛАЙНА (В фоне)
-        last_write_time = HEARTBEAT_DB_CACHE.get(telegram_id, 0)
-        if now - last_write_time > DB_WRITE_INTERVAL:
-            asyncio.create_task(safe_update_last_active(telegram_id))
-            HEARTBEAT_DB_CACHE[telegram_id] = now
-            
-        return data
-
-    except Exception as e:
-        logging.error(f"Heartbeat execution error: {e}")
-        return {"is_active": False}
         
 # --- API ДЛЯ ИВЕНТА "ВЕДЬМИНСКИЙ КОТЕЛ" ---
-
-@app.post("/api/v1/admin/layout/save")
-async def save_admin_layout(
-    request_data: LayoutSaveRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    """(Админ) Сохраняет кастомное расположение иконок и папок на главной"""
-    user_info = is_valid_init_data(request_data.initData, ALL_VALID_TOKENS)
-    
-    if not user_info or user_info.get("id") not in ADMIN_IDS:
-        raise HTTPException(status_code=403, detail="Доступ запрещен")
-
-    admin_id = user_info.get("id")
-    
-    payload = {
-        "key": f"admin_layout_{admin_id}",
-        "value": request_data.layout
-    }
-
-    # Upsert: обновит запись, если key уже существует
-    resp = await supabase.post(
-        "/settings", 
-        json=payload, 
-        headers={"Prefer": "resolution=merge-duplicates"}
-    )
-
-    if resp.status_code not in (200, 201, 204):
-        raise HTTPException(status_code=500, detail="Ошибка сохранения макета в БД")
-
-    return {"success": True, "message": "Рабочий стол сохранен!"}
-
-
 @app.post("/api/v1/admin/layout/get")
 async def get_admin_layout(
     request_data: LayoutGetRequest,
