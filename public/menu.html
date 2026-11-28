@@ -98,7 +98,7 @@
             });
 
             window.__statusPromise.then(st => {
-                if (st && st.maintenance) {
+                if (st && st.maintenance && !localStorage.getItem('tg_web_auth_token')) {
                     const show = () => {
                         const el = document.getElementById('maintenance-screen-hardcore');
                         if (el) el.style.display = 'flex';
