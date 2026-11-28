@@ -741,7 +741,6 @@ html, body {
 
 /* ==========================================
    ЕДИНЫЙ RFL-СТИЛЬ ДЛЯ ВСЕХ ДИАЛОГОВЫХ ОКОН
-   (как «Содержимое кейса», Swap и Апгрейд)
 ========================================== */
 .modal {
     position: fixed;
@@ -802,14 +801,14 @@ html, body {
 }
 .close-modal:active { transform: scale3d(0.92, 0.92, 1); background: rgba(255, 255, 255, 0.14); }
 
-/* Реферальное окно (поверх всего) */
+/* Реферальное окно */
 #welcome-popup.visible { display: flex !important; opacity: 1 !important; visibility: visible !important; pointer-events: auto !important; z-index: 999999 !important; }
 #welcome-popup.visible button,
 #welcome-popup.visible a,
 #welcome-popup.visible #step-tg,
 #welcome-popup.visible #step-twitch { pointer-events: auto !important; position: relative; z-index: 10; }
 
-/* Универсальные диалоги: showShopModal, customAlert, customConfirm, Траст, FAQ, Уведомления */
+/* Универсальные диалоги (showShopModal, customAlert, customConfirm, Траст, FAQ, Уведомления) */
 .custom-confirm-overlay {
     position: fixed;
     inset: 0;
@@ -856,7 +855,7 @@ html, body {
 .confirm-subtitle {
     color: #d4d4d8;
     font-size: 12px;
-    line-height: 1.45;
+    line-height: 1.4;
     margin: 0 0 16px;
     text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
 }
@@ -894,7 +893,7 @@ html, body {
     color: #ffffff;
 }
 
-/* Приводим JS-модалки (авторизация, актив, амнистия, тултипы, замок P2P) к тому же RFL-стилю */
+/* JS-модалки в том же RFL-стиле */
 #web-auth-modal,
 #bot-auth-modal,
 #security-trade-modal,
@@ -917,14 +916,13 @@ html, body {
     animation: rflModalPop 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-/* Карточки уведомлений в стиле RFL */
 .notif-item {
     background: var(--rfl-card-bg) !important;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 /* ==========================================
-   ФОРМЫ, P2P И НИЖНИЕ ШТОРКИ (В RFL-СТИЛЕ)
+   ФОРМЫ, P2P И НИЖНИЕ ШТОРКИ
 ========================================== */
 .form-group { display: flex; flex-direction: column; gap: 8px; }
 .form-label { font-size: 11px; color: #a1a1aa; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; margin-left: 2px; }
@@ -974,7 +972,7 @@ html, body {
 .bot-text-box p { margin: 4px 0 0; font-size: 12px; color: rgba(255, 255, 255, 0.75); }
 
 .history-status-btn { width: 100%; padding: 11px 14px; border-radius: 11px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.08); color: #e4e4e7; font-weight: 700; font-size: 12px; cursor: pointer; display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
-.history-status-btn.active-trade { background: linear-gradient(135deg, #ffcc00, #ff9500); color: #000; border: none; animation: statusPulse 2s infinite; }
+.history-status-btn.active-trade { background: linear-gradient(135deg, #ffcc00, #ff9500); color: #000; border: none; }
 
 /* Нижние шторки (История P2P и Расписание) */
 .history-modal,
@@ -1216,7 +1214,7 @@ html, body {
 .inspect-tags-row { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-bottom: 18px; }
 .inspect-pill { font-size: 10px; font-weight: 800; padding: 5px 12px; border-radius: 8px; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.12); color: #fff; text-transform: uppercase; display: inline-flex; align-items: center; gap: 4px; }
 
-/* Замены (в едином RFL-стиле) */
+/* Замены */
 .replacement-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 6px; max-height: 60vh; overflow-y: auto; padding-bottom: 10px; }
 .replacement-card { background: var(--rfl-card-bg); border-radius: 13px; padding: 10px; border: 1px solid var(--rfl-card-border); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06); text-align: center; display: flex; flex-direction: column; align-items: center; height: 185px; justify-content: space-between; overflow: hidden; cursor: pointer; transition: transform 0.12s ease; position: relative; }
 .replacement-card:active { transform: scale3d(0.96, 0.96, 1); }
@@ -1498,10 +1496,6 @@ html.vk-mode #main-content { position: absolute !important; width: 100% !importa
     0%, 100% { transform: scale(1); }
     50% { transform: scale(1.1); }
 }
-@keyframes statusPulse {
-    0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 204, 0, 0.45); }
-    50% { transform: scale(1.02); box-shadow: 0 0 14px 2px rgba(255, 204, 0, 0.25); }
-}
 @keyframes premiumPulse {
     0% { box-shadow: 0 0 0 0 rgba(255, 59, 48, 0.7); transform: scale(1); }
     70% { box-shadow: 0 0 0 10px rgba(255, 59, 48, 0); transform: scale(1.02); }
@@ -1605,7 +1599,6 @@ html.vk-mode #main-content { position: absolute !important; width: 100% !importa
     body.browser-mode .browser-hero-grid { display: grid !important; grid-template-columns: 2.5fr 1fr !important; gap: 15px !important; width: 100% !important; max-width: 100% !important; margin: 0 0 35px 0 !important; height: 380px !important; }
     body.browser-mode .browser-hero-grid #main-slider-container { margin: 0 !important; width: 100% !important; height: 100% !important; min-height: 100% !important; aspect-ratio: unset !important; order: unset !important; border-radius: 24px !important; background: #1c1c1e !important; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4) !important; }
     body.browser-mode .browser-hero-grid .fullscreen-slider .slide img { object-fit: contain !important; background: transparent !important; border-radius: 24px !important; }
-    /* Промо-баннеры на ПК заполняют контейнер по левому краю (идёт после общего правила .slide img) */
     body.browser-mode .browser-hero-grid .fullscreen-slider .promo-banner-slide img { object-fit: cover !important; object-position: left center !important; }
     body.browser-mode .promo-overlay { padding: 28px 32px; }
     body.browser-mode .promo-content { max-width: 52%; gap: 8px; }
