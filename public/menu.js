@@ -1353,15 +1353,14 @@ async function main() {
             updateLoading(10, 'Загрузка профиля...');
         }
 
-        // 3. Полная загрузка данных с сервера (каждый запрос замеряем отдельно)
-        const [bootstrapData, shopData, statsData] = await Promise.all([
+        // 3. Полная загрузка данных с сервера (без тяжёлой статистики — она идёт в фоне)
+        const [bootstrapData, shopData] = await Promise.all([
             BootProfiler.track('POST /api/v1/bootstrap', () => makeApiRequest('/api/v1/bootstrap', {}, 'POST', true)),
             BootProfiler.track(
                 'GET /api/v1/shop/goods',
                 () => makeApiRequest('/api/v1/shop/goods?category_id=2716312', {}, 'GET', true).catch(() => null),
                 (items) => Array.isArray(items) ? `товаров: ${items.length}` : 'null'
-            ),
-            BootProfiler.track('GET /api/v1/stats/general', () => makeApiRequest('/api/v1/stats/general', {}, 'GET', true).catch(() => null))
+            )
         ]);
 
         if (bootstrapData?.maintenance) {
@@ -1399,12 +1398,7 @@ async function main() {
         // 5. Рендерим весь интерфейс целиком за закрытой шторкой
         await BootProfiler.track('applyBootstrapData (рендер DOM)', () => applyBootstrapData(bootstrapData, shopData));
 
-        if (statsData) {
-            animateCounter('stat-cases-opened', statsData.total_cases || 0);
-            animateCounter('stat-skins-issued', statsData.total_withdrawn || 0);
-        } else {
-            loadGlobalStats();
-        }
+        loadGlobalStats();
         checkAutoOpenShop();
 
         // 6. Ждём 2 кадра, чтобы браузер гарантированно отрисовал DOM, и плавно поднимаем шторку
