@@ -3,6 +3,7 @@ import logging
 import base64
 import uuid 
 import json
+import jwt
 import pathlib
 import time
 import random
@@ -14,16 +15,13 @@ import httpx
 import asyncio
 import re
 import builtins
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qsl, unquote, urlencode
 from typing import Optional, List, Dict, Any
 from zoneinfo import ZoneInfo
 from contextlib import asynccontextmanager
 from urllib3.exceptions import InsecureRequestWarning
-from dateutil import parser
-
-# 🔥 ОБЪЯВЛЯЕМ ЧАСОВОЙ ПОЯС МСК ДЛЯ ВСЕХ ФУНКЦИЙ В ФАЙЛЕ:
-MSK_TZ = timezone(timedelta(hours=3))
+from dateutil import parser  # <-- ОСТАВИЛИ, так как нужен в других частях кода
 
 # --- Сторонние библиотеки ---
 from dotenv import load_dotenv
@@ -136,14 +134,7 @@ _background_supabase_client: Optional[httpx.AsyncClient] = None
 
 
 
-async def verify_activity_lock(
-    user_record: dict, 
-    supabase: httpx.AsyncClient, 
-    requested_item_price: float = 0.0, 
-    bypass_lock: bool = False,
-    item: dict = None,
-    item_source: str = ""
-):
+async def verify_activity_lock(user_record: dict, supabase: httpx.AsyncClient, requested_item_price: float = 0.0, bypass_lock: bool = False): # ⚡ ДОБАВИЛИ bypass_lock
     import json
     import logging
     from datetime import datetime, timedelta, timezone
@@ -152,14 +143,6 @@ async def verify_activity_lock(
     telegram_id = user_record.get("telegram_id")
     trust_level = user_record.get("trust_level", "gray")
     is_admin = user_record.get("is_admin", False)
-
-    # Страховка, если скин передали третьим позиционным аргументом
-    if isinstance(requested_item_price, dict) and item is None:
-        item = requested_item_price
-        requested_item_price = float(item.get("price_rub") or item.get("price") or 0.0)
-
-    # Определяем источник предмета (поддерживаем raffle, grind_shop, grind.shop)
-    current_source = str(item_source or (item.get("source") if isinstance(item, dict) else "")).lower()
 
     # ==========================================
     # 1. Читаем актуальный баланс ИЗ ПУЛА КЕЙСОВ И ДОСЧИТЫВАЕМ LIVE
@@ -179,14 +162,14 @@ async def verify_activity_lock(
             market_balance = float(raw_value.get("cases_pool", 0.0))
             last_processed_id = int(raw_value.get("last_processed_id", 0))
             
-            # 🔥 ДОСЧИТЫВАЕМ ТО, ЧТО КРОН НЕ УСПЕЛ (ТОЛЬКО КЕЙСЫ И ОБЫЧНЫЙ МАГАЗИН)
+            # 🔥 НОВАЯ ЖЕЛЕЗОБЕТОННАЯ ЗАЩИТА: ДОСЧИТЫВАЕМ ТО, ЧТО КРОН НЕ УСПЕЛ 🔥
             try:
                 unprocessed_res = await supabase.get(
                     "/cs_history",
                     params={
                         "id": f"gt.{last_processed_id}",
                         "source": "in.(shop,case)",
-                        "status": "in.(auto_queued,market_pending,processing,offer_sent)",
+                        "status": "in.(auto_queued,market_pending,processing,offer_sent)", # <--- ТЕПЕРЬ ТАК
                         "select": "replaced_price, cs_items(price_rub, price)"
                     }
                 )
@@ -196,6 +179,7 @@ async def verify_activity_lock(
                         if price is None:
                             item_data = row.get("cs_items") or {}
                             price = item_data.get("price_rub") or item_data.get("price") or 0.0
+                        # Вычитаем из баланса, не позволяя ему уйти в минус
                         market_balance = max(0.0, market_balance - float(price))
             except Exception as e:
                 logging.error(f"[ACTIVITY LOCK] Ошибка live-подсчета: {e}")
@@ -203,37 +187,11 @@ async def verify_activity_lock(
     except Exception as e:
         logging.error(f"[ACTIVITY LOCK] Ошибка чтения баланса: {e}")
 
-    # ==========================================
-    # ⚡ БАЙПАС ДЛЯ RAFFLE И GRIND_SHOP (ЖИВУТ 3 ДНЯ, ВНЕ ВСЕХ ЛИМИТОВ)
-    # ==========================================
-    if bypass_lock or current_source in ["raffle", "grind_shop", "grind.shop", "grind"]:
-        # Проверяем таймер жизни 3 дня
-        if isinstance(item, dict):
-            exp_str = item.get("expires_at")
-            exp_dt = None
-            if exp_str:
-                try:
-                    exp_dt = datetime.fromisoformat(str(exp_str).replace("Z", "+00:00"))
-                except Exception:
-                    pass
-            elif item.get("created_at") and current_source in ["raffle", "grind_shop", "grind.shop", "grind"]:
-                try:
-                    created_dt = datetime.fromisoformat(str(item["created_at"]).replace("Z", "+00:00"))
-                    exp_dt = created_dt + timedelta(days=3)
-                except Exception:
-                    pass
-
-            if exp_dt:
-                if not exp_dt.tzinfo:
-                    exp_dt = exp_dt.replace(tzinfo=timezone.utc)
-                if datetime.now(timezone.utc) > exp_dt:
-                    raise HTTPException(
-                        status_code=400,
-                        detail="⏳ Срок вывода предмета истек! На вывод скинов дается ровно 3 дня."
-                    )
-
-        # Пропускаем без проверок активности, очередей и недельных лимитов
+    # 👇 ДОБАВЛЯЕМ ЭТО 👇
+    # Если купон дает байпас, мы просто возвращаем посчитанный баланс пула и скипаем все лимиты ниже
+    if bypass_lock:
         return market_balance
+    # 👆 КОНЕЦ ВСТАВКИ 👆
 
     # ==========================================
     # 2. ДИНАМИЧЕСКИЕ ЛИМИТЫ (ШТУКИ + ДЕНЬГИ)
@@ -278,6 +236,8 @@ async def verify_activity_lock(
             if transit_res.status_code == 200:
                 transit_data = transit_res.json()
                 
+                # Если критическая зона - разрешаем максимум 1 скин в процессе. 
+                # Иначе 2 скина.
                 max_transit_allowed = 1 if is_critical_zone else 2
                 
                 if len(transit_data) >= max_transit_allowed:
@@ -317,6 +277,7 @@ async def verify_activity_lock(
                         item_price = item_data.get("price_rub") or item_data.get("price") or 0.0
                         global_spent += float(item_price)
                 
+                # 🔥 ИСПРАВЛЕНИЕ: Учитываем цену предмета, который юзер пытается забрать СЕЙЧАС
                 if (global_spent + requested_item_price) > global_daily_limit:
                     unlock_msg = "завтра"
                     if global_drops:
@@ -669,7 +630,7 @@ def is_item_expired(updated_at_str: str, source: str) -> bool:
         if updated_time < amnesty_date:
             life_days = 14
         else:
-            life_days = 3 if source in ['raffle', 'auction', 'twitch', 'grind_shop', 'grind.shop', 'grind'] else 14
+            life_days = 3 if source in ['raffle', 'auction', 'twitch'] else 14
             
         expire_time = updated_time + timedelta(days=life_days)
         
@@ -2074,8 +2035,10 @@ class RaffleCreateRequest(BaseModel):
 
 class RaffleJoinRequest(BaseModel):
     initData: str
-    platform: str = "tg"  # <--- Добавлено!
+    platform: str = "tg"
     raffle_id: int
+    is_auto: bool = False       # <-- ДОБАВИТЬ
+    confirm_pass: bool = False  # <-- ДОБАВИТЬ
 
 class RaffleDrawRequest(BaseModel):
     initData: str
@@ -2203,23 +2166,6 @@ class RevealLetterRequest(BaseModel):
 class GuessAdminTextRequest(BaseModel):
     initData: str
     custom_text: str = "" # Если нужно передавать пустое значение (чтобы скрыть текст)
-
-# ==========================================
-# 🚀 МОДЕЛИ ДЛЯ АПГРЕЙДА КЕЙСОВ (ЛЕСЕНКА)
-# ==========================================
-from datetime import datetime, timedelta, timezone
-
-class UpgradeAuthRequest(BaseModel):
-    initData: str = ""
-
-class UpgradeRuleSaveRequest(BaseModel):
-    initData: str = ""
-    case_tag: str
-    enabled: bool = False
-    target_case_tag: str = ""
-    msg_source: str = "both"   # twitch | telegram | both
-    period: str = "day"        # day | week | month | global
-    target_count: int = 50
     
 # ⬇️⬇️⬇️ ВСТАВИТЬ СЮДА (НАЧАЛО БЛОКА) ⬇️⬇️⬇️
 
@@ -2507,23 +2453,99 @@ def get_bott_auth_payload() -> dict:
         payload["secretKey"] = BOTT_SECRET_KEY
     return payload
 
+async def upload_image_to_bott(
+    image_url: str,
+    auth: dict
+) -> str | None:
+    """
+    Скачивает картинку по URL и загружает её в Менеджер файлов Bot-T.
+    Возвращает внутреннее имя файла (link) для Bot-T.
+    """
+    async with httpx.AsyncClient(timeout=20.0, follow_redirects=True) as temp_client:
+        # 1. Скачиваем байты картинки из внешнего источника (Steam CDN / Supabase)
+        try:
+            dl_resp = await temp_client.get(image_url)
+            if dl_resp.status_code != 200:
+                print(f"⚠️ Не удалось скачать картинку для Bot-T [{dl_resp.status_code}]: {image_url}")
+                return None
+            image_bytes = dl_resp.content
+        except Exception as e:
+            print(f"⚠️ Ошибка скачивания картинки: {e}")
+            return None
+
+        # 2. Подготавливаем multipart/form-data для Bot-T
+        files = {
+            "file": ("prize.png", image_bytes, "image/png")
+        }
+        # В multipart запросах auth передаётся как обычные поля формы (data)
+        form_data = {
+            "bot_id": str(auth["bot_id"])
+        }
+        if "token" in auth:
+            form_data["token"] = auth["token"]
+        elif "secretKey" in auth:
+            form_data["secretKey"] = auth["secretKey"]
+
+        # 3. Отправляем в Менеджер файлов Bot-T
+        upload_url = f"{BOTT_API_BASE}/v1/bot/manager/photos/upload"
+        try:
+            up_resp = await temp_client.post(upload_url, data=form_data, files=files)
+            
+            # Если роут photos/upload вернул 404, пробуем альтернативный роут Yii2 photos/create
+            if up_resp.status_code == 404:
+                up_resp = await temp_client.post(
+                    f"{BOTT_API_BASE}/v1/bot/manager/photos/create",
+                    data=form_data,
+                    files=files
+                )
+
+            up_res = up_resp.json()
+            if up_res.get("result"):
+                # Bot-T отдает имя файла в data.link, data.name или data.file
+                file_link = (
+                    up_res.get("data", {}).get("link") 
+                    or up_res.get("data", {}).get("name")
+                    or up_res.get("data", {}).get("file")
+                )
+                print(f"🖼 Bot-T: Картинка загружена в менеджер под именем: {file_link}")
+                return file_link
+            else:
+                print(f"⚠️ Bot-T Photo Upload Error: {up_res.get('message')}")
+                return None
+        except Exception as e:
+            print(f"⚠️ Bot-T Upload Photo Request Error: {e}")
+            return None
+
 async def publish_bott_raffle_mailing(
     text: str,
     image_url: str | None = None,
     button_url: str | None = None,
-    button_text: str = "Участвовать 🎲 (0)"
+    button_text: str = "Участвовать 🎲 (0)",
+    twitch_url: str | None = None
 ) -> dict | None:
     """
-    Создает рассылку подписчикам бота Bot-T, прикрепляет медиа/кнопку и запускает.
+    Создает рассылку в Bot-T со строгой валидацией:
+    если картинка или кнопка не прикрепились — рассылка НЕ стартует и остается черновиком.
     """
     if not BOTT_BOT_TOKEN and not BOTT_SECRET_KEY:
-        print("⚠️ Bot-T: Не найден ни BOTT_BOT_TOKEN, ни BOTT_SECRET_KEY. Пропуск рассылки.")
+        print("⚠️ Bot-T: Не найден токен или секретный ключ. Рассылка отменена.")
         return None
 
     auth = get_bott_auth_payload()
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+    }
 
-    async with httpx.AsyncClient(base_url=BOTT_API_BASE, timeout=15.0) as client:
-        # 1. Создаем рассылку (type: 1 для фото, 0 для обычного текста)
+    async with httpx.AsyncClient(
+        base_url=BOTT_API_BASE,
+        timeout=15.0,
+        follow_redirects=True,
+        headers=headers
+    ) as client:
+        # ==========================================
+        # 1. СОЗДАНИЕ ЧЕРНОВИКА
+        # ==========================================
         msg_type = 1 if image_url else 0
         create_resp = await client.post(
             "/v1/bot/mailing/mailing/create",
@@ -2533,51 +2555,104 @@ async def publish_bott_raffle_mailing(
                 "text": text
             }
         )
-        res = create_resp.json()
+        
+        try:
+            res = create_resp.json()
+        except Exception:
+            print(f"❌ Bot-T Create вернул не JSON [{create_resp.status_code}]: {create_resp.text[:300]}")
+            return None
+
         if not res.get("result"):
-            print(f"⚠️ Bot-T Create Error: {res.get('message')}")
+            print(f"❌ Bot-T Create Error: {res.get('message')}")
             return None
 
         mailing_id = res["data"]["id"]
         message_id = res["data"]["message"]["id"]
-        print(f"📦 Bot-T: Черновик рассылки создан [Mailing ID: {mailing_id}, Msg ID: {message_id}]")
+        print(f"📦 Bot-T: Создан черновик [Mailing ID: {mailing_id}, Msg ID: {message_id}]")
 
-        # 2. Если есть картинка — привязываем к сообщению рассылки
+        # ==========================================
+        # 2. ПРИВЯЗКА КАРТИНКИ (СТРОГАЯ ПРОВЕРКА)
+        # ==========================================
         if image_url:
+            photo_payload = {
+                **auth,
+                "id": message_id,
+                "message_id": message_id,
+                "link": image_url
+            }
+            photo_resp = await client.post("/v1/bot/manager/photos/assign", json=photo_payload)
+            
             try:
-                photo_resp = await client.post(
-                    "/v1/bot/manager/photos/assign",
-                    json={
-                        **auth,
-                        "id": message_id,
-                        "link": image_url
-                    }
-                )
                 photo_res = photo_resp.json()
-                if not photo_res.get("result"):
-                    print(f"⚠️ Bot-T Photo Warning: {photo_res.get('message')}")
-            except Exception as e:
-                print(f"⚠️ Bot-T Photo Assign Error: {e}")
+            except Exception:
+                print(f"⛔ Bot-T Photo: Сервер вернул не JSON [{photo_resp.status_code}]: {photo_resp.text[:300]}")
+                print(f"🛑 ОТМЕНА: Рассылка #{mailing_id} НЕ запущена из-за сбоя фото!")
+                return None
 
-        # 3. Привязываем Inline-кнопку перехода в мини-апп
+            if not photo_res.get("result"):
+                print(f"⛔ Bot-T Photo Ошибка: {photo_res.get('message')}")
+                print(f"🛑 ОТМЕНА: Рассылка #{mailing_id} НЕ запущена из-за ошибки прикрепления фото!")
+                return None
+
+            print(f"🖼 Bot-T: Фото успешно привязано к сообщению {message_id}")
+
+        # ==========================================
+        # 3. ПРИВЯЗКА КНОПКИ УЧАСТИЯ (СТРОГАЯ ПРОВЕРКА)
+        # ==========================================
         if button_url:
+            btn_payload = {
+                **auth,
+                "id": message_id,
+                "message_id": message_id,
+                "name": button_text,
+                "text": button_text,
+                "link": button_url,
+                "url": button_url,
+                "type": 0  # Внешняя ссылка
+            }
+            btn_resp = await client.post("/v1/bot/keyboard/inline-new/add-button-with-line", json=btn_payload)
+            
             try:
-                btn_resp = await client.post(
-                    "/v1/bot/keyboard/inline-new/add-button-with-line",
-                    json={
-                        **auth,
-                        "message_id": message_id,
-                        "name": button_text,
-                        "link": button_url
-                    }
-                )
                 btn_res = btn_resp.json()
-                if not btn_res.get("result"):
-                    print(f"⚠️ Bot-T Button Warning: {btn_res.get('message')}")
-            except Exception as e:
-                print(f"⚠️ Bot-T Button Error: {e}")
+            except Exception:
+                print(f"⛔ Bot-T Button: Сервер вернул не JSON [{btn_resp.status_code}]: {btn_resp.text[:300]}")
+                print(f"🛑 ОТМЕНА: Рассылка #{mailing_id} НЕ запущена из-за сбоя кнопки!")
+                return None
 
-        # 4. Запускаем рассылку
+            if not btn_res.get("result"):
+                print(f"⛔ Bot-T Button Ошибка: {btn_res.get('message')}")
+                print(f"🛑 ОТМЕНА: Рассылка #{mailing_id} НЕ запущена из-за ошибки добавления кнопки!")
+                return None
+
+            print(f"🔘 Bot-T: Кнопка успешно добавлена к сообщению {message_id}")
+
+        # ==========================================
+        # 3.1. ПРИВЯЗКА КНОПКИ ТВИЧА (ЕСЛИ ПЕРЕДАНА)
+        # ==========================================
+        if twitch_url:
+            twitch_btn_payload = {
+                **auth,
+                "id": message_id,
+                "message_id": message_id,
+                "name": "ПЕРЕЙТИ НА ТВИЧ",
+                "text": "ПЕРЕЙТИ НА ТВИЧ",
+                "link": twitch_url,
+                "url": twitch_url,
+                "type": 0  # Внешняя ссылка
+            }
+            t_btn_resp = await client.post("/v1/bot/keyboard/inline-new/add-button-with-line", json=twitch_btn_payload)
+            try:
+                t_btn_res = t_btn_resp.json()
+                if t_btn_res.get("result"):
+                    print(f"🔘 Bot-T: Кнопка 'ПЕРЕЙТИ НА ТВИЧ' добавлена к сообщению {message_id}")
+                else:
+                    print(f"⚠️ Bot-T Twitch Button Warning: {t_btn_res.get('message')}")
+            except Exception:
+                print(f"⚠️ Bot-T Twitch Button не JSON [{t_btn_resp.status_code}]: {t_btn_resp.text[:300]}")
+
+        # ==========================================
+        # 4. ЗАПУСК РАССЫЛКИ (ТОЛЬКО ЕСЛИ ВСЁ 100% ОК)
+        # ==========================================
         start_resp = await client.post(
             "/v1/bot/mailing/mailing/start",
             json={
@@ -2585,12 +2660,18 @@ async def publish_bott_raffle_mailing(
                 "id": mailing_id
             }
         )
-        start_res = start_resp.json()
+        
+        try:
+            start_res = start_resp.json()
+        except Exception:
+            print(f"⚠️ Bot-T Start вернул не JSON [{start_resp.status_code}]: {start_resp.text[:300]}")
+            return None
+
         if not start_res.get("result"):
             print(f"⚠️ Bot-T Start Warning: {start_res.get('message')}")
-        else:
-            print(f"🚀 Bot-T: Рассылка #{mailing_id} успешно запущена в работу!")
+            return None
 
+        print(f"🚀 Bot-T: Рассылка #{mailing_id} успешно и полностью запущена!")
         return res["data"]
 
 async def get_supabase_client() -> httpx.AsyncClient:
@@ -2807,11 +2888,26 @@ def is_valid_init_data(init_data: str, valid_tokens: list[str]) -> dict | None:
     import hmac
     import hashlib
     import json
+    import jwt
 
     try:
         if not init_data:
             logging.error("❌ Validation Error: initData is EMPTY or None!")
             return None
+
+        # 🔥 НОВОЕ: ПРОВЕРКА WEB JWT-ТОКЕНА (ВХОД ЧЕРЕЗ TWITCH НА САЙТЕ) 🔥
+        if init_data.startswith("ey"):
+            try:
+                payload = jwt.decode(init_data, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+                return {
+                    "id": int(payload.get("telegram_id")),
+                    "username": payload.get("username"),
+                    "first_name": payload.get("full_name", "Twitch User"),
+                    "photo_url": payload.get("photo_url")
+                }
+            except Exception as jwt_err:
+                logging.error(f"❌ Web JWT Validation Error: {jwt_err}")
+                return None
 
         # 🔥 1. БЕЗОПАСНЫЙ ПАРСИНГ: Не используем parse_qsl, чтобы не сломать 
         # символы '+' и пустые значения у некоторых пользователей.
@@ -4500,7 +4596,184 @@ async def sync_steam_inventory(
     except Exception as e:
         bot_stats["system_error"] = str(e)
 
-    MSK_TZ = timezone(timedelta(hours=3))
+
+# =======================================================================
+    # 🚀 СУПЕР-БЫСТРАЯ ЗАГРУЗКА БЕЗ ОГРАНИЧЕНИЙ ПО ЦЕНЕ (ОТ 0 КОПЕЕК) 🚀
+    # =======================================================================
+    market_prices_rub = {}
+    market_cache_payload = []
+    
+    # Стоп-слова: Игнорируем этот мусор на уровне названий
+    stop_words = ['graffiti', 'sticker', 'case', 'capsule', 'patch', 'package', 'box', 'pin', 'music kit']
+    
+    cf_headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+        "Accept": "application/json"
+    }
+    
+    try:
+        # ШАГ 1: Получаем абсолютно ВСЕ цены с API Маркета
+        async with httpx.AsyncClient(headers=cf_headers, follow_redirects=True) as client:
+            price_resp = await client.get("https://market.csgo.com/api/v2/prices/RUB.json", timeout=15.0)
+            
+            if price_resp.status_code == 200:
+                data = price_resp.json()
+                
+                # Логируем, если API ответил без успеха
+                if not data.get("success"):
+                    bot_stats["market_api_warn"] = f"API вернул success=false: {str(data)[:100]}"
+                    
+                items = data.get("items", [])
+                if not items:
+                    bot_stats["market_api_empty"] = "API Маркета вернул 0 предметов."
+
+                for item in items:
+                    m_name = item.get("market_hash_name")
+                    if not m_name: continue
+                    
+                    try:
+                        price = float(item.get("price", 0))
+                    except ValueError:
+                        price = 0.0
+                    
+                    if price > 0 and not any(sw in m_name.lower() for sw in stop_words):
+                        market_prices_rub[m_name] = price
+            else:
+                bot_stats["market_api_error"] = f"HTTP {price_resp.status_code}: {price_resp.text[:100]}"
+                
+    except Exception as e:
+        bot_stats["market_api_error"] = f"Exception: {str(e)}"
+
+    try:
+        # ШАГ 2: Просим у базы кандидатов
+        db_res = await supabase.get("/market_cache", params={
+            "select": "market_hash_name, last_sync, price_rub",
+            "price_rub": "gt.0",
+            "order": "last_sync.asc.nullsfirst,price_rub.asc",
+            "limit": "3000"
+        })
+        
+        candidates = []
+        if db_res.status_code == 200:
+            candidates = db_res.json()
+        else:
+            bot_stats["db_error"] = f"DB HTTP {db_res.status_code}: {db_res.text[:100]}"
+            
+        # 🔥 ИСПРАВЛЕНИЕ ЛОГИКИ: Отсеиваем мусор из базы СРАЗУ
+        valid_candidates = [
+            row for row in candidates 
+            if not any(sw in row["market_hash_name"].lower() for sw in stop_words)
+        ]
+
+        # Если в базе одни кейсы/наклейки (или она пуста), берем свежие скины напрямую с Маркета
+        if len(valid_candidates) < 500 and market_prices_rub:
+            bot_stats["db_fallback"] = f"Годных кандидатов из базы мало ({len(valid_candidates)}). Добираем с Маркета!"
+            existing_names = {row["market_hash_name"] for row in valid_candidates}
+            
+            for name, price in market_prices_rub.items():
+                if name not in existing_names:
+                    valid_candidates.append({"market_hash_name": name, "price_rub": price})
+                    existing_names.add(name)
+                # Берем чуть с запасом
+                if len(valid_candidates) >= 1500:
+                    break
+
+        # Формируем итоговый payload
+        for row in valid_candidates:
+            m_name = row["market_hash_name"]
+            current_price = market_prices_rub.get(m_name, float(row.get("price_rub") or 0))
+            
+            if current_price > 0:
+                market_cache_payload.append({
+                    "market_hash_name": m_name,
+                    "price_rub": current_price,
+                    "rarity": known_rarities.get(m_name) or guess_backend_rarity(m_name, current_price),
+                    "is_available": True,
+                    "last_sync": "now()"
+                })
+                
+            if len(market_cache_payload) >= 1000:
+                break
+
+        # ШАГ 3: Пакуем в базу
+        if market_cache_payload:
+            for i in range(0, len(market_cache_payload), 200):
+                post_res = await supabase.post("/market_cache", 
+                                      json=market_cache_payload[i:i+200], 
+                                      headers={"Prefer": "resolution=merge-duplicates"})
+                
+                if post_res.status_code not in (200, 201, 204):
+                    bot_stats[f"db_insert_error_{i}"] = f"{post_res.status_code} - {post_res.text[:100]}"
+        else:
+            # Если даже после всех попыток пусто, мы увидим это в логах
+            bot_stats["payload_empty"] = "Нет данных для загрузки в базу (0 валидных скинов)."
+                    
+    except Exception as e:
+        bot_stats["db_error_exception"] = str(e)
+
+    # 4. ОБРАБОТКА И СОХРАНЕНИЕ В КЭШ БОТОВ
+    total_synced = 0
+    unique_pairs = {} 
+
+    if bot_results:
+        for res_data in bot_results:
+            bot_id = res_data["bot_id"]
+            if res_data.get("error"):
+                bot_stats[bot_id] = res_data["error"]
+                continue
+                
+            bot_inventory = []
+            for item in res_data["items"]:
+                p_rub = market_prices_rub.get(item["market_hash_name"], 0.0)
+                
+                if p_rub == 0.0:
+                    p_rub = round(0.02 * EXCHANGE_RATE, 2)
+                elif p_rub > 2000.0:
+                    p_rub = 2000.0
+                
+                p_usd = round(p_rub / EXCHANGE_RATE, 2)
+                tickets_count = max(1, int(p_rub / 3.0)) if p_rub >= 3 else 1
+                
+                item["price_usd"] = p_usd
+                item["price_rub"] = p_rub
+                item["tickets"] = tickets_count
+                
+                unique_pairs[item["name_ru"]] = item["market_hash_name"]
+                bot_inventory.append(item)
+
+            if bot_inventory:
+                try:
+                    await supabase.delete(f"/steam_inventory_cache?account_id=eq.{bot_id}")
+                except Exception:
+                    pass
+                
+                insert_tasks = []
+                for i in range(0, len(bot_inventory), 50):
+                    insert_tasks.append(supabase.post("/steam_inventory_cache", json=bot_inventory[i:i+50]))
+                
+                for i in range(0, len(insert_tasks), 5):
+                    await asyncio.gather(*insert_tasks[i:i+5])
+                
+                total_synced += len(bot_inventory)
+                bot_stats[bot_id] = f"Успешно: {len(bot_inventory)} предметов."
+            else:
+                bot_stats[bot_id] = "Инвентарь пуст."
+
+        if unique_pairs:
+            update_tasks = [
+                supabase.patch("/cs_items", params={"name": f"eq.{ru_name}"}, json={"market_hash_name": en_name})
+                for ru_name, en_name in unique_pairs.items()
+            ]
+            for i in range(0, len(update_tasks), 10):
+                await asyncio.gather(*update_tasks[i:i+10])
+
+    return {
+        "success": True, 
+        "total_items_synced": total_synced,
+        "templates_updated": len(unique_pairs),
+        "market_items_updated": len(market_cache_payload),
+        "bot_details": bot_stats
+    }
 
 async def get_or_sync_daily_challenge(telegram_id: int, supabase: httpx.AsyncClient) -> dict:
     """
@@ -5092,7 +5365,6 @@ async def admin_save_welcome_config(
 
     return {"success": True}
 
-
 @app.post("/api/v1/welcome/claim")
 async def claim_welcome_case(
     req: WelcomeClaimRequest,
@@ -5103,33 +5375,23 @@ async def claim_welcome_case(
     is_admin = telegram_id in ADMIN_IDS
     welcome_cfg = await get_welcome_config(supabase)
 
-    # 4. Закрываем окно для юзера (обновляем старую запись Матрицы или создаём новую)
-    if existing_row and not already_claimed_welcome:
-        patch_res = await supabase.patch(
-            "/event_matrix_quest",
-            params={"user_id": f"eq.{telegram_id}"},
-            json={
-                "selected_pill": f"welcome_extra_{done_extra_count}",
-                "is_completed": True,
-            },
-        )
-        if patch_res.status_code not in [200, 204]:
-            logging.error(f"[WELCOME] Patch matrix error: {patch_res.text}")
-            raise HTTPException(status_code=500, detail="Ошибка сохранения прогресса")
-    elif not existing_row:
-        insert_res = await supabase.post(
-            "/event_matrix_quest",
-            json={
-                "user_id": telegram_id,
-                "selected_pill": f"welcome_extra_{done_extra_count}",
-                "tg_msg_current": 0,
-                "twitch_msg_current": 0,
-                "is_completed": True,
-            },
-        )
-        if insert_res.status_code not in [200, 201, 204]:
-            logging.error(f"[WELCOME] Insert matrix error: {insert_res.text}")
-            raise HTTPException(status_code=500, detail="Ошибка сохранения прогресса")
+    # 1. Проверяем, получал ли юзер стартовый кейс раньше
+    matrix_res = await supabase.get(
+        "/event_matrix_quest",
+        params={"user_id": f"eq.{telegram_id}"},
+    )
+    existing_row = None
+    if matrix_res.status_code == 200:
+        rows = matrix_res.json()
+        if isinstance(rows, list) and len(rows) > 0:
+            existing_row = rows[0]
+
+    already_claimed_welcome = bool(
+        existing_row
+        and str(existing_row.get("selected_pill") or "").startswith("welcome_extra_")
+    )
+    if already_claimed_welcome and not (is_admin and welcome_cfg.get("admin_test_mode")):
+        raise HTTPException(status_code=400, detail="Стартовый кейс уже получен!")
 
     # 2. Финальная проверка канала и чата на сервере
     in_channel, in_chat = await asyncio.gather(
@@ -5151,8 +5413,20 @@ async def claim_welcome_case(
 
     target_case = selected_tier["case_name"]
 
-    # 4. Закрываем окно для юзера в event_matrix_quest (если записи ещё нет)
-    if not already_exists:
+    # 4. Закрываем окно для юзера (обновляем старую запись Матрицы или создаём новую)
+    if existing_row and not already_claimed_welcome:
+        patch_res = await supabase.patch(
+            "/event_matrix_quest",
+            params={"user_id": f"eq.{telegram_id}"},
+            json={
+                "selected_pill": f"welcome_extra_{done_extra_count}",
+                "is_completed": True,
+            },
+        )
+        if patch_res.status_code not in [200, 204]:
+            logging.error(f"[WELCOME] Patch matrix error: {patch_res.text}")
+            raise HTTPException(status_code=500, detail="Ошибка сохранения прогресса")
+    elif not existing_row:
         insert_res = await supabase.post(
             "/event_matrix_quest",
             json={
@@ -5187,7 +5461,8 @@ async def claim_welcome_case(
     coupon_res = await supabase.post("/cs_codes", json=coupon_data)
     if coupon_res.status_code not in [200, 201]:
         logging.error(f"[WELCOME] cs_codes insert error: {coupon_res.text}")
-
+        raise HTTPException(status_code=500, detail="Ошибка выдачи кейса, попробуй позже")
+        
     await log_user_event(
         supabase=supabase,
         user_id=telegram_id,
@@ -6186,6 +6461,9 @@ async def get_all_promo_codes(
 # ==========================================
 # 3. СОЗДАНИЕ НОВОГО ПРОМОКОДА
 # ==========================================
+# ==========================================
+# 3. СОЗДАНИЕ НОВОГО ПРОМОКОДА
+# ==========================================
 @app.post("/api/v1/admin/codes/create")
 async def create_promo_code(
     req: CreatePromoCodeRequest, 
@@ -6210,7 +6488,7 @@ async def create_promo_code(
         "target_case_name": req.target_case_name,
         "max_uses": req.max_uses,
         "description": req.description,
-        "bypass_lock": req.bypass_lock,  # <-- ДОБАВЛЕНО
+        "bypass_lock": bool(req.bypass_lock),  # Вывод без лимитов
         "is_active": True,
         "current_uses": 0,
         "used_by_ids": [],
@@ -6220,9 +6498,98 @@ async def create_promo_code(
     res = await supabase.post("/cs_codes", json=new_code)
     
     if res.status_code not in (200, 201):
+        logging.error(f"[ADMIN CODE CREATE] Supabase error: {res.status_code} {res.text}")
         raise HTTPException(status_code=500, detail="Ошибка базы данных при сохранении")
         
     return {"success": True, "message": "Код успешно создан!"}
+
+
+class BulkCreatePromoCodesRequest(BaseModel):
+    initData: str
+    platform: str | None = "tg"
+    codes: list[str]
+    target_case_name: str
+    max_uses: int = 1
+    description: str | None = ""
+    bypass_lock: bool = False
+
+
+@app.post("/api/v1/admin/codes/create_bulk")
+async def create_promo_codes_bulk(
+    req: BulkCreatePromoCodesRequest,
+    supabase: httpx.AsyncClient = Depends(get_supabase_client),
+):
+    # Проверка админа (1 в 1 как в create_promo_code)
+    user_info = is_valid_init_data(req.initData, ALL_VALID_TOKENS)
+    if not user_info:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+    telegram_id = int(user_info["id"])
+    if telegram_id not in ADMIN_IDS:
+        raise HTTPException(status_code=403, detail="Доступ запрещен. Вы не администратор.")
+
+    # Убираем пустые и дубли внутри самого списка
+    clean_codes = list(dict.fromkeys([str(c).strip() for c in req.codes if str(c).strip()]))
+    if not clean_codes:
+        raise HTTPException(status_code=400, detail="Список кодов пуст")
+    if len(clean_codes) > 50:
+        raise HTTPException(status_code=400, detail="Максимум 50 кодов за раз")
+    if req.max_uses < 1:
+        raise HTTPException(status_code=400, detail="Количество активаций должно быть больше 0")
+
+    rows = [
+        {
+            "code": code_str,
+            "target_case_name": req.target_case_name,
+            "max_uses": req.max_uses,
+            "description": req.description or "",
+            "bypass_lock": bool(req.bypass_lock),  # Вывод без лимитов
+            "is_active": True,
+            "current_uses": 0,
+            "used_by_ids": [],
+            "activated_by_ids": [],
+        }
+        for code_str in clean_codes
+    ]
+
+    # Массовая вставка за 1 запрос: дубли по primary key (code) игнорируются на уровне БД
+    res = await supabase.post(
+        "/cs_codes",
+        json=rows,
+        headers={"Prefer": "resolution=ignore-duplicates,return=representation"},
+    )
+
+    if res.status_code not in (200, 201, 204):
+        logging.error(f"[ADMIN BULK CODES] Supabase error: {res.status_code} {res.text}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Ошибка БД ({res.status_code}): {res.text[:250]}",
+        )
+
+    created_codes = clean_codes
+    if res.status_code != 204 and res.text:
+        try:
+            inserted_rows = res.json()
+            if isinstance(inserted_rows, list):
+                created_codes = [
+                    r["code"] for r in inserted_rows if isinstance(r, dict) and r.get("code")
+                ]
+        except Exception as e:
+            logging.warning(f"[ADMIN BULK CODES] Parse response warning: {e}")
+
+    if not created_codes:
+        raise HTTPException(status_code=400, detail="Все сгенерированные коды уже существуют в БД!")
+
+    logging.info(
+        f"[ADMIN BULK CODES] Создано {len(created_codes)} кодов "
+        f"(case={req.target_case_name}, max_uses={req.max_uses}, bypass_lock={req.bypass_lock})"
+    )
+
+    return {
+        "success": True,
+        "created": created_codes,
+        "count": len(created_codes),
+    }
 
 
 @app.post("/api/v1/admin/schedule/update")
@@ -8630,22 +8997,6 @@ async def keep_alive_ping(
         "raffles_auto_join": auto_join_res,
     }
 
-@app.get("/api/v1/telegram-js")
-async def serve_telegram_js(background_tasks: BackgroundTasks):
-    """Отдает закэшированный скрипт Telegram"""
-    if TG_JS_CACHE["content"] is None:
-        script_content = await fetch_tg_script_from_source()
-        if not script_content:
-            return Response(
-                content="console.error('HateLavka Backend: Не удалось загрузить TG скрипт');", 
-                media_type="application/javascript"
-            )
-    else:
-        script_content = TG_JS_CACHE["content"]
-        background_tasks.add_task(update_telegram_web_app_script)
-        
-    return Response(content=script_content, media_type="application/javascript")
-
 @app.get("/api/v1/stats/general")
 async def get_general_stats(supabase: httpx.AsyncClient = Depends(get_supabase_client)):
     try:
@@ -8726,50 +9077,51 @@ async def get_telegram_tasks(
     supabase: httpx.AsyncClient = Depends(get_supabase_client)
 ):
     try:
+        # 1. Берем ВСЕ активные задания из таблицы telegram_tasks
         tasks_resp = await supabase.get(
             "/telegram_tasks", 
             params={"is_active": "eq.true", "select": "*", "order": "sort_order.asc"}
         )
         tasks = tasks_resp.json()
 
+        # 2. Берем прогресс пользователя по этим заданиям
+        # !!! ВАЖНО: Добавил last_claimed_at в select, чтобы работал таймер !!!
         progress_resp = await supabase.get(
             "/user_telegram_progress",
             params={"user_id": f"eq.{user_id}", "select": "task_key, completed, current_day, last_claimed_at"}
         )
+        # Превращаем прогресс в удобный словарь
         user_progress = {item["task_key"]: item for item in progress_resp.json()}
 
         result_list = []
-        now_dt = datetime.now(timezone.utc)
         
         for task in tasks:
-            t_key = task.get("task_key")
-            prog = user_progress.get(t_key, {})
+            # Находим прогресс для этого задания
+            prog = user_progress.get(task["task_key"], {})
             is_completed = prog.get("completed", False)
             current_day = prog.get("current_day", 0)
-            last_claimed = prog.get("last_claimed_at")
             
-            # 🔥 Для tg_vote: задание цикличное (как ник и био).
-            # Оно не должно падать в архив выполненных, а должно быть активно с таймером кулдауна.
-            if t_key == "tg_vote":
-                is_completed = False
-
             task_data = {
                 **task,
-                "is_completed": is_completed,
+                "is_completed": is_completed, # Флаг для фронтенда (серый цвет)
                 "current_day": current_day,
-                "last_claimed_at": last_claimed
+                # !!! ВАЖНО: Передаем дату последнего клейма для таймера !!!
+                "last_claimed_at": prog.get("last_claimed_at")
             }
             result_list.append(task_data)
 
-        # Сортировка: сначала активные по порядку sort_order, затем выполненные вниз
-        result_list.sort(key=lambda x: x["sort_order"])
-        result_list.sort(key=lambda x: x["is_completed"])
+        # 3. СОРТИРОВКА:
+        # Сначала те, где is_completed = False (0), потом True (1)
+        # Внутри групп сохраняем sort_order
+        result_list.sort(key=lambda x: x["sort_order"]) # Сначала по порядку админки
+        result_list.sort(key=lambda x: x["is_completed"]) # Потом выполненные ВНИЗ
 
         return JSONResponse(result_list)
 
     except Exception as e:
-        logger.error(f"Error fetching tasks: {e}")
+        print(f"Error fetching tasks: {e}")
         return JSONResponse({"success": False, "error": str(e)})
+
 
 
 # --- 1. Публичный API: Получить список предметов (для прокрутки) ---
@@ -9732,417 +10084,6 @@ async def admin_p2p_approve(
     return {"message": "Трейд запущен"}
 
 # --- ДОБАВИТЬ В index.py ---
-
-# --- МОДЕЛИ ДЛЯ МАГАЗИНА СКИНОВ ---
-class GrindSkinAddRequest(BaseModel):
-    initData: str
-    skin_name: str
-    cost_coins: float
-    quantity: int = 1
-
-class GrindSkinUpdateRequest(BaseModel):
-    initData: str
-    skin_id: Union[int, str]
-    cost_coins: float
-    quantity: int
-
-class GrindSkinDeleteRequest(BaseModel):
-    initData: str
-    skin_id: Union[int, str]
-
-class GrindSkinBuyRequest(BaseModel):
-    initData: str
-    skin_id: int
-
-from fastapi import Response
-
-# =====================================================================
-# 1. ПОЛУЧИТЬ СПИСОК СКИНОВ В МАГАЗИНЕ ГРИНДА (С IN-MEMORY КЭШЕМ)
-# =====================================================================
-_GRIND_SKINS_CACHE = {"data": [], "expires_at": 0}
-
-def invalidate_grind_skins_cache():
-    """Мгновенно сбрасывает кэш в оперативной памяти сервера"""
-    _GRIND_SKINS_CACHE["data"] = []
-    _GRIND_SKINS_CACHE["expires_at"] = 0
-
-@app.get("/api/v1/user/grind/shop/skins")
-async def get_grind_shop_skins(
-    response: Response,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    # Запрещаем CDN Vercel и Telegram кэшировать ответ на уровне браузера
-    response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
-    response.headers["Pragma"] = "no-cache"
-    response.headers["Expires"] = "0"
-
-    now = time.time()
-    # Отдаем из памяти, только если кэш еще валиден
-    if _GRIND_SKINS_CACHE["data"] and now < _GRIND_SKINS_CACHE["expires_at"]:
-        return _GRIND_SKINS_CACHE["data"]
-
-    resp = await supabase.get(
-        "/grind_shop_skins",
-        params={
-            "is_active": "eq.true", 
-            "quantity": "gt.0", 
-            "order": "cost_coins.asc"
-        }
-    )
-    if resp.status_code != 200:
-        return _GRIND_SKINS_CACHE["data"] or []
-        
-    data = resp.json()
-    _GRIND_SKINS_CACHE["data"] = data
-    _GRIND_SKINS_CACHE["expires_at"] = now + 45  # кэш на 45 сек для обычных пользователей
-    return data
-
-
-# =====================================================================
-# 2. ПОКУПКА СКИНА (ОТПРАВЛЯЕТ В ПРОФИЛЬ В CS_HISTORY)
-# =====================================================================
-@app.post("/api/v1/user/grind/buy_skin")
-async def user_buy_grind_skin(
-    req: GrindSkinBuyRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    user_info = is_valid_init_data(req.initData, ALL_VALID_TOKENS)
-    if not user_info or "id" not in user_info:
-        raise HTTPException(status_code=401, detail="Unauthorized")
-
-    user_id = user_info["id"]
-
-    # 1. Параллельно за 1 шаг получаем пользователя и скин
-    u_res, s_res = await asyncio.gather(
-        supabase.get("/users", params={"telegram_id": f"eq.{user_id}", "select": "telegram_id,coins,trade_link,full_name,username", "limit": 1}),
-        supabase.get("/grind_shop_skins", params={"id": f"eq.{req.skin_id}", "select": "*"})
-    )
-    
-    if u_res.status_code != 200:
-        raise HTTPException(status_code=500, detail="Ошибка базы данных при поиске пользователя")
-
-    u_data = u_res.json()
-    if not isinstance(u_data, list) or len(u_data) == 0:
-        raise HTTPException(status_code=404, detail="Пользователь не найден")
-    user_row = u_data[0]
-
-    if s_res.status_code != 200 or not s_res.json():
-        raise HTTPException(status_code=404, detail="Товар не найден")
-    skin = s_res.json()[0]
-
-    if not skin.get("is_active") or skin.get("quantity", 0) <= 0:
-        raise HTTPException(status_code=400, detail="Скин уже разобрали!")
-
-    cost = float(skin["cost_coins"])
-    current_coins = float(user_row.get("coins") or 0.0)
-
-    if current_coins < cost:
-        raise HTTPException(status_code=400, detail="Недостаточно гринд-монет для покупки!")
-
-    new_coins = round(current_coins - cost, 2)
-    new_qty = skin["quantity"] - 1
-    trade_link = user_row.get("trade_link")
-
-    now_dt = datetime.now(timezone.utc)
-    expires_dt = now_dt + timedelta(days=3)  # 🔥 Ровно 3 дня (72 часа)
-
-    # Префикс "Выигрыш:" гарантирует 100% отображение имени скина в profile.html
-    history_payload = {
-        "user_id": user_id,
-        "item_id": skin.get("cs_item_id"),
-        "case_name": f"Магазин: {skin['skin_name']}",
-        "status": "pending",
-        "source": "grind_shop",
-        "details": f"Выигрыш: {skin['skin_name']} || Трейд: {trade_link or 'Не указан'}",
-        "replaced_name": skin.get("skin_name"),
-        "replaced_image_url": skin.get("image_url"),  # 🔥 СОХРАНЯЕМ КАРТИНКУ В ИСТОРИЮ
-        "replaced_price": skin.get("price_rub") or 0.0,
-        "replaced_rarity": skin.get("rarity")
-    }
-
-    # 2. Параллельно записываем списание, обновление товара и инвентарь
-    patch_u, patch_s, post_h = await asyncio.gather(
-        supabase.patch("/users", params={"telegram_id": f"eq.{user_id}"}, json={"coins": str(new_coins)}),
-        supabase.patch("/grind_shop_skins", params={"id": f"eq.{req.skin_id}"}, json={"quantity": new_qty, "is_active": new_qty > 0}),
-        supabase.post("/cs_history", json=history_payload)
-    )
-
-    # Проверяем, что все 3 записи в базе прошли успешно
-    if patch_u.status_code >= 400 or patch_s.status_code >= 400 or post_h.status_code >= 400:
-        logging.error(f"[BUY_SKIN] Ошибка сохранения: u={patch_u.status_code}, s={patch_s.status_code}, h={post_h.status_code}")
-        raise HTTPException(status_code=500, detail="Ошибка базы данных при оформлении покупки")
-
-    # Мгновенно сбрасываем кэш витрины
-    invalidate_grind_skins_cache()
-
-    # 3. Уведомление администратору уходит в фоне
-    if ADMIN_NOTIFY_CHAT_ID:
-        u_name = user_row.get("full_name") or user_row.get("username") or str(user_id)
-        admin_text = (
-            f"🎁 <b>Покупка скина в магазине Гринда!</b>\n\n"
-            f"<b>Пользователь:</b> {html_decoration.quote(u_name)} (ID: <code>{user_id}</code>)\n"
-            f"<b>Скин:</b> {skin['skin_name']}\n"
-            f"<b>Списано:</b> {cost} гринд-монет\n"
-            f"<b>Тип:</b> <code>raffle</code> (отправлен в профиль)\n"
-            f"<b>Трейд-ссылка:</b> {trade_link or '⚠️️ НЕ ПРИВЯЗАНА'}\n"
-            f"<b>Остаток:</b> {new_qty} шт."
-        )
-        asyncio.create_task(safe_send_message(ADMIN_NOTIFY_CHAT_ID, admin_text))
-
-    return {
-        "success": True,
-        "message": f"Скин «{skin['skin_name']}» куплен и добавлен в ваш профиль!",
-        "new_coins": new_coins
-    }
-
-
-# =====================================================================
-# 3. АДМИНКА: ДОБАВИТЬ СКИН НА ВИТРИНУ
-# =====================================================================
-@app.post("/api/v1/admin/grind/shop/skin/add")
-async def admin_add_grind_shop_skin(
-    req: GrindSkinAddRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    # 1. Проверка прав администратора
-    user_info = is_valid_init_data(req.initData, ALL_VALID_TOKENS)
-    if not user_info or user_info.get("id") not in ADMIN_IDS:
-        raise HTTPException(status_code=403, detail="Доступ запрещен")
-
-    skin_name = req.skin_name.strip()
-
-    # 2. Ищем скин в market_cache
-    mc_resp = await supabase.get(
-        "/market_cache",
-        params={
-            "market_hash_name": f"ilike.{skin_name}",
-            "select": "market_hash_name, price_rub, image_url, rarity",
-            "limit": 1
-        }
-    )
-    mc_data = mc_resp.json()
-    if not mc_data or not isinstance(mc_data, list) or len(mc_data) == 0:
-        raise HTTPException(
-            status_code=404, 
-            detail=f"Скин «{skin_name}» не найден в market_cache! Убедитесь, что название совпадает с Market Hash Name."
-        )
-
-    market_item = mc_data[0]
-    exact_name = market_item["market_hash_name"]
-    image_url = market_item.get("image_url")
-    price_rub = float(market_item.get("price_rub") or 0.0)
-    rarity = market_item.get("rarity") or "blue"
-
-    # 3. Проверяем / создаем скин в cs_items
-    cs_resp = await supabase.get(
-        "/cs_items",
-        params={"name": f"eq.{exact_name}", "select": "id, image_url"}
-    )
-    cs_data = cs_resp.json()
-
-    cs_item_id = None
-    if cs_data and len(cs_data) > 0:
-        cs_item_id = cs_data[0]["id"]
-        if not cs_data[0].get("image_url") and image_url:
-            await supabase.patch("/cs_items", params={"id": f"eq.{cs_item_id}"}, json={"image_url": image_url})
-    else:
-        new_item_payload = {
-            "name": exact_name,
-            "price_rub": price_rub,
-            "image_url": image_url,
-            "rarity": rarity
-        }
-        create_res = await supabase.post(
-            "/cs_items",
-            json=new_item_payload,
-            headers={"Prefer": "return=representation"}
-        )
-        if create_res.status_code < 400 and create_res.json():
-            cs_item_id = create_res.json()[0].get("id")
-            logging.info(f"✨ Скин «{exact_name}» успешно создан в cs_items с ID {cs_item_id}")
-        else:
-            logging.warning(f"Не удалось создать cs_items: {create_res.text}")
-
-    # 4. Сохраняем на витрину (grind_shop_skins)
-    shop_payload = {
-        "skin_name": exact_name,
-        "cost_coins": float(req.cost_coins),
-        "quantity": int(req.quantity),
-        "image_url": image_url,
-        "rarity": rarity,
-        "cs_item_id": cs_item_id,
-        "is_active": True,
-        "reward_type": "raffle"
-    }
-
-    check_shop = await supabase.get("/grind_shop_skins", params={"skin_name": f"eq.{exact_name}", "select": "id"})
-    
-    if check_shop.json():
-        target_id = check_shop.json()[0]["id"]
-        await supabase.patch("/grind_shop_skins", params={"id": f"eq.{target_id}"}, json=shop_payload)
-        invalidate_grind_skins_cache()
-        return {"message": f"Скин «{exact_name}» обновлен на витрине", "image_url": image_url}
-    else:
-        await supabase.post("/grind_shop_skins", json=shop_payload)
-        invalidate_grind_skins_cache()
-        return {"message": f"Скин «{exact_name}» добавлен в магазин", "image_url": image_url}
-
-
-# =====================================================================
-# 4. АДМИНКА: РЕДАКТИРОВАТЬ СКИН НА ВИТРИНЕ
-# =====================================================================
-@app.post("/api/v1/admin/grind/shop/skin/update")
-async def admin_update_grind_shop_skin(
-    req: GrindSkinUpdateRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    # 1. Проверка прав администратора
-    user_info = is_valid_init_data(req.initData, ALL_VALID_TOKENS)
-    if not user_info or user_info.get("id") not in ADMIN_IDS:
-        raise HTTPException(status_code=403, detail="Доступ запрещен")
-
-    if req.cost_coins <= 0:
-        raise HTTPException(status_code=400, detail="Цена должна быть больше нуля")
-    if req.quantity < 0:
-        raise HTTPException(status_code=400, detail="Количество не может быть отрицательным")
-
-    # 2. Проверяем существование скина на витрине
-    check_resp = await supabase.get(
-        "/grind_shop_skins",
-        params={"id": f"eq.{req.skin_id}", "select": "id, skin_name"}
-    )
-    items = check_resp.json()
-    if not items or not isinstance(items, list) or len(items) == 0:
-        raise HTTPException(status_code=404, detail="Скин не найден в магазине")
-
-    skin_name = items[0].get("skin_name", "Скин")
-
-    # 3. Обновляем цену, остаток и активность
-    update_payload = {
-        "cost_coins": float(req.cost_coins),
-        "quantity": int(req.quantity),
-        "is_active": True if req.quantity > 0 else False
-    }
-
-    patch_resp = await supabase.patch(
-        "/grind_shop_skins",
-        params={"id": f"eq.{req.skin_id}"},
-        json=update_payload
-    )
-
-    if patch_resp.status_code >= 400:
-        raise HTTPException(status_code=500, detail="Не удалось обновить скин в базе данных")
-
-    # Сбрасываем кэш витрины
-    invalidate_grind_skins_cache()
-
-    return {"success": True, "message": f"Скин «{skin_name}» успешно обновлен"}
-
-
-# =====================================================================
-# 5. АДМИНКА: УДАЛИТЬ СКИН С ВИТРИНЫ
-# =====================================================================
-@app.post("/api/v1/admin/grind/shop/skin/delete")
-async def admin_delete_grind_shop_skin(
-    req: GrindSkinDeleteRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    # 1. Проверка прав администратора
-    user_info = is_valid_init_data(req.initData, ALL_VALID_TOKENS)
-    if not user_info or user_info.get("id") not in ADMIN_IDS:
-        raise HTTPException(status_code=403, detail="Доступ запрещен")
-
-    # 2. Проверяем существование скина
-    check_resp = await supabase.get(
-        "/grind_shop_skins",
-        params={"id": f"eq.{req.skin_id}", "select": "id, skin_name"}
-    )
-    items = check_resp.json()
-    if not items or not isinstance(items, list) or len(items) == 0:
-        raise HTTPException(status_code=404, detail="Скин не найден на витрине")
-
-    skin_name = items[0].get("skin_name", "Скин")
-
-    # 3. Пробуем удалить запись из таблицы
-    del_resp = await supabase.delete(
-        "/grind_shop_skins",
-        params={"id": f"eq.{req.skin_id}"}
-    )
-
-    # Если скин уже есть в истории и держится внешним ключом — мягко деактивируем
-    if del_resp.status_code >= 400:
-        await supabase.patch(
-            "/grind_shop_skins",
-            params={"id": f"eq.{req.skin_id}"},
-            json={"is_active": False, "quantity": 0}
-        )
-    
-    # Сбрасываем кэш витрины
-    invalidate_grind_skins_cache()
-
-    return {"success": True, "message": f"Скин «{skin_name}» удален из магазина"}
-
-# =====================================================================
-# ПОИСК И ФИЛЬТРАЦИЯ СКИНОВ В MARKET_CACHE ДЛЯ АДМИНКИ
-# =====================================================================
-@app.get("/api/v1/admin/market/search")
-async def search_market_cache(
-    initData: str,
-    q: Optional[str] = "",
-    min_price: Optional[float] = None,
-    max_price: Optional[float] = None,
-    rarity: Optional[str] = None,
-    wear: Optional[str] = None,
-    only_weapons: bool = True,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    # 1. Проверка прав администратора
-    user_info = is_valid_init_data(initData, ALL_VALID_TOKENS)
-    if not user_info or user_info.get("id") not in ADMIN_IDS:
-        raise HTTPException(status_code=403, detail="Доступ запрещен")
-
-    # 2. Безопасное формирование условий с экранированием кавычками
-    conditions = []
-    
-    if q and q.strip():
-        # Оборачиваем в двойные кавычки, чтобы пробелы не ломали URL
-        clean_q = q.strip().replace('"', '')
-        conditions.append(f'market_hash_name.ilike."*{clean_q}*"')
-        
-    if wear and wear != "all":
-        # Скобки экранируются внутри двойных кавычек: "*(Factory New)*"
-        conditions.append(f'market_hash_name.ilike."*({wear})*"')
-        
-    if only_weapons:
-        for exc in ["Sticker |*", "Sealed Graffiti |*", "Patch |*", "Music Kit |*", "*Case*", "*Capsule*"]:
-            conditions.append(f'market_hash_name.not.ilike."{exc}"')
-            
-    if rarity and rarity != "all":
-        conditions.append(f"rarity.eq.{rarity.lower()}")
-        
-    if min_price is not None and min_price > 0:
-        conditions.append(f"price_rub.gte.{min_price}")
-        
-    if max_price is not None and max_price > 0:
-        conditions.append(f"price_rub.lte.{max_price}")
-
-    params = {
-        "select": "market_hash_name,price_rub,rarity,image_url",
-        "order": "price_rub.asc",
-        "limit": "40"
-    }
-
-    if conditions:
-        params["and"] = f"({','.join(conditions)})"
-
-    resp = await supabase.get("/market_cache", params=params)
-    
-    # 🔥 Выводим реальный ответ в лог сервера, если что-то не так
-    if resp.status_code != 200:
-        logging.error(f"❌ Ошибка market_cache ({resp.status_code}): {resp.text}")
-        return []
-        
-    return resp.json()
 
 # 1. Эндпоинт для ПОДТВЕРЖДЕНИЯ отправки скина (Админ нажал "Одобрить")
 @app.post("/api/v1/admin/cs_history/complete")
@@ -11124,7 +11065,7 @@ async def admin_finish_auction(
                 f"🎉 <b>Поздравляем, {html_decoration.quote(winner_name)}!</b>\n\n"
                 f"Вы победили в аукционе за лот «{html_decoration.quote(auction_title)}»!\n"
                 f"Ставка: <b>{winning_bid} билетов</b> (списаны).\n\n"
-                f"🎒 <i>Скин уже лежит в твоем инвентаре бота! Заходи в профиль и нажимай «Забрать».</i>"
+                f"<i>Напоминаем: скин ты можешь забрать сразу же, без условий! Он находится в инвентаре</i>"
             )
             background_tasks.add_task(check_and_send_notification, winner_id, msg_text, "notify_auction_end")
             
@@ -11146,10 +11087,10 @@ async def admin_finish_auction(
                         f"🎁 Лот: <b>{auction_title}</b>\n"
                         f"🏆 Победитель: <b>{winner_name}</b>\n"
                         f"💰 Финальная ставка: <b>{winning_bid} 🎟️</b>\n\n"
-                        f"🎒 <i>Лот уже лежит в инвентаре победителя!</i>"
+                        f"<i>Лот уже лежит в инвентаре победителя!</i>"
                     )
                     kb_final = InlineKeyboardMarkup(inline_keyboard=[[
-                        InlineKeyboardButton(text="🎒 Открыть инвентарь", url="https://t.me/HATElavka_bot/profile")
+                        InlineKeyboardButton(text="Открыть инвентарь", url="https://t.me/HATElavka_bot/profile")
                     ]])
                     
                     if auc_data.get('image_url'):
@@ -11945,19 +11886,31 @@ async def twitch_oauth_callback(
 ):
     # Пытаемся безопасно понять источник, чтобы даже при жесткой ошибке редиректить правильно
     is_web_login = False
+    state_decoded = ""
     try:
         if state:
-            state_decoded = base64.urlsafe_b64decode(state).decode()
-            if state_decoded == "WEB_LOGIN":
+            if str(state).startswith("web_login") or str(state) == "WEB_LOGIN":
                 is_web_login = True
-    except:
+            else:
+                # Добавляем паддинг '=' на случай, если base64 пришел без него
+                padded_state = str(state) + "=" * (-len(str(state)) % 4)
+                state_decoded = base64.urlsafe_b64decode(padded_state).decode()
+                if state_decoded == "WEB_LOGIN" or state_decoded.startswith("web_login"):
+                    is_web_login = True
+    except Exception:
         pass
+
+    # Определяем динамический адрес текущего сервера (чтобы работало и на Render, и на hatelavka.online)
+    base_url = str(request.base_url).rstrip("/")
+    if "onrender.com" in base_url or "hatelavka.online" in base_url:
+        base_url = base_url.replace("http://", "https://")
+    current_redirect_uri = f"{base_url}/api/v1/auth/twitch_callback" if is_web_login else TWITCH_REDIRECT_URI
 
     # 1. Ловим отказ пользователя или ошибку от Twitch (ТВОЙ СТАРЫЙ КОД)
     if error:
         logging.warning(f"🛑 [Twitch Auth] Ошибка авторизации: {error} - {error_description}")
         if is_web_login:
-            return RedirectResponse(url="https://hatelavka.online/?auth_error=true", status_code=303)
+            return RedirectResponse(url="/menu?auth_error=true", status_code=303)
             
         bot_user = os.getenv("BOT_USERNAME", "HATElavka_bot")
         app_name = os.getenv("APP_SHORT_NAME", "profile")
@@ -11987,7 +11940,7 @@ async def twitch_oauth_callback(
                 "client_secret": TWITCH_CLIENT_SECRET,
                 "code": code, 
                 "grant_type": "authorization_code", 
-                "redirect_uri": TWITCH_REDIRECT_URI
+                "redirect_uri": current_redirect_uri
             })
             
             t_data = t_resp.json()
@@ -12018,6 +11971,7 @@ async def twitch_oauth_callback(
             # 🔥 ВЕТКА 1: НОВЫЙ КОД ДЛЯ САЙТА (ПОЛУГОСТЬ)
             # =========================================================================
             if is_web_login:
+                import jwt
                 db_resp = await supabase.get("/users", params={"twitch_id": f"eq.{twitch_id}", "select": "telegram_id"})
                 users_data = db_resp.json()
 
@@ -12045,21 +11999,24 @@ async def twitch_oauth_callback(
                     }
                     await supabase.post("/users", json=new_user)
 
-                # Создаем JWT сессию и кидаем обратно на сайт
+                # Создаем JWT сессию и кидаем обратно на страницу /menu
                 token_payload = {
                     "telegram_id": tg_id,
                     "twitch_id": twitch_id,
+                    "username": twitch_login,
+                    "full_name": tw_user.get("display_name") or twitch_login,
+                    "photo_url": tw_user.get("profile_image_url", ""),
                     "exp": datetime.now(timezone.utc) + timedelta(days=30)
                 }
                 auth_token = jwt.encode(token_payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
-                return RedirectResponse(url=f"https://hatelavka.online/?web_token={auth_token}", status_code=303)
+                return RedirectResponse(url=f"/menu?web_token={auth_token}", status_code=303)
 
 
             # =========================================================================
             # 🔥 ВЕТКА 2: ТВОЙ СТАРЫЙ КОД ДЛЯ TELEGRAM (БАЙТ В БАЙТ)
             # =========================================================================
             else:
-                # 🔥 НОВАЯ ПРОВЕРКА НА ДУБЛИКАТ (ПЕРЕД СОХРАНЕНИЕМ) 🔥
+                # 🔥 НОВАЯ ПРОВЕРКА НА ДУБЛИКАТ (ПЕРЕД СОХРАНЕМ) 🔥
                 dup_resp = await supabase.get("/users", params={
                     "twitch_id": f"eq.{twitch_id}",
                     "telegram_id": f"neq.{telegram_id}",
@@ -12202,7 +12159,7 @@ async def twitch_oauth_callback(
         logging.error(f"🔥 [Twitch Callback Critical] {e}", exc_info=True)
         # УМНЫЙ FALLBACK ДЛЯ ИСКЛЮЧЕНИЙ:
         if is_web_login:
-            return RedirectResponse(url="https://hatelavka.online/?auth_error=true", status_code=303)
+            return RedirectResponse(url="/menu?auth_error=true", status_code=303)
         
         # ТВОЙ ОРИГИНАЛЬНЫЙ РЕДИРЕКТ НА ОШИБКУ В ТГ
         bot_user = os.getenv("BOT_USERNAME", "HATElavka_bot")
@@ -13179,6 +13136,12 @@ async def check_channel_subscription(
         logging.error(f"Gatekeeper error for user {user_id}: {e}")
         # При ошибке API (например, таймаут) лучше вернуть False и попросить проверить снова
         return {"is_subscribed": False}
+
+# --- ДОБАВЬ ЭТОТ РОУТ СЮДА (К БАЗОВЫМ ЭНДПОИНТАМ) ---
+@app.get("/api/v1/telegram-js")
+async def get_telegram_js():
+    """Проксирует запросы фронтенда на официальный SDK Telegram, устраняя ошибку 404"""
+    return RedirectResponse(url="https://telegram.org/js/telegram-web-app.js", status_code=307)
     
 @app.post("/api/v1/user/me")
 async def get_current_user_data(
@@ -13190,7 +13153,7 @@ async def get_current_user_data(
     """
     Получение профиля пользователя с прямой подгрузкой статуса подписки на розыгрыши.
     """
-    logging.info(f"🚨 СЫРЫЕ ДАННЫЕ ОТ ФРОНТА: {request_data.dict()}")
+    # Убрали вывод сырых данных, чтобы не спамить логи и не светить токены
     user_info = is_valid_init_data(request_data.initData, ALL_VALID_TOKENS)
     if not user_info or "id" not in user_info:
         logging.warning("[USER/ME] Невалидные initData или отсутствует ID")
@@ -13218,13 +13181,13 @@ async def get_current_user_data(
     background_tasks.add_task(silent_update_twitch_user, telegram_id)
 
     try:
-        # 👇 ПАРАЛЛЕЛЬНО ЗАПРАШИВАЕМ ПРЯМЫЕ ДАННЫЕ ПОДПИСКИ РОЗЫГРЫШЕЙ ИЗ ТАБЛИЦЫ USERS 👇
+        # 👇 ПАРАЛЛЕЛЬНО ЗАПРАШИВАЕМ ПРЯМЫЕ ДАННЫЕ ПОДПИСКИ РОЗЫГРЫШЕЙ И ОФЕРТЫ ИЗ ТАБЛИЦЫ USERS 👇
         direct_user_prem_task = supabase.get(
             "/users",
             params={
                 "telegram_id": f"eq.{telegram_id}",
                 "select": (
-                    "has_raffles_premium, raffles_premium_until, free_raffle_passes, tickets, bot_t_coins"
+                    "has_raffles_premium, raffles_premium_until, free_raffle_passes, tickets, bot_t_coins, has_accepted_oferta"
                 ),
             },
         )
@@ -13366,6 +13329,9 @@ async def get_current_user_data(
                 final_response["raffles_premium_until"] = prem_until_raw
                 final_response["free_raffle_passes"] = int(
                     p_row.get("free_raffle_passes") or 0
+                )
+                final_response["has_accepted_oferta"] = bool(
+                    p_row.get("has_accepted_oferta", False)
                 )
                 if p_row.get("tickets") is not None:
                     final_response["tickets"] = p_row.get("tickets")
@@ -20555,11 +20521,19 @@ async def skinsback_callback(
     order_id = str(params.get("order_id", ""))
     transaction_id = str(params.get("transaction_id", ""))
 
-    # Нам интересны только успешные статусы или удержание
-    if status not in ["success", "in_hold", "hold_approved"]:
+    # 1. Если статус pending, in_hold или fail — мы просто отвечаем OK.
+    # Товар еще НЕ выдаем, ждем окончательного success.
+    if status in ["pending", "in_hold", "fail", "hold_returned"]:
+        logging.info(f"[SKINSBACK] Получен статус {status} для заказа {order_id}. Ждем успеха.")
         return PlainTextResponse(content="OK", status_code=200)
 
+    # 2. Продолжаем обработку ТОЛЬКО для финальных успешных статусов
+    if status not in ["success", "hold_approved"]:
+        return PlainTextResponse(content="OK", status_code=200)
+
+    # 3. Защита от дублей (все еще в памяти, но теперь работает только для success)
     if transaction_id in PROCESSED_SKINSBACK_INVOICES or order_id in PROCESSED_SKINSBACK_INVOICES:
+        logging.info(f"[SKINSBACK] Дубль успешного вебхука для {order_id}. Игнорируем.")
         return PlainTextResponse(content="OK", status_code=200)
 
     try:
@@ -22407,1121 +22381,6 @@ async def buy_checkpoint_exp(req: BuyExpRequest, supabase: httpx.AsyncClient = D
         raise HTTPException(status_code=500, detail="Ошибка выдачи EXP. Обратитесь к администратору.")
 
     return {"status": "success", "message": f"Прокачано до {target_level} уровня"}
-
-# # # # # # # # # # # # # # # # # # # # # # # # # # # # НОВЫЕ ЗАДАНИЯ # # # # # # # # # # # # # # # # # # # # # # # # # # # #
-# # # # # # # # # # # # # # # # # # # # # # # # # # # # НОВЫЕ ЗАДАНИЯ # # # # # # # # # # # # # # # # # # # # # # # # # # # #
-# # # # # # # # # # # # # # # # # # # # # # # # # # # # НОВЫЕ ЗАДАНИЯ # # # # # # # # # # # # # # # # # # # # # # # # # # # #
-
-# =========================================================================
-# 📦 PYDANTIC МОДЕЛИ ДЛЯ КОНСТРУКТОРА ЗАДАНИЙ
-# =========================================================================
-class ConstructorQuestSaveRequest(BaseModel):
-    initData: str
-    id: Optional[int] = None
-    title: str
-    description: Optional[str] = None
-    quest_type: str
-    target_value: int = 1
-    reward_amount: int = 1
-    duration_hours: int = 120
-    sort_order: int = 1
-    icon_url: Optional[str] = ""
-    action_url: Optional[str] = None
-    is_active: bool = True
-
-class ConstructorQuestDeleteRequest(BaseModel):
-    initData: str
-    quest_id: int
-
-class ConstructorUserLookupRequest(BaseModel):
-    initData: str
-    query: str
-
-class ConstructorUserResetRequest(BaseModel):
-    initData: str
-    target_telegram_id: int
-    action: str  # 'reset_progress' | 'clear_active' | 'reset_limits'
-
-class ConstructorStartRequest(BaseModel):
-    initData: str
-    quest_ids: List[int]
-
-
-# =========================================================================
-# 🛠 АДМИН-ЭНДПОИНТЫ КОНСТРУКТОРА (/api/v1/admin/constructor/...)
-# =========================================================================
-
-@app.post("/api/v1/admin/constructor/stats")
-async def admin_constructor_stats(
-    request_data: InitDataRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    user_info = is_valid_init_data(request_data.initData, ALL_VALID_TOKENS)
-    if not user_info or user_info.get("id") not in ADMIN_IDS:
-        raise HTTPException(status_code=403, detail="Доступ запрещен")
-
-    try:
-        resp = await supabase.get(
-            "/user_constructor_progress",
-            params={"select": "user_id,run_number,week_code,current_progress,target_value,reward_amount,claimed_at,expires_at"}
-        )
-        resp.raise_for_status()
-        rows = resp.json() if isinstance(resp.json(), list) else []
-
-        # Группируем по подходам (user_id + week_code + run_number)
-        runs = {}
-        for r in rows:
-            key = f"{r.get('user_id')}_{r.get('week_code')}_{r.get('run_number')}"
-            if key not in runs:
-                runs[key] = {"slots": [], "claimed": bool(r.get("claimed_at"))}
-            runs[key]["slots"].append(r)
-
-        total_runs = len(runs)
-        in_progress = 0
-        completed = 0
-        claimed = 0
-        tickets_rewarded = 0
-
-        for run_data in runs.values():
-            slots = run_data["slots"]
-            all_done = all((s.get("current_progress") or 0) >= (s.get("target_value") or 1) for s in slots)
-            run_reward = sum((s.get("reward_amount") or 0) for s in slots)
-
-            if run_data["claimed"]:
-                claimed += 1
-                completed += 1
-                tickets_rewarded += run_reward
-            elif all_done:
-                completed += 1
-            else:
-                in_progress += 1
-
-        return {
-            "status": "success",
-            "stats": {
-                "total_runs": total_runs,
-                "in_progress": in_progress,
-                "completed": completed,
-                "claimed": claimed,
-                "tickets_rewarded": tickets_rewarded
-            }
-        }
-    except Exception as e:
-        logging.error(f"Ошибка статистики конструктора: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@app.post("/api/v1/admin/constructor/quests/list")
-async def admin_constructor_quests_list(
-    request_data: InitDataRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    user_info = is_valid_init_data(request_data.initData, ALL_VALID_TOKENS)
-    if not user_info or user_info.get("id") not in ADMIN_IDS:
-        raise HTTPException(status_code=403, detail="Доступ запрещен")
-
-    try:
-        resp = await supabase.get(
-            "/quests",
-            params={
-                "or": "(quest_type.like.automatic_twitch_%,quest_type.like.automatic_telegram_%,quest_type.like.personal_%)",
-                "order": "sort_order.asc.nullslast,id.asc"
-            }
-        )
-        resp.raise_for_status()
-        return {"status": "success", "quests": resp.json()}
-    except Exception as e:
-        logging.error(f"Ошибка загрузки слотов конструктора: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@app.post("/api/v1/admin/constructor/quests/save")
-async def admin_constructor_quests_save(
-    request_data: ConstructorQuestSaveRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    user_info = is_valid_init_data(request_data.initData, ALL_VALID_TOKENS)
-    if not user_info or user_info.get("id") not in ADMIN_IDS:
-        raise HTTPException(status_code=403, detail="Доступ запрещен")
-
-    payload = {
-        "title": request_data.title,
-        "description": request_data.description,
-        "quest_type": request_data.quest_type,
-        "target_value": request_data.target_value,
-        "reward_amount": request_data.reward_amount,
-        "duration_hours": request_data.duration_hours,
-        "sort_order": request_data.sort_order,
-        "icon_url": request_data.icon_url,
-        "action_url": request_data.action_url,
-        "is_active": request_data.is_active,
-        "is_repeatable": True
-    }
-
-    try:
-        if request_data.id:
-            resp = await supabase.patch(
-                "/quests",
-                params={"id": f"eq.{request_data.id}"},
-                json=payload
-            )
-        else:
-            resp = await supabase.post("/quests", json=payload)
-
-        resp.raise_for_status()
-        return {"status": "success", "message": "Задание конструктора сохранено."}
-    except httpx.HTTPStatusError as e:
-        err = e.response.json().get("message", e.response.text) if e.response else str(e)
-        raise HTTPException(status_code=400, detail=f"Ошибка БД: {err}")
-
-
-@app.post("/api/v1/admin/constructor/quests/delete")
-async def admin_constructor_quests_delete(
-    request_data: ConstructorQuestDeleteRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    user_info = is_valid_init_data(request_data.initData, ALL_VALID_TOKENS)
-    if not user_info or user_info.get("id") not in ADMIN_IDS:
-        raise HTTPException(status_code=403, detail="Доступ запрещен")
-
-    try:
-        resp = await supabase.delete("/quests", params={"id": f"eq.{request_data.quest_id}"})
-        resp.raise_for_status()
-        return {"status": "success", "message": "Задание удалено из public.quests."}
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
-
-
-@app.post("/api/v1/admin/constructor/active_users")
-async def admin_constructor_active_users(
-    request_data: InitDataRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    user_info = is_valid_init_data(request_data.initData, ALL_VALID_TOKENS)
-    if not user_info or user_info.get("id") not in ADMIN_IDS:
-        raise HTTPException(status_code=403, detail="Доступ запрещен")
-
-    try:
-        resp = await supabase.get(
-            "/user_constructor_progress",
-            params={
-                "claimed_at": "is.null",
-                "select": "user_id,run_number,week_code,current_progress,target_value,reward_amount,users(telegram_id,full_name,username,twitch_login)",
-                "order": "started_at.desc"
-            }
-        )
-        resp.raise_for_status()
-        rows = resp.json() if isinstance(resp.json(), list) else []
-
-        grouped = {}
-        for r in rows:
-            uid = r.get("user_id")
-            if uid not in grouped:
-                u_info = r.get("users") or {}
-                grouped[uid] = {
-                    "telegram_id": uid,
-                    "full_name": u_info.get("full_name"),
-                    "username": u_info.get("username"),
-                    "twitch_login": u_info.get("twitch_login"),
-                    "run_number": r.get("run_number", 1),
-                    "used_limits": max(0, (r.get("run_number", 1) - 1)),
-                    "slots_count": 0,
-                    "total_reward": 0,
-                    "pct_sum": 0
-                }
-            g = grouped[uid]
-            g["slots_count"] += 1
-            g["total_reward"] += (r.get("reward_amount") or 0)
-            cur = r.get("current_progress") or 0
-            tgt = max(1, r.get("target_value") or 1)
-            g["pct_sum"] += min(100, int((cur / tgt) * 100))
-
-        result_users = []
-        for g in grouped.values():
-            g["overall_pct"] = int(g["pct_sum"] / max(1, g["slots_count"]))
-            result_users.append(g)
-
-        return {"status": "success", "users": result_users}
-    except Exception as e:
-        logging.error(f"Ошибка active_users конструктора: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@app.post("/api/v1/admin/constructor/user_lookup")
-async def admin_constructor_user_lookup(
-    request_data: ConstructorUserLookupRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    user_info = is_valid_init_data(request_data.initData, ALL_VALID_TOKENS)
-    if not user_info or user_info.get("id") not in ADMIN_IDS:
-        raise HTTPException(status_code=403, detail="Доступ запрещен")
-
-    q = request_data.query.strip().lstrip("@")
-    try:
-        if q.isdigit():
-            u_resp = await supabase.get("/users", params={"telegram_id": f"eq.{q}", "limit": 1})
-        else:
-            u_resp = await supabase.get("/users", params={"or": f"(twitch_login.ilike.{q},username.ilike.{q})", "limit": 1})
-
-        u_resp.raise_for_status()
-        users_found = u_resp.json()
-        if not users_found:
-            raise HTTPException(status_code=404, detail="Пользователь не найден")
-
-        target_user = users_found[0]
-        tg_id = target_user["telegram_id"]
-
-        state_resp = await supabase.post("/rpc/get_user_constructor_state", json={"p_user_id": tg_id})
-        state_resp.raise_for_status()
-        state_data = state_resp.json() or {}
-
-        return {
-            "status": "success",
-            "user": target_user,
-            "used_limits": state_data.get("used_limits", 0),
-            "active_slots": state_data.get("active_slots", [])
-        }
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@app.post("/api/v1/admin/constructor/reset_user")
-async def admin_constructor_reset_user(
-    request_data: ConstructorUserResetRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    user_info = is_valid_init_data(request_data.initData, ALL_VALID_TOKENS)
-    if not user_info or user_info.get("id") not in ADMIN_IDS:
-        raise HTTPException(status_code=403, detail="Доступ запрещен")
-
-    try:
-        resp = await supabase.post(
-            "/rpc/admin_constructor_user_action",
-            json={
-                "p_user_id": request_data.target_telegram_id,
-                "p_action": request_data.action
-            }
-        )
-        resp.raise_for_status()
-        return resp.json()
-    except httpx.HTTPStatusError as e:
-        err = e.response.json().get("message", e.response.text) if e.response else str(e)
-        raise HTTPException(status_code=400, detail=err)
-
-
-# =========================================================================
-# 🎮 КЛИЕНТСКИЕ ЭНДПОИНТЫ КОНСТРУКТОРА ДЛЯ ИГРОКОВ (/api/v1/constructor/...)
-# =========================================================================
-
-@app.post("/api/v1/constructor/state")
-async def get_constructor_state_endpoint(
-    request_data: InitDataRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    user_info = is_valid_init_data(request_data.initData, ALL_VALID_TOKENS)
-    if not user_info or "id" not in user_info:
-        raise HTTPException(status_code=401, detail="Неверные данные аутентификации.")
-
-    resp = await supabase.post("/rpc/get_user_constructor_state", json={"p_user_id": user_info["id"]})
-    resp.raise_for_status()
-    return resp.json()
-
-@app.post("/api/v1/constructor/cancel")
-async def cancel_constructor_contract_endpoint(
-    request_data: InitDataRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    """Платная отмена активного контракта за билеты (10 -> 25 -> 50 -> 75 -> 100)."""
-    user_info = is_valid_init_data(request_data.initData, ALL_VALID_TOKENS)
-    if not user_info or "id" not in user_info:
-        raise HTTPException(status_code=401, detail="Неверные данные аутентификации.")
-
-    telegram_id = user_info["id"]
-    try:
-        resp = await supabase.post(
-            "/rpc/cancel_constructor_contract",
-            json={"p_user_id": telegram_id}
-        )
-        resp.raise_for_status()
-        return resp.json()
-    except httpx.HTTPStatusError as e:
-        err = e.response.json().get("message", "Не удалось отменить контракт") if e.response else str(e)
-        raise HTTPException(status_code=400, detail=err)
-    except Exception as e:
-        logging.error(f"Ошибка отмены контракта конструктора: {e}")
-        raise HTTPException(status_code=500, detail="Ошибка сервера при отмене")
-
-# --- ДОБАВЛЯЕМ НОВЫЕ СХЕМЫ ---
-class ToggleAutoAssignRequest(BaseModel):
-    initData: str
-    is_auto_assign: bool
-
-# =========================================================================
-# 🎮 КЛИЕНТСКИЙ ЭНДПОИНТ: ВКЛ/ВЫКЛ АВТО-МЕНЕДЖЕРА
-# =========================================================================
-@app.post("/api/v1/constructor/toggle_auto")
-async def toggle_auto_constructor_endpoint(
-    req: ToggleAutoAssignRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    user_info = is_valid_init_data(req.initData, ALL_VALID_TOKENS)
-    if not user_info or "id" not in user_info:
-        raise HTTPException(status_code=401, detail="Неверные данные аутентификации.")
-
-    telegram_id = user_info["id"]
-
-    try:
-        # Предполагается, что в таблице `users` есть колонка `auto_constructor` (boolean)
-        # Если ее нет, тебе нужно будет ее добавить в Supabase (alter table users add column auto_constructor boolean default false;)
-        resp = await supabase.patch(
-            "/users",
-            params={"telegram_id": f"eq.{telegram_id}"},
-            json={"auto_constructor": req.is_auto_assign}
-        )
-        resp.raise_for_status()
-        
-        status_text = "включен" if req.is_auto_assign else "выключен"
-        return {"status": "success", "message": f"Автоматический менеджер контрактов {status_text}!"}
-    except httpx.HTTPStatusError as e:
-        err = e.response.json().get("message", e.response.text) if e.response else str(e)
-        raise HTTPException(status_code=400, detail=f"Ошибка БД: {err}")
-
-
-# =========================================================================
-# 🚀 CRON-ЭНДПОИНТ: АВТОМАТИЧЕСКАЯ ВЫДАЧА КОНТРАКТОВ VIP-ЮЗЕРАМ
-# =========================================================================
-@app.get("/api/cron/constructor/auto_assign")
-async def cron_auto_assign_constructors(
-    secret: str = None,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    # Проверка секретного ключа из параметров URL (?secret=...)
-    cron_secret = os.getenv("CRON_SECRET")
-    if not cron_secret or secret != cron_secret:
-        raise HTTPException(status_code=403, detail="Forbidden: Invalid secret")
-
-    logging.info("🚀 CRON: Запуск автоматического менеджера контрактов...")
-
-    try:
-        # 1. Находим всех пользователей, у которых включен авто-менеджер
-        users_resp = await supabase.get(
-            "/users",
-            params={
-                "auto_constructor": "eq.true", 
-                "select": "telegram_id,twitch_id"
-            }
-        )
-        if not users_resp.is_success:
-            logging.error(f"CRON AutoAssign: Ошибка получения юзеров - {users_resp.text}")
-            return JSONResponse(status_code=500, content={"error": "Database error fetching users"})
-
-        auto_users = users_resp.json()
-        if not auto_users:
-            logging.info("CRON: Нет пользователей с включенным авто-выбором.")
-            return {"message": "No users to process"}
-
-        # 2. Получаем все доступные шаблоны конструктора (доступные слоты)
-        quests_resp = await supabase.get(
-            "/quests",
-            params={
-                "or": "(quest_type.like.automatic_twitch_%,quest_type.like.automatic_telegram_%,quest_type.like.personal_%)",
-                "is_active": "eq.true"
-            }
-        )
-        available_quests = quests_resp.json() if quests_resp.is_success else []
-        if not available_quests:
-            logging.warning("CRON: Нет активных заданий в таблице quests.")
-            return {"message": "No active quests found"}
-
-        assigned_count = 0
-
-        # 3. Идем по каждому юзеру и пытаемся назначить квест
-        for user in auto_users:
-            tg_id = user["telegram_id"]
-            has_twitch = bool(user.get("twitch_id"))
-
-            # Проверяем стейт юзера (лимиты и есть ли уже активный контракт)
-            state_resp = await supabase.post("/rpc/get_user_constructor_state", json={"p_user_id": tg_id})
-            if not state_resp.is_success:
-                continue
-            
-            user_state = state_resp.json() or {}
-            
-            # Если контракт УЖЕ активен - пропускаем
-            if user_state.get("is_active") and user_state.get("active_slots"):
-                continue
-            
-            # Если лимиты на неделю исчерпаны - пропускаем
-            used_limits = user_state.get("used_limits", 0)
-            max_limits = user_state.get("max_limits", 5)
-            if used_limits >= max_limits:
-                continue
-
-            # Фильтруем квесты: если нет twitch_id, убираем твитч-квесты
-            valid_quests = [
-                q for q in available_quests 
-                if has_twitch or "twitch" not in str(q.get("quest_type", ""))
-            ]
-
-            if not valid_quests:
-                continue
-
-            # Определяем случайное количество заданий (от 1 до 3)
-            num_to_assign = min(len(valid_quests), random.randint(1, 3))
-            
-            # Рандомно выбираем квесты
-            selected_quests = random.sample(valid_quests, num_to_assign)
-            selected_ids = [q["id"] for q in selected_quests]
-
-            # Вызываем RPC для старта контракта
-            start_resp = await supabase.post(
-                "/rpc/start_constructor_contract",
-                json={"p_user_id": tg_id, "p_quest_ids": selected_ids}
-            )
-
-            if start_resp.is_success:
-                assigned_count += 1
-                logging.info(f"CRON: Авто-контракт назначен пользователю {tg_id}")
-                
-                # Отправляем уведомление юзеру (если нужно)
-                try:
-                    message_text = "🪄 <b>Твой авто-менеджер собрал новый контракт!</b>\n\nЗадания уже активированы и ждут выполнения. Заходи в матрицу, чтобы проверить прогресс!"
-                    await bot.send_message(tg_id, message_text)
-                except Exception as e:
-                    logging.warning(f"CRON: Не удалось отправить уведомление {tg_id}: {e}")
-            else:
-                logging.error(f"CRON: Ошибка назначения контракта юзеру {tg_id} - {start_resp.text}")
-
-        return {"message": f"Auto-assign completed. Assigned to {assigned_count} users."}
-
-    except Exception as e:
-        logging.error(f"❌ КРИТИЧЕСКАЯ ОШИБКА в cron-задаче auto_assign: {e}", exc_info=True)
-        return JSONResponse(status_code=500, content={"error": str(e)})
-
-@app.post("/api/v1/constructor/start")
-async def start_constructor_contract_endpoint(
-    request_data: ConstructorStartRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    user_info = is_valid_init_data(request_data.initData, ALL_VALID_TOKENS)
-    if not user_info or "id" not in user_info:
-        raise HTTPException(status_code=401, detail="Неверные данные аутентификации.")
-
-    telegram_id = user_info["id"]
-    if not request_data.quest_ids:
-        raise HTTPException(status_code=400, detail="Выберите хотя бы одно задание.")
-
-    try:
-        # Проверяем, не выбрал ли игрок Twitch-слот без привязанного Twitch-аккаунта
-        q_ids_str = ",".join(str(qid) for qid in request_data.quest_ids)
-        q_resp = await supabase.get("/quests", params={"id": f"in.({q_ids_str})", "select": "id,quest_type"})
-        
-        if q_resp.status_code == 200:
-            selected_quests = q_resp.json()
-            needs_twitch = any("twitch" in (q.get("quest_type") or "") for q in selected_quests)
-            
-            if needs_twitch:
-                u_resp = await supabase.get("/users", params={"telegram_id": f"eq.{telegram_id}", "select": "twitch_id,twitch_login"})
-                u_list = u_resp.json() if u_resp.status_code == 200 else []
-                if not u_list or not (u_list[0].get("twitch_id") or u_list[0].get("twitch_login")):
-                    raise HTTPException(status_code=400, detail="Для выбора заданий Twitch сначала привяжите свой Twitch-аккаунт в Профиле!")
-
-        # Вызов хранимой процедуры в Supabase
-        resp = await supabase.post(
-            "/rpc/start_constructor_contract",
-            json={"p_user_id": telegram_id, "p_quest_ids": request_data.quest_ids}
-        )
-        resp.raise_for_status()
-        return {"status": "success", "constructor": resp.json()}
-        
-    except HTTPException:
-        raise  # Прокидываем уже сформированные 400 ошибки выше
-        
-    except httpx.HTTPStatusError as e:
-        # 🔥 Безопасное извлечение ошибки из базы данных
-        err_detail = "Ошибка запуска конструктора"
-        if e.response:
-            try:
-                err_data = e.response.json()
-                err_detail = err_data.get("message", err_detail)
-            except Exception:
-                err_detail = e.response.text or err_detail
-                
-        raise HTTPException(status_code=400, detail=err_detail)
-        
-    except Exception as e:
-        # Отлов любых других непредвиденных сбоев (вернут 500)
-        logging.error(f"Критическая ошибка запуска конструктора: {e}")
-        raise HTTPException(status_code=500, detail="Внутренняя ошибка сервера")
-
-
-@app.post("/api/v1/constructor/claim")
-async def claim_constructor_contract_endpoint(
-    request_data: InitDataRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    user_info = is_valid_init_data(request_data.initData, ALL_VALID_TOKENS)
-    if not user_info or "id" not in user_info:
-        raise HTTPException(status_code=401, detail="Неверные данные аутентификации.")
-
-    telegram_id = user_info["id"]
-    try:
-        resp = await supabase.post("/rpc/claim_constructor_contract", json={"p_user_id": telegram_id})
-        resp.raise_for_status()
-        return resp.json()
-    except httpx.HTTPStatusError as e:
-        err = e.response.json().get("message", "Условия ещё не выполнены") if e.response else str(e)
-        raise HTTPException(status_code=400, detail=err)
-
-# =========================================================================
-# 🔥 АДМИНКА: НАСТРОЙКА ИДЕАЛЬНОЙ СЕРИИ И КЕЙСОВ
-# =========================================================================
-
-class StreakConfigSaveRequest(BaseModel):
-    initData: str
-    id: Optional[int] = None
-    step_target: int
-    reward_name: str
-    image_url: Optional[str] = None
-    custom_image: Optional[str] = None
-
-class StreakConfigDeleteRequest(BaseModel):
-    initData: str
-    id: int
-
-@app.post("/api/v1/admin/shop/cases")
-async def admin_shop_cases(
-    request_data: AdminBaseRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    """Отдает список кейсов из shop_cache для выпадающего списка в админке"""
-    verify_admin(request_data.initData)
-    try:
-        # Стучимся в shop_cache за категорией кейсов (ID 2716312)
-        res = await supabase.get("/shop_cache", params={"category_id": "eq.2716312", "select": "data"})
-        res.raise_for_status()
-        
-        data = res.json()
-        if not data or not data[0].get("data"):
-            return {"status": "success", "cases": []}
-            
-        cases = data[0]["data"]
-        if isinstance(cases, str):
-            import json
-            cases = json.loads(cases)
-            
-        return {"status": "success", "cases": cases}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-@app.post("/api/v1/admin/streak/list")
-async def admin_streak_list(
-    request_data: AdminBaseRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    verify_admin(request_data.initData)
-    try:
-        res = await supabase.get("/streak_rewards_config", params={"order": "step_target.asc"})
-        res.raise_for_status()
-        return {"status": "success", "rewards": res.json()}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-@app.post("/api/v1/admin/streak/save")
-async def admin_streak_save(
-    request_data: StreakConfigSaveRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    verify_admin(request_data.initData)
-    
-    payload = {
-        "step_target": request_data.step_target,
-        "reward_name": request_data.reward_name,
-        "image_url": request_data.image_url,
-        "custom_image": request_data.custom_image
-    }
-
-    try:
-        if request_data.id:
-            res = await supabase.patch(
-                "/streak_rewards_config",
-                params={"id": f"eq.{request_data.id}"},
-                json=payload
-            )
-        else:
-            res = await supabase.post("/streak_rewards_config", json=payload)
-            
-        res.raise_for_status()
-        return {"status": "success", "message": "Настройка серии сохранена"}
-    except httpx.HTTPStatusError as e:
-        raise HTTPException(status_code=400, detail="Ошибка базы данных (возможно, шаг с таким номером уже существует)")
-
-@app.post("/api/v1/admin/streak/delete")
-async def admin_streak_delete(
-    request_data: StreakConfigDeleteRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    verify_admin(request_data.initData)
-    try:
-        res = await supabase.delete("/streak_rewards_config", params={"id": f"eq.{request_data.id}"})
-        res.raise_for_status()
-        return {"status": "success", "message": "Настройка удалена"}
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
-
-# # # # # # # # # # # # # # # # # # # # # # # # # # # # НОВЫЙ ЧЕЛЛЕНДЖ # # # # # # # # # # # # # # # # # # # # # # # # # # # #
-# # # # # # # # # # # # # # # # # # # # # # # # # # # # НОВЫЙ ЧЕЛЛЕНДЖ # # # # # # # # # # # # # # # # # # # # # # # # # # # #
-# # # # # # # # # # # # # # # # # # # # # # # # # # # # НОВЫЙ ЧЕЛЛЕНДЖ # # # # # # # # # # # # # # # # # # # # # # # # # # # #
-
-from datetime import datetime, timezone
-from zoneinfo import ZoneInfo
-from typing import Optional, List
-from pydantic import BaseModel
-from fastapi import HTTPException, Depends
-import httpx
-import random
-import logging
-
-# --- Pydantic Схемы ---
-class AdminBaseRequest(BaseModel):
-    initData: str
-
-class SaveTemplateRequest(AdminBaseRequest):
-    id: Optional[int] = None
-    title: str
-    description: Optional[str] = ""
-    icon: Optional[str] = "fa-solid fa-bolt"
-    task_type: str
-    target_value: int
-    ticket_reward: float  # Количество билетов
-    is_active: bool = True
-
-class DeleteTemplateRequest(AdminBaseRequest):
-    template_id: int
-
-class UserLookupRequest(AdminBaseRequest):
-    query: Optional[str] = None
-    target_id: Optional[int] = None
-
-class ResetUserChallengeRequest(AdminBaseRequest):
-    target_telegram_id: int
-    action: str  # 'reset_progress' или 'reassign_random'
-
-class ClaimDailyChallengeRequest(BaseModel):
-    initData: str
-    challenge_id: int
-
-
-def verify_admin(init_data: str) -> int:
-    user_info = is_valid_init_data(init_data, ALL_VALID_TOKENS)
-    if not user_info:
-        raise HTTPException(status_code=401, detail="Не авторизован")
-    tg_id = user_info.get("id")
-    if tg_id not in ADMIN_IDS:
-        raise HTTPException(status_code=403, detail="Доступ запрещен")
-    return tg_id
-
-
-# =====================================================================
-# 1. СТАТИСТИКА ЗА СЕГОДНЯ (по времени МСК)
-# =====================================================================
-@app.post("/api/v1/admin/challenges/stats")
-async def get_challenge_stats(
-    req: AdminBaseRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    verify_admin(req.initData)
-
-    today_msk = datetime.now(ZoneInfo("Europe/Moscow")).date().isoformat()
-    res = await supabase.get(
-        "/user_daily_challenges",
-        params={
-            "challenge_date": f"eq.{today_msk}",
-            "select": "id,is_completed,claimed_at,current_value,target_value,reward_amount"
-        }
-    )
-
-    items = res.json() if res.is_success and isinstance(res.json(), list) else []
-
-    total_issued = len(items)
-    in_progress = 0
-    completed = 0
-    claimed = 0
-    total_tickets_paid = 0.0
-
-    for ch in items:
-        is_claimed = bool(ch.get("claimed_at"))
-        is_done = bool(ch.get("is_completed")) or (ch.get("current_value", 0) >= ch.get("target_value", 1))
-
-        if is_claimed:
-            claimed += 1
-            completed += 1
-            total_tickets_paid += float(ch.get("reward_amount") or 0.0)
-        elif is_done:
-            completed += 1
-        else:
-            in_progress += 1
-
-    conversion = round((claimed / total_issued * 100), 1) if total_issued > 0 else 0.0
-
-    return {
-        "status": "success",
-        "stats": {
-            "total_issued": total_issued,
-            "in_progress": in_progress,
-            "completed": completed,
-            "claimed": claimed,
-            "conversion_pct": conversion,
-            "total_tickets_paid": total_tickets_paid
-        }
-    }
-
-
-# =====================================================================
-# 2. УПРАВЛЕНИЕ ШАБЛОНАМИ (challenge_templates)
-# =====================================================================
-@app.post("/api/v1/admin/challenges/templates/list")
-async def list_templates(
-    req: AdminBaseRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    verify_admin(req.initData)
-
-    res = await supabase.get(
-        "/challenge_templates",
-        params={"order": "id.asc"}
-    )
-    templates = res.json() if res.is_success and isinstance(res.json(), list) else []
-
-    formatted = []
-    for t in templates:
-        r_config = t.get("reward_config") or {}
-        tickets = float(r_config.get("tickets") or r_config.get("amount") or 1.0)
-        formatted.append({
-            "id": t["id"],
-            "title": t["title"],
-            "description": t.get("description") or "",
-            "icon": t.get("icon") or "fa-solid fa-bolt",
-            "task_type": t["task_type"],
-            "target_value": t["target_value"],
-            "ticket_reward": tickets,
-            "is_active": t.get("is_active", True)
-        })
-
-    return {"status": "success", "templates": formatted}
-
-
-@app.post("/api/v1/admin/challenges/templates/save")
-async def save_template(
-    req: SaveTemplateRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    verify_admin(req.initData)
-
-    payload = {
-        "title": req.title,
-        "description": req.description,
-        "icon": req.icon,
-        "task_type": req.task_type,
-        "target_value": req.target_value,
-        "reward_type": "tickets",
-        "reward_config": {"tickets": req.ticket_reward},
-        "is_active": req.is_active
-    }
-
-    if req.id:
-        res = await supabase.patch(
-            "/challenge_templates",
-            params={"id": f"eq.{req.id}"},
-            json=payload,
-            headers={"Prefer": "return=representation"}
-        )
-    else:
-        res = await supabase.post(
-            "/challenge_templates",
-            json=payload,
-            headers={"Prefer": "return=representation"}
-        )
-
-    if not res.is_success:
-        raise HTTPException(status_code=400, detail=f"Ошибка БД: {res.text}")
-
-    return {"status": "success", "template": res.json()[0]}
-
-
-@app.post("/api/v1/admin/challenges/templates/delete")
-async def delete_template(
-    req: DeleteTemplateRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    verify_admin(req.initData)
-
-    res = await supabase.delete(
-        "/challenge_templates",
-        params={"id": f"eq.{req.template_id}"}
-    )
-    if not res.is_success:
-        raise HTTPException(status_code=400, detail="Не удалось удалить шаблон")
-
-    return {"status": "success", "message": "Шаблон удален"}
-
-
-# =====================================================================
-# 3. СПИСОК АКТИВНЫХ ИГРОКОВ ЗА СЕГОДНЯ
-# =====================================================================
-@app.post("/api/v1/admin/challenges/active_users")
-async def get_today_active_challenge_users(
-    req: AdminBaseRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    verify_admin(req.initData)
-
-    today_msk = datetime.now(ZoneInfo("Europe/Moscow")).date().isoformat()
-
-    # 1. Запрашиваем сегодняшние испытания
-    ch_res = await supabase.get(
-        "/user_daily_challenges",
-        params={
-            "challenge_date": f"eq.{today_msk}",
-            "order": "created_at.desc",
-            "limit": "100",
-            "select": "id,telegram_id,title,task_type,target_value,current_value,reward_amount,is_completed,claimed_at"
-        }
-    )
-    challenges = ch_res.json() if ch_res.is_success and isinstance(ch_res.json(), list) else []
-
-    if not challenges:
-        return {"status": "success", "users": []}
-
-    # 2. Собираем профили игроков по их telegram_id
-    tg_ids = list({str(c["telegram_id"]) for c in challenges})
-    users_map = {}
-
-    if tg_ids:
-        u_res = await supabase.get(
-            "/users",
-            params={
-                "telegram_id": f"in.({','.join(tg_ids)})",
-                "select": "telegram_id,username,full_name,twitch_login"
-            }
-        )
-        if u_res.is_success and isinstance(u_res.json(), list):
-            for u in u_res.json():
-                users_map[u["telegram_id"]] = u
-
-    # 3. Собираем единый ответ
-    formatted = []
-    for c in challenges:
-        u = users_map.get(c["telegram_id"]) or {}
-        formatted.append({
-            "telegram_id": c["telegram_id"],
-            "full_name": u.get("full_name"),
-            "username": u.get("username"),
-            "twitch_login": u.get("twitch_login"),
-            "title": c.get("title"),
-            "target_value": c.get("target_value", 10),
-            "current_value": c.get("current_value", 0),
-            "reward_amount": float(c.get("reward_amount") or 1.0),
-            "is_completed": bool(c.get("is_completed")),
-            "claimed_at": c.get("claimed_at")
-        })
-
-    return {"status": "success", "users": formatted}
-
-
-# =====================================================================
-# 4. ПОИСК ИГРОКА (ПО TELEGRAM ID ИЛИ TWITCH НИКУ)
-# =====================================================================
-@app.post("/api/v1/admin/challenges/user_lookup")
-async def user_challenge_lookup(
-    req: UserLookupRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    verify_admin(req.initData)
-
-    search_val = (req.query or (str(req.target_id) if req.target_id is not None else "")).strip()
-    if not search_val:
-        raise HTTPException(status_code=400, detail="Введите Telegram ID или Twitch ник")
-
-    clean_val = search_val.lstrip("@").lower()
-
-    if clean_val.isdigit():
-        user_params = {"telegram_id": f"eq.{int(clean_val)}"}
-    else:
-        user_params = {"or": f"(twitch_login.ilike.{clean_val},username.ilike.{clean_val})"}
-
-    u_res = await supabase.get(
-        "/users",
-        params={
-            **user_params,
-            "select": "telegram_id,username,full_name,twitch_login,tickets",
-            "limit": "1"
-        }
-    )
-    user_list = u_res.json() if u_res.is_success and isinstance(u_res.json(), list) else []
-    if not user_list:
-        raise HTTPException(status_code=404, detail="Пользователь не найден")
-
-    user = user_list[0]
-    tg_id = user["telegram_id"]
-
-    c_res = await supabase.get(
-        "/user_daily_challenges",
-        params={
-            "telegram_id": f"eq.{tg_id}",
-            "order": "challenge_date.desc",
-            "limit": "1"
-        }
-    )
-    current_challenge = c_res.json()[0] if c_res.is_success and c_res.json() else None
-
-    return {
-        "status": "success",
-        "user": user,
-        "challenge": current_challenge
-    }
-
-
-# =====================================================================
-# 5. СБРОС ИЛИ ПЕРЕВЫДАЧА ИСПЫТАНИЯ
-# =====================================================================
-@app.post("/api/v1/admin/challenges/reset_user")
-async def reset_user_challenge(
-    req: ResetUserChallengeRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    verify_admin(req.initData)
-    target_tg = req.target_telegram_id
-    today_msk = datetime.now(ZoneInfo("Europe/Moscow")).date().isoformat()
-
-    if req.action == "reset_progress":
-        res = await supabase.patch(
-            "/user_daily_challenges",
-            params={"telegram_id": f"eq.{target_tg}", "challenge_date": f"eq.{today_msk}"},
-            json={"current_value": 0, "is_completed": False, "claimed_at": None}
-        )
-        return {"status": "success", "message": "Прогресс сброшен на 0!"}
-
-    elif req.action == "reassign_random":
-        await supabase.delete(
-            "/user_daily_challenges",
-            params={"telegram_id": f"eq.{target_tg}", "challenge_date": f"eq.{today_msk}"}
-        )
-
-        t_res = await supabase.get("/challenge_templates", params={"is_active": "eq.true"})
-        templates = t_res.json() if t_res.is_success and t_res.json() else []
-        if not templates:
-            raise HTTPException(status_code=400, detail="Нет активных шаблонов для выдачи")
-
-        chosen = random.choice(templates)
-        r_config = chosen.get("reward_config") or {}
-        tickets_amt = float(r_config.get("tickets") or 1.0)
-
-        new_row = {
-            "telegram_id": target_tg,
-            "template_id": chosen["id"],
-            "challenge_date": today_msk,
-            "task_type": chosen["task_type"],
-            "title": chosen["title"],
-            "description": chosen.get("description", ""),
-            "icon": chosen.get("icon", "fa-solid fa-bolt"),
-            "target_value": chosen["target_value"],
-            "current_value": 0,
-            "reward_type": "tickets",
-            "reward_amount": tickets_amt,
-            "reward_config": {"tickets": tickets_amt},
-            "is_completed": False,
-            "claimed_at": None
-        }
-
-        ins = await supabase.post("/user_daily_challenges", json=new_row, headers={"Prefer": "return=representation"})
-        return {
-            "status": "success",
-            "message": "Выдано новое случайное задание!",
-            "challenge": ins.json()[0] if ins.is_success and ins.json() else new_row
-        }
-
-    raise HTTPException(status_code=400, detail="Неверное действие")
-
-
-# =====================================================================
-# 6. КЛЕЙМ НАГРАДЫ ПОЛЬЗОВАТЕЛЕМ (ИСПЫТАНИЕ ДНЯ)
-# =====================================================================
-@app.post("/api/v1/daily_challenge/claim")
-async def claim_daily_challenge_endpoint(
-    req: ClaimDailyChallengeRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    # 1. Авторизация по initData
-    user_info = is_valid_init_data(req.initData, ALL_VALID_TOKENS)
-    if not user_info:
-        raise HTTPException(status_code=401, detail="Не авторизован")
-    telegram_id = user_info["id"]
-
-    # 2. Достаем квест пользователя
-    c_res = await supabase.get(
-        "/user_daily_challenges",
-        params={"id": f"eq.{req.challenge_id}", "telegram_id": f"eq.{telegram_id}"}
-    )
-    if not c_res.is_success or not c_res.json():
-        raise HTTPException(status_code=404, detail="Задание не найдено")
-
-    challenge = c_res.json()[0]
-
-    if challenge.get("claimed_at"):
-        raise HTTPException(status_code=400, detail="Награда уже получена")
-
-    if not challenge.get("is_completed") and (challenge.get("current_value", 0) < challenge.get("target_value", 1)):
-        raise HTTPException(status_code=400, detail="Задание еще не выполнено")
-
-    # 3. Атомарно бронируем клейм (защита от мульти-клика)
-    now_iso = datetime.now(timezone.utc).isoformat()
-    patch_claim = await supabase.patch(
-        "/user_daily_challenges",
-        params={"id": f"eq.{req.challenge_id}", "claimed_at": "is.null"},
-        json={"claimed_at": now_iso},
-        headers={"Prefer": "return=representation"}
-    )
-    if not patch_claim.is_success or not patch_claim.json():
-        raise HTTPException(status_code=400, detail="Награда уже обрабатывается или получена")
-
-    # 4. Начисляем билеты в users
-    reward_type = challenge.get("reward_type", "tickets")
-    reward_amount = float(challenge.get("reward_amount") or 1.0)
-
-    u_res = await supabase.get(
-        "/users",
-        params={"telegram_id": f"eq.{telegram_id}", "select": "tickets,coins,completed_challenges_count"}
-    )
-    user_data = u_res.json()[0] if u_res.is_success and u_res.json() else {}
-
-    update_payload = {
-        "completed_challenges_count": int(user_data.get("completed_challenges_count") or 0) + 1,
-        "last_challenge_completed_at": now_iso
-    }
-
-    if reward_type == "coins":
-        cur_coins = float(user_data.get("coins") or 0.0)
-        update_payload["coins"] = cur_coins + reward_amount
-    else:
-        cur_tickets = float(user_data.get("tickets") or 0.0)
-        update_payload["tickets"] = cur_tickets + reward_amount
-
-    await supabase.patch(
-        "/users",
-        params={"telegram_id": f"eq.{telegram_id}"},
-        json=update_payload
-    )
-
-    return {
-        "status": "success",
-        "reward_type": reward_type,
-        "reward_amount": reward_amount,
-        "message": "Награда успешно начислена!"
-    }
-
     
 # # # # # # # # # # # # # # # # # # # # # # # # # # # # БАТТЛ-ПАСС  # # # # # # # # # # # # # # # # # # # # # # # # # # # #
 # # # # # # # # # # # # # # # # # # # # # # # # # # # # БАТТЛ-ПАСС  # # # # # # # # # # # # # # # # # # # # # # # # # # # #
@@ -25252,88 +24111,119 @@ async def claim_grind_reward_endpoint(
     request_data: InitDataRequest,
     supabase: httpx.AsyncClient = Depends(get_supabase_client)
 ):
+    """
+    Пользователь забирает ежедневную награду.
+    ИСПРАВЛЕНО: Убрано двойное ожидание задач (double await fix).
+    ДОБАВЛЕНО: Подсчет рефералов (+0.1 за каждого).
+    ЗАЩИЩЕНО: Проверка на бан перед выдачей награды.
+    """
     user_info = is_valid_init_data(request_data.initData, ALL_VALID_TOKENS)
     if not user_info or "id" not in user_info:
         raise HTTPException(status_code=401, detail="Unauthorized")
 
     telegram_id = user_info["id"]
 
+    # 🔥 ЖЕЛЕЗНЫЙ ЩИТ: Рубим забаненных до того, как они получат халяву 🔥
     await verify_user_not_banned(telegram_id, supabase)
 
     try:
-        # 1. Запускаем SQL функцию (она считает стрик + 126 активных рефералов + VIP и обновляет баланс)
+        # 1. ЗАПУСКАЕМ ЗАДАЧИ (но НЕ ждем их тут!)
         task_rpc = supabase.post("/rpc/claim_grind_reward", json={"p_user_id": telegram_id})
-        task_user = supabase.get("/users", params={"telegram_id": f"eq.{telegram_id}", "select": "twitch_status"})
+        task_user = supabase.get("/users", params={"telegram_id": f"eq.{telegram_id}", "select": "twitch_status, referral_activated_at"})
         task_settings = get_grind_settings_async_global()
+        
+        # 🔥 ЗАДАЧА НА ПОДСЧЕТ РЕФЕРАЛОВ (head=true возвращает только кол-во в заголовках)
+        task_refs = supabase.get("/users", params={"referrer_id": f"eq.{telegram_id}", "select": "id", "count": "exact", "head": "true"})
 
-        rpc_resp, user_resp, settings = await asyncio.gather(task_rpc, task_user, task_settings)
+        # 2. Ждем ВСЕ результаты ОДИН РАЗ в одной точке
+        rpc_resp, user_resp, settings, refs_resp = await asyncio.gather(task_rpc, task_user, task_settings, task_refs)
 
+        # 3. Проверяем ошибки
         rpc_resp.raise_for_status()
-        user_resp.raise_for_status()
+        user_resp.raise_for_status() # Важно проверить и это!
+        # refs_resp.raise_for_status() # (Можно не проверять жестко, если ошибка - просто 0 рефералов)
 
         result = rpc_resp.json()
+        
+        # Берем данные пользователя
         user_data_list = user_resp.json()
         user_data = user_data_list[0] if user_data_list else {}
 
-        # 2. В SQL функции нет только Твича. Если есть Twitch VIP/SUB — доначисляем:
-        twitch_bonus = 0.0
+        # 🔥 Парсим количество рефералов из заголовка
+        referrals_count = 0
+        content_range = refs_resp.headers.get("Content-Range") # Пример: "0-5/6" (где 6 - общее кол-во)
+        if content_range:
+            try:
+                referrals_count = int(content_range.split('/')[-1])
+            except:
+                pass
+
+        extra_bonus = 0.0
+
+        # --- A. Бонус за Рефералов (+0.1 за каждого) ---
+        if referrals_count > 0:
+            ref_bonus = referrals_count * 0.1
+            extra_bonus += ref_bonus
+            logging.info(f"🚀 Бонус за {referrals_count} рефералов: +{ref_bonus}")
+
+        # --- B. Бонус за VIP ---
+        ref_date_str = user_data.get('referral_activated_at')
+        if ref_date_str:
+            try:
+                ref_dt = datetime.fromisoformat(ref_date_str.replace('Z', '+00:00'))
+                if (datetime.now(timezone.utc) - ref_dt) < timedelta(days=7):
+                    extra_bonus += 0.2
+            except ValueError:
+                pass
+
+        # --- C. Бонус за Twitch ---
         t_status = user_data.get('twitch_status')
         if t_status in ['vip', 'subscriber']:
-            twitch_bonus = float(settings.twitch_status_boost_coins)
+            extra_bonus += settings.twitch_status_boost_coins
 
-        if twitch_bonus > 0:
+        # 4. Доначисляем бонус
+        if extra_bonus > 0:
+            logging.info(f"💰 Доп. бонус +{extra_bonus} для {telegram_id}")
             current_coins = float(result.get('new_coins', 0))
-            final_coins = round(current_coins + twitch_bonus, 4)
+            final_coins = round(current_coins + extra_bonus, 4)
 
+            # Обновляем базу
             await supabase.patch(
                 "/users",
                 params={"telegram_id": f"eq.{telegram_id}"},
                 json={"coins": final_coins}
             )
 
+            # Обновляем ответ
             result['new_coins'] = final_coins
-            result['reward_claimed'] = round(float(result.get('reward_claimed', 0)) + twitch_bonus, 4)
+            result['reward_claimed'] = round(float(result.get('reward_claimed', 0)) + extra_bonus, 4)
+        
+        # Добавляем кол-во рефералов в ответ, чтобы фронт мог отрисовать "🚀 Друзья (N)"
+        result['active_referrals_count'] = referrals_count
 
-        # 3. Логируем реальную выданную сумму в историю
+        # 🔥 ПИШЕМ СОБЫТИЕ В ИСТОРИЮ 🔥
+        # Достаем итоговую награду из результата (сколько всего начислили)
         total_claimed = float(result.get('reward_claimed', 0))
         await log_user_event(
             supabase=supabase,
             user_id=telegram_id,
             event_type="grind",
             title="Ежедневный гринд",
-            description="Включая бонусы за рефералов и статус.",
+            description=f"Включая бонусы за рефералов и статус.",
             coins_reward=total_claimed
         )
 
         return result
 
     except httpx.HTTPStatusError as e:
-        raw_msg = ""
         try:
-            err_data = e.response.json()
-            raw_msg = err_data.get("message") or err_data.get("details") or e.response.text
-        except Exception:
-            raw_msg = e.response.text
-
-        # 🌐 Словарь перевода ошибок из Supabase RPC в понятный русский текст
-        lower_msg = (raw_msg or "").lower()
-
-        if any(w in lower_msg for w in ["streak expired", "streak lost", "streak reset", "missed", "сгорел", "сброшен"]):
-            user_msg = "Ваша серия сгорела! Вы пропустили день, прогресс сброшен на День 1."
-        elif any(w in lower_msg for w in ["already claimed", "already collected", "cooldown", "too early", "уже забран"]):
-            user_msg = "Вы уже забрали сегодняшнюю награду! Дождитесь завершения таймера."
-        elif "banned" in lower_msg or "blocked" in lower_msg:
-            user_msg = "Ваш аккаунт временно заблокирован."
-        else:
-            # Если пришла неизвестная системная ошибка PostgREST
-            user_msg = raw_msg if raw_msg else "Не удалось собрать бонус гринда"
-
-        logging.warning(f"Grind claim business error for {telegram_id}: {raw_msg}")
-        raise HTTPException(status_code=400, detail=user_msg)
-
+            error_msg = e.response.json().get("message", e.response.text)
+        except:
+            error_msg = e.response.text
+        raise HTTPException(status_code=400, detail=error_msg)
     except Exception as e:
-        logging.error(f"Grind claim unexpected error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Временная ошибка сервера. Попробуйте позже.")
+        logging.error(f"Grind claim error: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Internal Server Error")
         
 @app.post("/api/v1/user/grind/exchange")
 async def exchange_coins_endpoint(
@@ -25470,6 +24360,49 @@ class ShopCategoryRequest(BaseModel):
     initData: str
     category_id: int = 0  # По умолчанию 0 (главная)
 
+# --- ОПТИМИЗИРОВАННЫЙ ЭНДПОИНТ МАГАЗИНА ---
+# 🔥 ИЗМЕНЕНО: @app.post заменен на @app.get
+@app.get("/api/v1/shop/goods")
+async def get_bott_goods_proxy(
+    response: Response,             
+    category_id: int = Query(...),  
+    supabase: httpx.AsyncClient = Depends(get_supabase_client)
+):
+    # 🔥 МАГИЯ VERCEL: Включаем Edge-кэш на 60 секунд. 
+    response.headers["Cache-Control"] = "public, s-maxage=60, stale-while-revalidate=120"
+
+    current_time = time.time()
+    
+    # 1. Читаем из ОЗУ
+    if category_id in RAM_SHOP_CACHE:
+        cache_entry = RAM_SHOP_CACHE[category_id]
+        if current_time - cache_entry['time'] < RAM_CACHE_TTL:
+            return cache_entry['data']
+
+    # 2. Читаем из БД (ТОЛЬКО ЧТЕНИЕ, БЕЗ ФОНОВЫХ ЗАДАЧ)
+    try:
+        resp = await supabase.get("/shop_cache", params={"category_id": f"eq.{category_id}", "select": "data,updated_at"})
+        db_data = resp.json()
+    except Exception as e:
+        logging.error(f"[SHOP_PROXY] Ошибка БД: {e}")
+        db_data = []
+
+    cached_goods = []
+
+    if db_data:
+        row = db_data[0]
+        # Отдаем вообще ВСЕ товары. Фронтенд сам скроет то, что is_secret == True
+        cached_goods = row.get("data") or []
+
+    # 3. Сохраняем в ОЗУ для следующих быстрых запросов
+    if cached_goods:
+        RAM_SHOP_CACHE[category_id] = {
+            'time': current_time,
+            'data': cached_goods
+        }
+
+    return cached_goods
+    
 RAM_SHOP_CACHE = {}
 RAM_CACHE_TTL = 600  # 10 минут
 
@@ -25639,7 +24572,6 @@ async def sync_all_shop_categories(supabase_client=None):
         if close_sb:
             await client_sb.aclose()
 
-
 async def fetch_and_cache_goods_background(category_id: int, supabase_client=None):
     """Обертка для совместимости: обновляет кэш и возвращает элементы нужной категории"""
     try:
@@ -25667,50 +24599,7 @@ async def cron_sync_shop_categories(secret: str = Query(None)):
     except Exception as e:
         logging.error(f"[CRON_SHOP] Ошибка синхронизации: {e}")
         return {"status": "error", "message": str(e)}
-
-# --- ОПТИМИЗИРОВАННЫЙ ЭНДПОИНТ МАГАЗИНА ---
-# 🔥 ИЗМЕНЕНО: @app.post заменен на @app.get
-@app.get("/api/v1/shop/goods")
-async def get_bott_goods_proxy(
-    response: Response,             
-    category_id: int = Query(...),  
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    # 🔥 МАГИЯ VERCEL: Включаем Edge-кэш на 60 секунд. 
-    response.headers["Cache-Control"] = "public, s-maxage=60, stale-while-revalidate=120"
-
-    current_time = time.time()
     
-    # 1. Читаем из ОЗУ
-    if category_id in RAM_SHOP_CACHE:
-        cache_entry = RAM_SHOP_CACHE[category_id]
-        if current_time - cache_entry['time'] < RAM_CACHE_TTL:
-            return cache_entry['data']
-
-    # 2. Читаем из БД (ТОЛЬКО ЧТЕНИЕ, БЕЗ ФОНОВЫХ ЗАДАЧ)
-    try:
-        resp = await supabase.get("/shop_cache", params={"category_id": f"eq.{category_id}", "select": "data,updated_at"})
-        db_data = resp.json()
-    except Exception as e:
-        logging.error(f"[SHOP_PROXY] Ошибка БД: {e}")
-        db_data = []
-
-    cached_goods = []
-
-    if db_data:
-        row = db_data[0]
-        # Отдаем вообще ВСЕ товары. Фронтенд сам скроет то, что is_secret == True
-        cached_goods = row.get("data") or []
-
-    # 3. Сохраняем в ОЗУ для следующих быстрых запросов
-    if cached_goods:
-        RAM_SHOP_CACHE[category_id] = {
-            'time': current_time,
-            'data': cached_goods
-        }
-
-    return cached_goods
-        
 async def save_balance_background(telegram_id: int, update_data: dict):
     """Фоновая задача для сохранения данных магазина в Supabase"""
     try:
@@ -28262,12 +27151,8 @@ def calculate_daily_reward(total_amount, total_days, current_day):
 
 
 # ==========================================================
-#          FASTAPI ENDPOINTS (API ДЛЯ ФРОНТЕНДА)
+#        FASTAPI ENDPOINTS (API ДЛЯ ФРОНТЕНДА)
 # ==========================================================
-
-# Кэш картинок кейсов в оперативной памяти
-_CASE_IMAGE_CACHE = {}
-EXPLORER_CASE_IMG = "https://storage.bot-t.com/bot/233790/photos/keysikblin.png"
 
 @app.post("/api/v1/telegram/claim_daily")
 async def claim_daily_task(
@@ -28284,23 +27169,25 @@ async def claim_daily_task(
 
         task_key = data.get("task_key")
         
-        # === 2 + 3. ПОЛУЧАЕМ ЗАДАНИЕ И ПРОГРЕСС (ПАРАЛЛЕЛЬНО ДЛЯ СКОРОСТИ) ===
-        t_task = supabase.get(
+        # === 2. ПОЛУЧАЕМ ЗАДАНИЕ ===
+        task_resp = await supabase.get(
             "/telegram_tasks", 
             params={"task_key": f"eq.{task_key}", "select": "*", "limit": 1}
         )
-        p_task = supabase.get(
+        task_data = task_resp.json()
+        
+        if not task_data:
+             return JSONResponse({"success": False, "error": "Задание не найдено"})
+        
+        task = task_data[0]
+
+        # === 3. ПОЛУЧАЕМ ПРОГРЕСС ===
+        progress_resp = await supabase.get(
             "/user_telegram_progress", 
             params={"user_id": f"eq.{user_id}", "task_key": f"eq.{task_key}", "select": "*"}
         )
-        task_resp, progress_resp = await asyncio.gather(t_task, p_task)
-
-        task_data = task_resp.json()
-        if not task_data:
-             return JSONResponse({"success": False, "error": "Задание не найдено"})
-        task = task_data[0]
-
         progress_list = progress_resp.json()
+
         if progress_list:
             progress = progress_list[0]
         else:
@@ -28308,39 +27195,18 @@ async def claim_daily_task(
             await supabase.post("/user_telegram_progress", json=progress)
 
         # === 4. БАЗОВЫЕ ПРОВЕРКИ ===
-        now_dt = datetime.now(timezone.utc)
-        last_claimed_str = progress.get("last_claimed_at")
-
-        # 🔥 Специальная проверка для tg_vote (кулдаун 31 день)
-        if task_key == "tg_vote":
-            if last_claimed_str:
-                last_claim_dt = parser.isoparse(last_claimed_str)
-                if not last_claim_dt.tzinfo:
-                    last_claim_dt = last_claim_dt.replace(tzinfo=timezone.utc)
-                time_passed = now_dt - last_claim_dt
-                if time_passed < timedelta(days=31):
-                    days_left = 31 - time_passed.days
-                    hours_left = int((timedelta(days=31) - time_passed).total_seconds() // 3600 % 24)
-                    return JSONResponse({
-                        "success": False, 
-                        "error": f"Голосовать можно раз в 31 день. До следующей награды осталось дней: {days_left} (и {hours_left} ч.)"
-                    })
-                else:
-                    progress["completed"] = False  # 31 день прошел — разрешаем повторно забрать
-        elif progress.get("completed"):
+        if progress["completed"]:
             return JSONResponse({"success": False, "error": "Задание уже выполнено!"})
 
         current_day_val = progress.get("current_day", 0)
         is_golden_claim = (current_day_val == 7)
 
-        if task.get("is_daily") and last_claimed_str and not is_golden_claim:
-            last_claim = parser.isoparse(last_claimed_str)
-            if not last_claim.tzinfo:
-                last_claim = last_claim.replace(tzinfo=timezone.utc)
-            if now_dt - last_claim < timedelta(hours=20):
+        if task.get("is_daily") and progress.get("last_claimed_at") and not is_golden_claim:
+            last_claim = parser.isoparse(progress["last_claimed_at"])
+            if datetime.now(timezone.utc) - last_claim < timedelta(hours=20):
                 return JSONResponse({"success": False, "error": "Награда уже получена сегодня. Приходи завтра!"})
 
-        # === 5. ЛОГИКА ПРОВЕРКИ ===
+       # === 5. ЛОГИКА ПРОВЕРКИ ===
         check_passed = False
         main_bot = Bot(token=BOTT_BOT_TOKEN)
         
@@ -28356,18 +27222,14 @@ async def claim_daily_task(
                     return JSONResponse({"success": False, "error": "Не удалось проверить подписку."})
 
             elif task_key == "tg_vote":
-                # 🧪 ТЕСТОВЫЙ ОБХОД ДЛЯ АДМИНА
-                if user_id == 477521935:
-                    check_passed = True
-                else:
-                    try:
-                        user_boosts = await main_bot.get_user_chat_boosts(chat_id=TG_QUEST_CHANNEL_ID, user_id=user_id)
-                        if not user_boosts or not user_boosts.boosts:
-                            return JSONResponse({"success": False, "error": "Голос не найден! Проголосуйте за канал."})
+                try:
+                    user_boosts = await main_bot.get_user_chat_boosts(chat_id=TG_QUEST_CHANNEL_ID, user_id=user_id)
+                    if user_boosts.boosts:
                         check_passed = True
-                    except Exception as e:
-                        logger.error(f"Boost check error for {user_id}: {e}")
-                        return JSONResponse({"success": False, "error": "Бот не может проверить голос."})
+                    else:
+                        return JSONResponse({"success": False, "error": "Голос не найден!"})
+                except Exception:
+                     return JSONResponse({"success": False, "error": "Бот не может проверить голос."})
 
             else:
                 try:
@@ -28401,18 +27263,17 @@ async def claim_daily_task(
                 "error": f"Условие не выполнено! Проверьте наличие '{task.get('check_phrase')}' в {target}."
             })
             
-        # === 6. ГЛАВНАЯ ЛОГИКА ДНЕЙ И НАГРАД ===
+        # === 6. ГЛАВНАЯ ЛОГИКА ДНЕЙ ===
+        last_claimed_str = progress.get("last_claimed_at")
         next_day = 1
         streak_reset = False 
-        reward = float(task.get("reward_amount", 0))
+        reward = task.get("reward_amount", 0)
         secret_code = None
-        case_image_url = None
         custom_message = None 
 
         if last_claimed_str and not is_golden_claim:
             last_claim_dt = parser.isoparse(last_claimed_str)
-            if not last_claim_dt.tzinfo:
-                last_claim_dt = last_claim_dt.replace(tzinfo=timezone.utc)
+            now_dt = datetime.now(timezone.utc)
             delta = now_dt - last_claim_dt
             if delta.days >= 2:
                 next_day = 1 
@@ -28420,91 +27281,28 @@ async def claim_daily_task(
                 current_day_val = 1 
                 is_golden_claim = False 
 
-        # Список параллельных задач на запись в базу
-        save_db_tasks = []
-
-        # 🔥 1. НАГРАДА ЗА ГОЛОСОВАНИЕ (РАЗ В 30 ДНЕЙ): +10 МОНЕТ + КЕЙС ПЕРВООТКРЫВАТЕЛЬ
-        if task_key == "tg_vote":
-            reward = 10.0
-            case_image_url = EXPLORER_CASE_IMG
-            unique_code = f"VOTE-{user_id}-{uuid.uuid4().hex[:4].upper()}"
+        # 🔥 ЗОЛОТАЯ КНОПКА (7 ДЕНЬ)
+        if is_golden_claim and not streak_reset:
+            unique_code = f"DAY7-{user_id}-{uuid.uuid4().hex[:4].upper()}"
             coupon_data = {
                 "code": unique_code,
                 "max_uses": 1,
                 "current_uses": 0,
                 "is_active": True,
-                "description": "Авто-выдача: Награда за голос (Кейс Первооткрыватель)",
+                "description": "Авто-код: Награда за 7 дней (Telegram Серия)",
                 "is_copied": False,
                 "assigned_to": user_id,
-                "assigned_at": now_dt.isoformat(),
-                "target_case_name": "Кейс | Первооткрыватель", 
+                "assigned_at": datetime.now(timezone.utc).isoformat(),
+                "target_case_name": "Кейс | TELEGRAM", 
                 "used_by_ids": [],
                 "activated_by_ids": [str(user_id)],
                 "campaign_id": 777
             }
-            save_db_tasks.append(supabase.post("/cs_codes", json=coupon_data))
-            custom_message = "Голос учтён! Вам начислено +10.0 гринд-монет и выдан Кейс | Первооткрыватель!"
-            is_done = False  # Не уходит в архив выполненных, остается на кулдауне 30 дней
-            next_day = 1
-
-        # 🔥 2. ЗОЛОТАЯ КНОПКА (7 ДЕНЬ) — ВЫБОР НАГРАДЫ ПОЛЬЗОВАТЕЛЕМ
-        elif is_golden_claim and not streak_reset:
-            reward_choice = data.get("reward_choice", "case")
-
-            if reward_choice == "coins":
-                reward = 10.0
-                secret_code = None
-                case_image_url = None
-                custom_message = "Суперприз получен! Вам начислено +10.0 гринд-монет 🔥"
-                next_day = 1
-                is_done = False
-            else:
-                target_case = "Кейс | TELEGRAM"
-                unique_code = f"DAY7-{user_id}-{uuid.uuid4().hex[:4].upper()}"
-                coupon_data = {
-                    "code": unique_code,
-                    "max_uses": 1,
-                    "current_uses": 0,
-                    "is_active": True,
-                    "description": "Авто-код: Награда за 7 дней (Telegram Серия)",
-                    "is_copied": False,
-                    "assigned_to": user_id,
-                    "assigned_at": now_dt.isoformat(),
-                    "target_case_name": target_case, 
-                    "used_by_ids": [],
-                    "activated_by_ids": [str(user_id)],
-                    "campaign_id": 777
-                }
-                save_db_tasks.append(supabase.post("/cs_codes", json=coupon_data))
-
-                if target_case in _CASE_IMAGE_CACHE:
-                    case_image_url = _CASE_IMAGE_CACHE[target_case]
-                else:
-                    try:
-                        sc_resp = await supabase.get("/shop_cache", params={"select": "data"})
-                        if sc_resp.status_code == 200:
-                            for row in sc_resp.json():
-                                raw_data = row.get("data")
-                                items = json.loads(raw_data) if isinstance(raw_data, str) else (raw_data or [])
-                                for item in items:
-                                    if item.get("name") == target_case or "TELEGRAM" in item.get("name", ""):
-                                        case_image_url = item.get("image_url")
-                                        _CASE_IMAGE_CACHE[target_case] = case_image_url
-                                        break
-                                if case_image_url:
-                                    break
-                    except Exception as e:
-                        logger.error(f"Ошибка получения картинки кейса: {e}")
-
-                    if not case_image_url:
-                        case_image_url = "https://storage.bot-t.com/bot/233790/photos/tgkeys.png"
-                        _CASE_IMAGE_CACHE[target_case] = case_image_url
-
-                reward = 0 
-                secret_code = None 
-                custom_message = "Вам выдан Кейс | TELEGRAM. Он уже ждёт в разделе Кейсы!"
-                next_day = 1
-                is_done = False
+            await supabase.post("/cs_codes", json=coupon_data)
+            reward = 0 
+            secret_code = None 
+            custom_message = "Успешная серия! Вам выдан бесплатный Кейс | TELEGRAM. Он уже ждёт в разделе Кейсы!"
+            next_day = 1 
 
         # 🔥 ОБЫЧНЫЙ ДЕНЬ (1-6)
         else:
@@ -28512,49 +27310,38 @@ async def claim_daily_task(
                 next_day = 1 
             else:
                 next_day = current_day_val + 1
-            is_done = False if task.get("is_daily") else True 
+        
+        is_done = False if task.get("is_daily") else True 
 
-        # 7. Обновляем баланс монет (если reward > 0)
-        new_coins = None
-        if float(reward) > 0:
-            user_resp = await supabase.get("/users", params={"telegram_id": f"eq.{user_id}", "select": "coins"})
-            user_rows = user_resp.json()
-            current_coins = float(user_rows[0].get("coins", 0) if user_rows else 0)
-            new_coins = round(current_coins + float(reward), 4)
-            save_db_tasks.append(supabase.patch("/users", params={"telegram_id": f"eq.{user_id}"}, json={"coins": new_coins}))
+        # 7. Обновляем баланс
+        user_resp = await supabase.get("/users", params={"telegram_id": f"eq.{user_id}", "select": "tickets"})
+        current_tickets = user_resp.json()[0].get("tickets", 0)
+        new_balance = current_tickets + reward
 
-        # 8. Обновляем прогресс задания
+        await supabase.patch("/users", params={"telegram_id": f"eq.{user_id}"}, json={"tickets": new_balance})
+
+        # 8. Обновляем прогресс
         update_data = {
             "current_day": next_day,
-            "last_claimed_at": now_dt.isoformat(),
+            "last_claimed_at": datetime.now(timezone.utc).isoformat(),
             "completed": is_done
         }
-        save_db_tasks.append(supabase.patch(
+        await supabase.patch(
             "/user_telegram_progress", 
             params={"user_id": f"eq.{user_id}", "task_key": f"eq.{task_key}"},
             json=update_data
-        ))
+        )
 
-        # 9. Запись события в историю
-        if task_key == "tg_vote":
-            event_title = "Голосование за канал"
-        elif is_golden_claim:
-            event_title = "Серия заданий (Суперприз)"
-        else:
-            event_title = f"Задание TG (День {next_day})"
-
-        save_db_tasks.append(log_user_event(
+        # 🔥 ПИШЕМ СОБЫТИЕ В ИСТОРИЮ 🔥
+        event_title = "Серия заданий (Суперприз)" if secret_code or custom_message else f"Задание TG (День {next_day})"
+        await log_user_event(
             supabase=supabase,
             user_id=user_id,
             event_type="trial",
             title=event_title,
             description="Награда за активность в Telegram.",
-            coins_reward=reward if not (secret_code or custom_message and reward == 0) else 0
-        ))
-
-        # Параллельное сохранение всех записей
-        if save_db_tasks:
-            await asyncio.gather(*save_db_tasks)
+            coins_reward=0
+        )
 
         return JSONResponse({
             "success": True, 
@@ -28562,17 +27349,17 @@ async def claim_daily_task(
             "day": next_day, 
             "total_days": task.get("total_days", 7),
             "is_completed": is_done, 
-            "new_coins": new_coins, 
+            "tickets": new_balance, 
             "streak_reset": streak_reset, 
             "secret_code": secret_code, 
-            "image_url": case_image_url,
-            "message": custom_message if custom_message else (f"Секретный код получен!" if secret_code else f"Задание выполнено! +{reward} монет")
+            "message": custom_message if custom_message else (f"Секретный код получен!" if secret_code else f"Задание выполнено! +{reward} билетов")
         })
 
     except Exception as e:
         logger.error(f"Global Error in claim_daily: {e}")
         return JSONResponse({"success": False, "error": f"Ошибка сервера: {str(e)}"})
-        
+
+
 @app.post("/api/v1/telegram/status")
 async def get_telegram_status(
     request: Request,
@@ -29109,6 +27896,13 @@ def check_bot_penalty(full_name: str, username: str) -> bool:
     # Ищем любые другие упоминания, оканчивающиеся на bot (например, @scam_bot, superbot)
     return bool(re.search(r'\w*bot\b', text))
 
+def has_our_bot_tag(full_name: str, username: str) -> bool:
+    """Проверяет, стоит ли у игрока тег @HATElavka_bot без чужих ботов."""
+    if check_bot_penalty(full_name, username):
+        return False
+    text = f"{full_name or ''} {username or ''}".lower()
+    return bool(re.search(r'@?hatelavka_bot\b', text))
+
 def clean_bot_ads(text: str) -> str:
     """Очищает строку от чужих ботов (для публикации итогов)."""
     if not text: return ""
@@ -29139,52 +27933,18 @@ def center_text(text: str, width: int = 35) -> str:
 # ==========================================
 # 📸 UPLOAD SYSTEM (ЗАГРУЗКА ФОТО)
 # ==========================================
-@app.post("/api/v1/upload")
-async def upload_image(
-    file: UploadFile = File(...),
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    # --- ДИАГНОСТИКА ---
-    secret_key = os.getenv('SUPABASE_SERVICE_ROLE_KEY')
-    if not secret_key:
-        print("❌ CRITICAL ERROR: SUPABASE_SERVICE_ROLE_KEY is None/Empty!")
-        raise HTTPException(status_code=500, detail="Server Config Error: Missing Key")
-    else:
-        # Покажем первые 5 символов в логах, чтобы убедиться, что он есть, но не слить весь ключ
-        print(f"✅ Key loaded: {secret_key[:5]}...")
-    # Генерируем уникальное имя файла
-    file_ext = file.filename.split('.')[-1]
-    file_name = f"{uuid.uuid4()}.{file_ext}"
-    
-    # Читаем байты файла
-    file_bytes = await file.read()
-    
-    # Загружаем в Supabase Storage (бакет 'images')
-    # Supabase REST API для Storage: POST /storage/v1/object/{bucket}/{path}
-    try:
-        url = f"{os.getenv('SUPABASE_URL')}/storage/v1/object/images/{file_name}"
-        headers = {
-            "Authorization": f"Bearer {os.getenv('SUPABASE_SERVICE_ROLE_KEY')}",
-            "Content-Type": file.content_type,
-            "x-upsert": "true" # Перезаписать если существует
-        }
-        
-        async with httpx.AsyncClient() as client:
-            resp = await client.post(url, content=file_bytes, headers=headers)
-            
-            if resp.status_code != 200:
-                print(f"Storage Error: {resp.text}")
-                raise HTTPException(status_code=500, detail="Ошибка загрузки в Storage")
-                
-        # Формируем публичную ссылку
-        public_url = f"{os.getenv('SUPABASE_URL')}/storage/v1/object/public/images/{file_name}"
-        return {"url": public_url}
-        
-    except Exception as e:
-        print(f"Upload Error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+
+import logging
+from io import BytesIO
+from pathlib import Path
+from PIL import Image, ImageOps, ImageDraw, ImageFilter
+from aiogram.types import BufferedInputFile
+from fastapi.responses import Response
+
+BASE_DIR = Path(__file__).resolve().parent
 
 
+        
 @app.get("/api/v1/admin/raffles/update-old-prices")
 async def update_old_prices(
     supabase: httpx.AsyncClient = Depends(get_supabase_client)
@@ -29196,6 +27956,7 @@ async def update_old_prices(
     raffles = res.json()
     updated_count = 0
     errors_count = 0
+    base_app_url = (os.getenv("WEB_APP_URL") or os.getenv("APP_URL") or "").rstrip("/")
 
     for raffle in raffles:
         s = raffle.get('settings', {})
@@ -29239,7 +28000,7 @@ async def update_old_prices(
             continue
 
         # --- СОБИРАЕМ НОВЫЙ ТЕКСТ ПОСТА ---
-        min_msgs = int(s.get('min_daily_messages', 0))
+        min_msgs = int(s.get('min_messages') or s.get('min_daily_messages') or 0)
         ticket_cost = int(s.get('ticket_cost', 0))
         min_bp_level = int(s.get('min_bp_level', 0)) # 🔥 ЗАМЕНИЛИ РЕФОВ НА УРОВЕНЬ БП
         min_participants = int(s.get('min_participants', 0)) 
@@ -29262,13 +28023,17 @@ async def update_old_prices(
         if min_bp_level > 0: txt += f"└ Уровень Battle Pass: {min_bp_level} ⭐️\n" # 🔥 НОВОЕ УСЛОВИЕ
         if min_coins > 0: txt += f"└ Баланс в боте: {int(min_coins)} монет 💰\n"
         if name_tag: txt += f"└ Никнейм содержит: «{name_tag}» 🏷\n"
-        if min_msgs > 0: txt += f"└ Активность на стриме ({min_msgs} сообщ.)\n"
+        if min_msgs > 0: txt += f'└ Активность на <a href="https://www.twitch.tv/hatelove_ttv">стриме</a> ({min_msgs} сообщ.)\n'
 
         url_btn = f"https://t.me/HATElavka_bot/raffles?startapp=raffle_{raffle['id']}"
+        twitch_btn_url = f"{base_app_url}/api/v1/twitch/redirect?raffle_id={raffle['id']}" if base_app_url else "https://www.twitch.tv/hatelove_ttv"
         
         # Используем participants_count из самой записи розыгрыша (если есть), иначе 0
         current_participants = raffle.get('participants_count', 0)
-        kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=f"Участвовать 🎲 ({current_participants})", url=url_btn)]])
+        buttons = [[InlineKeyboardButton(text=f"Участвовать 🎲 ({current_participants})", url=url_btn)]]
+        if min_msgs > 0:
+            buttons.append([InlineKeyboardButton(text="ПЕРЕЙТИ НА ТВИЧ", url=twitch_btn_url, style="primary")])
+        kb = InlineKeyboardMarkup(inline_keyboard=buttons)
 
         # --- ОБНОВЛЯЕМ ПОСТ В ТЕЛЕГЕ ---
         try:
@@ -29287,7 +28052,7 @@ async def update_old_prices(
                 errors_count += 1
 
     return {"status": "success", "updated_posts": updated_count, "errors": errors_count}
-
+    
 # Модель запроса (если у тебя уже есть RaffleDrawRequest, можно использовать её)
 class RaffleRemindRequest(BaseModel):
     initData: str
@@ -29352,7 +28117,7 @@ async def remind_raffle_bott(
     if name_tag:
         txt += f"└ Никнейм содержит: «{name_tag}» 🏷\n"
     if min_msgs > 0:
-        txt += f"└ Активность на стриме ({min_msgs} сообщ. {period_str})\n"
+        txt += f'└ Активность на <a href="https://www.twitch.tv/hatelove_ttv">стриме</a> ({min_msgs} сообщ. {period_str})\n'
 
     if raffle.get('end_time'):
         try:
@@ -29439,6 +28204,28 @@ async def remind_raffle_bott(
         except Exception as e_btn:
             print(f"⚠️ Bot-T ошибка запроса кнопки: {e_btn}")
 
+        # Если есть условие сообщений на Твиче — добавляем вторую кнопку перехода на канал
+        if min_msgs > 0:
+            try:
+                twitch_btn_payload = {
+                    **auth,
+                    "menu_id": int(menu_id) if menu_id else int(message_id),
+                    "type": 0,
+                    "text": "ПЕРЕЙТИ НА ТВИЧ",
+                    "action": "https://www.twitch.tv/hatelove_ttv",
+                    "link": "https://www.twitch.tv/hatelove_ttv",
+                    "name": "ПЕРЕЙТИ НА ТВИЧ",
+                    "url": "https://www.twitch.tv/hatelove_ttv"
+                }
+                t_btn_resp = await client.post(
+                    "/v1/bot/keyboard/inline-new/add-button-with-line",
+                    json=twitch_btn_payload
+                )
+                if t_btn_resp.status_code == 200 and t_btn_resp.json().get("result"):
+                    print(f"🔘 Bot-T Button OK: кнопка 'ПЕРЕЙТИ НА ТВИЧ' привязана к меню #{menu_id}!")
+            except Exception as e_tbtn:
+                print(f"⚠️ Bot-T ошибка запроса кнопки Твича: {e_tbtn}")
+
         # ШАГ Д: Запускаем рассылку на всех пользователей бота
         start_resp = await client.post(
             "/v1/bot/mailing/mailing/start",
@@ -29515,7 +28302,15 @@ async def admin_remove_participant(
         try:
             text = f"Участвовать 🎲 ({new_count})"
             url = f"https://t.me/HATElavka_bot/raffles?startapp=raffle_{req.raffle_id}"
-            kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=text, url=url)]])
+            min_msgs = int(sett.get('min_messages') or sett.get('min_daily_messages') or 0)
+            base_app_url = (os.getenv("WEB_APP_URL") or os.getenv("APP_URL") or "").rstrip("/")
+            twitch_btn_url = f"{base_app_url}/api/v1/twitch/redirect?raffle_id={req.raffle_id}" if base_app_url else "https://www.twitch.tv/hatelove_ttv"
+
+            buttons = [[InlineKeyboardButton(text=text, url=url)]]
+            if min_msgs > 0:
+                buttons.append([InlineKeyboardButton(text="ПЕРЕЙТИ НА ТВИЧ", url=twitch_btn_url, style="primary")])
+
+            kb = InlineKeyboardMarkup(inline_keyboard=buttons)
             await bot.edit_message_reply_markup(chat_id=p_chan_id, message_id=p_msg_id, reply_markup=kb)
         except Exception as e:
             print(f"⚠️ Ошибка обновления кнопки при кике: {e}")
@@ -29765,7 +28560,7 @@ def get_cron_secret():
     return os.getenv("CRON_SECRET") or os.getenv("CRON-SECRET")
 
 # --- 🔥 НОВАЯ ФУНКЦИЯ ОБНОВЛЕНИЯ КНОПКИ (ГИБРИДНАЯ) ---
-async def update_raffle_button(bot, channel_id, message_id, raffle_id, count):
+async def update_raffle_button(bot, channel_id, message_id, raffle_id, count, has_twitch: bool | None = None):
     """
     Обновляет кнопку с количеством участников.
     Использует гибридную логику, чтобы не словить Flood Wait от Telegram.
@@ -29787,10 +28582,40 @@ async def update_raffle_button(bot, channel_id, message_id, raffle_id, count):
         if not should_update:
             return
 
+        # Проверяем, нужно ли сохранять вторую кнопку перехода на Twitch
+        if has_twitch is None:
+            has_twitch = False
+            supabase_url = os.getenv("SUPABASE_URL")
+            supabase_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.getenv("SUPABASE_KEY")
+            if supabase_url and supabase_key:
+                try:
+                    async with httpx.AsyncClient(timeout=5.0) as sb_client:
+                        r_resp = await sb_client.get(
+                            f"{supabase_url.rstrip('/')}/rest/v1/raffles",
+                            headers={
+                                "apikey": supabase_key,
+                                "Authorization": f"Bearer {supabase_key}"
+                            },
+                            params={"id": f"eq.{raffle_id}", "select": "settings"}
+                        )
+                        if r_resp.status_code == 200 and r_resp.json():
+                            sett = r_resp.json()[0].get("settings") or {}
+                            min_msgs = int(sett.get("min_messages") or sett.get("min_daily_messages") or 0)
+                            has_twitch = min_msgs > 0
+                except Exception as db_err:
+                    print(f"⚠️ Не удалось проверить настройки Twitch при обновлении кнопки: {db_err}")
+
         # Формируем текст и клавиатуру
         text = f"Участвовать 🎲 ({count})"
         url = f"https://t.me/HATElavka_bot/raffles?startapp=raffle_{raffle_id}"
-        kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=text, url=url)]])
+        buttons = [[InlineKeyboardButton(text=text, url=url)]]
+
+        if has_twitch:
+            base_app_url = (os.getenv("WEB_APP_URL") or os.getenv("APP_URL") or "").rstrip("/")
+            twitch_btn_url = f"{base_app_url}/api/v1/twitch/redirect?raffle_id={raffle_id}" if base_app_url else "https://www.twitch.tv/hatelove_ttv"
+            buttons.append([InlineKeyboardButton(text="ПЕРЕЙТИ НА ТВИЧ", url=twitch_btn_url, style="primary")])
+
+        kb = InlineKeyboardMarkup(inline_keyboard=buttons)
         
         # Отправляем запрос на редактирование
         await bot.edit_message_reply_markup(
@@ -29802,29 +28627,290 @@ async def update_raffle_button(bot, channel_id, message_id, raffle_id, count):
         # Ошибки редактирования (например, "message not modified") игнорируем, это норма
         print(f"⚠️ Button Update Skip: {e}")
 
+import logging
+import re
+from io import BytesIO
+from pathlib import Path
+from PIL import Image, ImageOps, ImageDraw, ImageFilter
+from aiogram.types import BufferedInputFile
+from fastapi.responses import Response
 
+BASE_DIR = Path(__file__).resolve().parent
+_HD_SKINS_CACHE: dict[str, str] = {}
+
+
+def _find_raffle_bg(bg_name: str = "raffle_bg.png") -> Path | None:
+    stem = Path(bg_name).stem.lower()
+    candidates = [
+        BASE_DIR / "public" / "static" / bg_name,
+        BASE_DIR / "static" / bg_name,
+        BASE_DIR / "public" / bg_name,
+    ]
+    for path in candidates:
+        if path.exists() and path.is_file():
+            return path
+
+    valid_names = {
+        f"{stem}.png",
+        f"{stem}.jpg",
+        f"{stem}.jpeg",
+        f"{stem}.webp",
+        f"{stem}.png.png",
+    }
+    for folder_name in ("public", "static"):
+        root = BASE_DIR / folder_name
+        if root.exists() and root.is_dir():
+            for f in root.rglob("*"):
+                if f.is_file() and f.name.lower() in valid_names:
+                    return f
+
+    if bg_name != "raffle_bg.png":
+        return _find_raffle_bg("raffle_bg.png")
+
+    return None
+
+
+def _list_public_files() -> list[str]:
+    pub_dir = BASE_DIR / "public"
+    if not pub_dir.exists() or not pub_dir.is_dir():
+        return []
+    return [str(f.relative_to(pub_dir)) for f in pub_dir.rglob("*") if f.is_file()]
+
+
+def _normalize_skin_name(name: str) -> str:
+    """Убирает качество, StatTrak™, Souvenir и лишние символы для точного поиска HD-рендера."""
+    cleaned = name.strip()
+    cleaned = re.sub(
+        r"\s*\((Factory New|Minimal Wear|Field-Tested|Well-Worn|Battle-Scarred|Прямо с завода|Немного поношенное|После полевых испытаний|Поношенное|Закалённое в боях)\)\s*$",
+        "",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    cleaned = re.sub(r"^(StatTrak™|Souvenir|Сувенирный)\s+", "", cleaned, flags=re.IGNORECASE)
+    return cleaned.strip().lower()
+
+
+async def _ensure_hd_cache() -> None:
+    if _HD_SKINS_CACHE:
+        return
+
+    # Лёгкие базы (~1.5 МБ вместо 40 МБ all.json), чтобы не забивать RAM на Render
+    endpoints = [
+        "https://raw.githubusercontent.com/ByMykel/CSGO-API/main/public/api/en/skins.json",
+        "https://raw.githubusercontent.com/ByMykel/CSGO-API/main/public/api/en/crates.json",
+    ]
+    async with httpx.AsyncClient(timeout=6.0, follow_redirects=True) as client:
+        for url in endpoints:
+            try:
+                logging.info(f"📥 [BANNER] Загружаю лёгкий каталог: {url.split('/')[-1]}")
+                resp = await client.get(url)
+                if resp.status_code == 200:
+                    items = resp.json()
+                    for item in items:
+                        raw_name = (item.get("name") or "").strip()
+                        img = item.get("image")
+                        if raw_name and img:
+                            norm = _normalize_skin_name(raw_name)
+                            _HD_SKINS_CACHE[norm] = img
+                            if norm.startswith("★ "):
+                                _HD_SKINS_CACHE[norm[2:].strip()] = img
+            except Exception as e:
+                logging.warning(f"⚠️ [BANNER] Не удалось загрузить {url.split('/')[-1]}: {e}")
+
+    logging.info(f"📦 [BANNER] В кэше {len(_HD_SKINS_CACHE)} HD-рендеров")
+
+
+async def _get_hd_skin_url(prize_name: str | None, fallback_url: str) -> tuple[str, bool]:
+    """Возвращает (url_картинки, is_hd)."""
+    if prize_name:
+        await _ensure_hd_cache()
+        norm_key = _normalize_skin_name(prize_name)
+        hd_url = _HD_SKINS_CACHE.get(norm_key) or _HD_SKINS_CACHE.get(norm_key.lstrip("★ ").strip())
+        if hd_url:
+            logging.info(f"✨ [BANNER] Найден HD-рендер для '{prize_name}'")
+            return hd_url, True
+        logging.warning(f"⚠️ [BANNER] HD-рендер не найден для '{prize_name}', беру ссылку из БД")
+
+    return fallback_url.strip(), False
+
+
+async def build_raffle_banner(
+    skin_url: str,
+    prize_name: str | None = None,
+    size: tuple[int, int] = (750, 750),
+    bg_name: str = "raffle_bg.png",
+) -> bytes | None:
+    """
+    Подгоняет фон public/static/raffle_bg.png под квадрат 750x750,
+    загружает HD-рендер CS2 по названию скина и накладывает по центру.
+    """
+    logging.info(f"🎨 [BANNER] Старт склейки (prize_name={prize_name}, bg={bg_name})")
+    bg_path = _find_raffle_bg(bg_name)
+    if not bg_path:
+        files_in_public = _list_public_files()
+        logging.warning(
+            f"⚠️ [BANNER] Фон не найден! BASE_DIR={BASE_DIR} | "
+            f"Файлы внутри public: {files_in_public if files_in_public else 'папка public пуста или отсутствует'}"
+        )
+        return None
+
+    try:
+        target_url, is_hd = await _get_hd_skin_url(prize_name, skin_url)
+        browser_headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
+            "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+        }
+        async with httpx.AsyncClient(timeout=8.0, follow_redirects=True, headers=browser_headers) as client:
+            logging.info(f"🌐 [BANNER] Скачиваю картинку (HD={is_hd})...")
+            skin_resp = await client.get(target_url)
+            if skin_resp.status_code != 200 and target_url != skin_url.strip():
+                logging.warning(f"⚠️ [BANNER] HD-ссылка вернула {skin_resp.status_code}, откат на fallback")
+                skin_resp = await client.get(skin_url.strip())
+                is_hd = False
+            if skin_resp.status_code != 200:
+                logging.warning(f"⚠️ [BANNER] Ошибка скачивания скина [{skin_resp.status_code}]")
+                return None
+
+        bg = Image.open(bg_path).convert("RGBA")
+        bg = ImageOps.fit(bg, size, method=Image.Resampling.LANCZOS, centering=(0.5, 0.5))
+
+        skin = Image.open(BytesIO(skin_resp.content)).convert("RGBA")
+
+        # Страховка от белого фона
+        px = skin.load()
+        w, h = skin.size
+        corners = [px[0, 0], px[w - 1, 0], px[0, h - 1], px[w - 1, h - 1]]
+        if all(r > 240 and g > 240 and b > 240 and a > 200 for r, g, b, a in corners):
+            ImageDraw.floodfill(skin, (0, 0), (0, 0, 0, 0), thresh=25)
+            ImageDraw.floodfill(skin, (w - 1, 0), (0, 0, 0, 0), thresh=25)
+            ImageDraw.floodfill(skin, (0, h - 1), (0, 0, 0, 0), thresh=25)
+            ImageDraw.floodfill(skin, (w - 1, h - 1), (0, 0, 0, 0), thresh=25)
+
+        # Обрезаем прозрачные поля по видимому контуру оружия
+        alpha_mask = skin.getchannel("A").point(lambda p: 255 if p > 20 else 0)
+        bbox = alpha_mask.getbbox()
+        if bbox:
+            skin = skin.crop(bbox)
+
+        # Адаптивный масштаб под габариты предмета
+        aspect_ratio = skin.width / max(skin.height, 1)
+        if aspect_ratio >= 2.0:
+            fill_ratio = 0.86  # Длинные винтовки (AWP, AK, M4)
+        elif aspect_ratio >= 1.35:
+            fill_ratio = 0.76  # Пистолеты, ПП, ножи
+        else:
+            fill_ratio = 0.66  # Перчатки, кейсы, наклейки, агенты
+
+        max_w = int(size[0] * fill_ratio)
+        max_h = int(size[1] * fill_ratio)
+
+        scale_factor = min(max_w / max(skin.width, 1), max_h / max(skin.height, 1))
+        new_w = max(1, int(round(skin.width * scale_factor)))
+        new_h = max(1, int(round(skin.height * scale_factor)))
+        skin = skin.resize((new_w, new_h), Image.Resampling.LANCZOS)
+
+        r, g, b, a = skin.split()
+        if scale_factor <= 1.35:
+            rgb_clean = Image.merge("RGB", (r, g, b)).filter(
+                ImageFilter.UnsharpMask(radius=1.0, percent=80, threshold=3)
+            )
+            skin = Image.merge("RGBA", (*rgb_clean.split(), a))
+        else:
+            a_smooth = a.filter(ImageFilter.GaussianBlur(radius=0.7))
+            skin = Image.merge("RGBA", (r, g, b, a_smooth))
+            a = a_smooth
+
+        pos_x = (size[0] - skin.width) // 2
+        pos_y = (size[1] - skin.height) // 2 + int(size[1] * 0.03)
+
+        # Объёмная тень под оружием
+        shadow = Image.new("RGBA", skin.size, (8, 3, 20, 210))
+        shadow.putalpha(a)
+        shadow = shadow.filter(ImageFilter.GaussianBlur(radius=16))
+        bg.alpha_composite(shadow, (pos_x, pos_y + 11))
+
+        bg.alpha_composite(skin, (pos_x, pos_y))
+
+        out = BytesIO()
+        bg.convert("RGB").save(out, format="JPEG", quality=96, subsampling=0)
+        logging.info(f"✅ [BANNER] Готово (HD={is_hd}): исходник {w}x{h} -> скин {new_w}x{new_h}")
+        return out.getvalue()
+    except Exception as e:
+        logging.error(f"❌ [BANNER] Ошибка склейки: {e}")
+        return None
+
+
+@app.get("/api/v1/test-banner")
+async def test_banner_preview(
+    skin_url: str = "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyL8ypexwipC0PaqeKV5H-WBDFicyOl-pK8xF3DjzR5_4zncnouhcSjGPQ8jA5B3ELFbuhPqloDkPrvjsgXY2t5N02yg2Rf5X8A9",
+    prize_name: str = "M4A4 | Urban DDPAT",
+    win: bool = False,
+):
+    bg_name = "raffle_win_bg.png" if win else "raffle_bg.png"
+    banner_bytes = await build_raffle_banner(skin_url, prize_name=prize_name, bg_name=bg_name)
+    if not banner_bytes:
+        bg_path = _find_raffle_bg(bg_name)
+        files_in_public = _list_public_files()
+        return {
+            "status": "error",
+            "bg_found": str(bg_path) if bg_path else None,
+            "base_dir": str(BASE_DIR),
+            "public_exists": (BASE_DIR / "public").exists(),
+            "files_in_public": files_in_public,
+        }
+    return Response(
+        content=banner_bytes,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+    )
+    
 @app.post("/api/v1/admin/raffles/create")
 async def create_raffle(
     req: RaffleCreateRequest, 
     supabase: httpx.AsyncClient = Depends(get_supabase_client)
 ):
+    from datetime import datetime, timedelta, timezone
+
     user_info = is_valid_init_data(req.initData, ALL_VALID_TOKENS)
     if not user_info or user_info['id'] not in ADMIN_IDS: 
         raise HTTPException(status_code=403, detail="Доступ запрещен")
 
-    # --- ЛОГИКА СТАТУСА (SCHEDULED / ACTIVE) ---
+    # --- ЛОГИКА СТАТУСА (SCHEDULED / ACTIVE) И КОНВЕРТАЦИИ ВРЕМЕНИ (МСК -> UTC) ---
     status = "active"
     start_dt = None
+    utc_start_dt = None
+    utc_end_dt = None
     
     # Проверяем, есть ли отложенный старт
     if req.settings.start_time:
         try:
-            start_dt = datetime.fromisoformat(req.settings.start_time.replace('Z', ''))
-            # 🔥 ИСПРАВЛЕНИЕ 1: Вычитаем 3 часа для корректной проверки "будущего" (МСК -> UTC)
-            check_dt = start_dt - timedelta(hours=3)
-            if check_dt > datetime.utcnow() + timedelta(minutes=1):
+            raw_start = req.settings.start_time.strip()
+            if raw_start.endswith('Z') or '+' in raw_start[10:]:
+                parsed_start = datetime.fromisoformat(raw_start.replace('Z', '+00:00'))
+                utc_start_dt = parsed_start.astimezone(timezone.utc).replace(tzinfo=None)
+                start_dt = utc_start_dt + timedelta(hours=3)
+            else:
+                start_dt = datetime.fromisoformat(raw_start)
+                # 🔥 Вычитаем 3 часа для корректной проверки "будущего" и записи в БД (МСК -> UTC)
+                utc_start_dt = start_dt - timedelta(hours=3)
+
+            if utc_start_dt > datetime.utcnow() + timedelta(minutes=1):
                 status = "scheduled"
-        except: pass
+        except Exception as e_st:
+            print(f"⚠️ Ошибка парсинга start_time: {e_st}")
+
+    # Приводим end_time к UTC для корректной работы cron_check_raffles
+    if req.end_time:
+        try:
+            raw_end = req.end_time.strip()
+            if raw_end.endswith('Z') or '+' in raw_end[10:]:
+                parsed_end = datetime.fromisoformat(raw_end.replace('Z', '+00:00'))
+                utc_end_dt = parsed_end.astimezone(timezone.utc).replace(tzinfo=None)
+            else:
+                end_dt_msk = datetime.fromisoformat(raw_end)
+                utc_end_dt = end_dt_msk - timedelta(hours=3)
+        except Exception as e_et:
+            print(f"⚠️ Ошибка парсинга end_time: {e_et}")
 
     # ========================================================
     # 🔥 УМНАЯ ПРЕДЗАГРУЗКА ЦЕНЫ (Ускоряем будущие вебхуки!)
@@ -29856,11 +28942,9 @@ async def create_raffle(
                 print(f"⚠️ Ошибка предзагрузки цены при создании: {e}")
     # ========================================================
 
-    # 1. Создаем запись в БД (УЖЕ СО ВШИТОЙ ЦЕНОЙ!)
-    
-    # Очищаем пустые строки для timestamp-полей
-    safe_end_time = None if not req.end_time else req.end_time
-    safe_start_time = None if not req.settings.start_time else req.settings.start_time
+    # 1. Создаем запись в БД (УЖЕ СО ВШИТОЙ ЦЕНОЙ И ПРАВИЛЬНЫМ UTC ВРЕМЕНЕМ!)
+    safe_end_time = f"{utc_end_dt.isoformat()}Z" if utc_end_dt else (None if not req.end_time else req.end_time)
+    safe_start_time = f"{utc_start_dt.isoformat()}Z" if utc_start_dt else (None if not req.settings.start_time else req.settings.start_time)
 
     payload = {
         "title": req.title,
@@ -29906,7 +28990,7 @@ async def create_raffle(
 
     # Переменные для QStash
     qstash_token = os.getenv("QSTASH_TOKEN")
-    app_url = os.getenv("WEB_APP_URL") or os.getenv("APP_URL")
+    app_url = (os.getenv("WEB_APP_URL") or os.getenv("APP_URL") or "").rstrip("/")
 
     # 2. ОТПРАВЛЯЕМ ПОСТ (ТОЛЬКО ЕСЛИ ACTIVE И НЕ SILENT)
     is_silent = s_dict.get('is_silent', False)
@@ -29965,7 +29049,10 @@ async def create_raffle(
                 if min_msgs > 0:
                     txt += f'└ Активность на <a href="https://www.twitch.tv/hatelove_ttv">стриме</a> ({min_msgs} сообщ. {period_str})\n'
 
-                if req.end_time:
+                if utc_end_dt:
+                    dt_msk_display = utc_end_dt + timedelta(hours=3)
+                    txt += f"\n⏳ <b>Итоги:</b> {dt_msk_display.strftime('%d.%m.%Y %H:%M')} (МСК)\n"
+                elif req.end_time:
                     try:
                         dt_input = datetime.fromisoformat(req.end_time.replace('Z', ''))
                         txt += f"\n⏳ <b>Итоги:</b> {dt_input.strftime('%d.%m.%Y %H:%M')} (МСК)\n" 
@@ -29974,11 +29061,12 @@ async def create_raffle(
                 txt += "\n👇 <b>Жми кнопку, чтобы поучаствовать!</b>"
 
                 url_btn = f"https://t.me/HATElavka_bot/raffles?startapp=raffle_{new_id}"
-                base_app_url = (app_url or "").rstrip("/")
+                base_app_url = app_url
                 twitch_btn_url = f"{base_app_url}/api/v1/twitch/redirect?raffle_id={new_id}" if base_app_url else "https://www.twitch.tv/hatelove_ttv"
                 buttons = [[InlineKeyboardButton(text=f"Участвовать 🎲 ({initial_count})", url=url_btn)]]
                 if min_msgs > 0:
-                    buttons.append([InlineKeyboardButton(text="ПЕРЕЙТИ НА ТВИЧ", url=twitch_btn_url, style="primary")])
+                    # 🔥 ИСПРАВЛЕНО: Убран неподдерживаемый параметр style="primary"
+                    buttons.append([InlineKeyboardButton(text="ПЕРЕЙТИ НА ТВИЧ", url=twitch_btn_url)])
                 kb = InlineKeyboardMarkup(inline_keyboard=buttons)
 
                 prize_img = s.get('prize_image') or s.get('card_image')
@@ -30111,12 +29199,9 @@ async def create_raffle(
                 print(f"⚠️ Ошибка отправки поста: {e}")
     
     # 3. ЕСЛИ ОТЛОЖЕННЫЙ СТАРТ -> СТАВИМ ТАЙМЕР НА ПУБЛИКАЦИЮ
-    elif status == "scheduled" and start_dt and qstash_token and app_url:
+    elif status == "scheduled" and utc_start_dt and qstash_token and app_url:
         try:
-            # 🔥 ИСПРАВЛЕНИЕ 2: Вычитаем 3 часа перед отправкой в QStash (чтобы пост вышел вовремя)
-            dt_utc_start = start_dt - timedelta(hours=3)
-            start_unix = int(dt_utc_start.replace(tzinfo=timezone.utc).timestamp())
-            
+            start_unix = int(utc_start_dt.replace(tzinfo=timezone.utc).timestamp())
             target_pub = f"{app_url}/api/v1/webhook/publish_raffle"
             
             async with httpx.AsyncClient() as client:
@@ -30129,8 +29214,24 @@ async def create_raffle(
         except Exception as e:
             print(f"⚠️ Ошибка таймера публикации: {e}")
 
-    return {"status": "created", "id": new_id}
+    # 4. СТАВИМ ТАЙМЕР В QSTASH НА ЗАВЕРШЕНИЕ РОЗЫГРЫША (Если указан end_time)
+    if utc_end_dt and qstash_token and app_url:
+        try:
+            end_unix = int(utc_end_dt.replace(tzinfo=timezone.utc).timestamp())
+            target_fin = f"{app_url}/api/v1/webhook/finalize_raffle"
+            
+            async with httpx.AsyncClient() as client:
+                await client.post(
+                    f"https://qstash.upstash.io/v2/publish/{target_fin}",
+                    headers={"Authorization": f"Bearer {qstash_token}", "Upstash-Not-Before": str(end_unix), "Content-Type": "application/json"},
+                    json={"raffle_id": new_id, "secret": get_cron_secret()}
+                )
+            print(f"⏰ Таймер завершения установлен для ID {new_id} на {end_unix}")
+        except Exception as e:
+            print(f"⚠️ Ошибка таймера завершения: {e}")
 
+    return {"status": "created", "id": new_id}
+    
 @app.get("/api/v1/debug-db")
 async def debug_supabase_direct(supabase: httpx.AsyncClient = Depends(get_supabase_client)):
     # Идем в БД в лоб, берем 3 последних розыгрыша, без всяких джоинов
@@ -30228,6 +29329,7 @@ async def get_raffle_participants(
 
     return resp.json()
 
+
 # ==========================================
 # 🚀 WEBHOOK ПУБЛИКАЦИИ РОЗЫГРЫША
 # ==========================================
@@ -30263,6 +29365,15 @@ async def publish_raffle_webhook(
         data = r_resp.json()
         raffle = data[0]
         s = raffle.get('settings', {})
+        
+        # 🔥 ИСПРАВЛЕНО: В БД settings лежит строкой, обязательно парсим в словарь!
+        if isinstance(s, str):
+            import json
+            try:
+                s = json.loads(s)
+            except:
+                s = {}
+
         print(f"⏱ [{time.time() - start_time:.2f}s] Розыгрыш активирован и данные получены")
 
         # ========================================================
@@ -30391,7 +29502,7 @@ async def publish_raffle_webhook(
         try:
             print(f"⏱ [{time.time() - start_time:.2f}s] Запускаю рассылку в боте через Bot-T...")
             TEMPLATE_MESSAGE_ID = 7529886
-            parts_cnt = raffle.get('participants_count', 0)
+            parts_cnt = raffle.get('participants_count', initial_count)
             clean_btn_name = f"Участвовать ({parts_cnt})"
             auth = get_bott_auth_payload()
             bott_headers = {"Content-Type": "application/json", "Accept": "application/json"}
@@ -30518,14 +29629,13 @@ async def draw_raffle(
     # Используем секрет cron-а для внутреннего вызова
     return await finalize_raffle_webhook(FinalizeRequest(raffle_id=req.raffle_id, secret=get_cron_secret()), supabase)
 
-# 3.1. (Админ) Тестовая отправка розыгрыша через Bot-T строго админу в ЛС
 @app.post("/api/v1/admin/raffles/test_pm")
 async def test_raffle_pm(
     req: RaffleDrawRequest,
     supabase: httpx.AsyncClient = Depends(get_supabase_client)
 ):
     MY_TELEGRAM_ID = 477521935
-    TEMPLATE_MESSAGE_ID = 7529886  # ID свободного сообщения с картинкой из панели Bot-T[cite: 1]
+    TEMPLATE_MESSAGE_ID = 7529886  # ID свободного сообщения с картинкой из панели Bot-T
 
     # 1. Проверяем права админа
     user_info = is_valid_init_data(req.initData, ALL_VALID_TOKENS)
@@ -30581,7 +29691,7 @@ async def test_raffle_pm(
     if name_tag:
         txt += f"└ Никнейм содержит: «{name_tag}» 🏷\n"
     if min_msgs > 0:
-        txt += f"└ Активность на стриме ({min_msgs} сообщ. {period_str})\n"
+        txt += f'└ Активность на <a href="https://www.twitch.tv/hatelove_ttv">стриме</a> ({min_msgs} сообщ. {period_str})\n'
 
     if raffle.get('end_time'):
         try:
@@ -30700,7 +29810,7 @@ async def test_raffle_pm(
             raise HTTPException(status_code=500, detail=f"Bot-T: Не удалось привязать сегмент #{group_id}")
 
         # ========================================================
-        # ШАГ Д: ИНИЦИАЛИЗАЦИЯ ИНЛАЙН-МЕНЮ И ПРИВЯЗКА КНОПКИ-ССЫЛКИ
+        # ШАГ Д: ИНИЦИАЛИЗАЦИЯ ИНЛАЙН-МЕНЮ И ПРИВЯЗКА КНОПОК-ССЫЛОК
         # ========================================================
         menu_id = None
         try:
@@ -30739,6 +29849,28 @@ async def test_raffle_pm(
         except Exception as e_btn:
             print(f"⚠️ Ошибка запроса кнопки: {e_btn}")
 
+        # Если есть условие сообщений на Твиче — добавляем вторую кнопку перехода на канал
+        if min_msgs > 0:
+            try:
+                twitch_btn_payload = {
+                    **auth,
+                    "menu_id": int(menu_id) if menu_id else int(message_id),
+                    "type": 0,
+                    "text": "ПЕРЕЙТИ НА ТВИЧ",
+                    "action": "https://www.twitch.tv/hatelove_ttv",
+                    "link": "https://www.twitch.tv/hatelove_ttv",
+                    "name": "ПЕРЕЙТИ НА ТВИЧ",
+                    "url": "https://www.twitch.tv/hatelove_ttv"
+                }
+                t_btn_resp = await client.post(
+                    "/v1/bot/keyboard/inline-new/add-button-with-line",
+                    json=twitch_btn_payload
+                )
+                if t_btn_resp.status_code == 200 and t_btn_resp.json().get("result"):
+                    print(f"🔘 Bot-T Button OK: кнопка 'ПЕРЕЙТИ НА ТВИЧ' привязана к меню #{menu_id}!")
+            except Exception as e_tbtn:
+                print(f"⚠️ Ошибка запроса кнопки Твича: {e_tbtn}")
+
         # ШАГ Е: Запускаем рассылку
         start_resp = await client.post(
             "/v1/bot/mailing/mailing/start",
@@ -30751,7 +29883,7 @@ async def test_raffle_pm(
         print(f"🚀 Bot-T: Тестовая рассылка #{mailing_id} успешно запущена на сегмент #{group_id}!")
 
     return {"status": "success", "message": f"Тест отправлен через Bot-T на твой ID #{MY_TELEGRAM_ID}!"}
-
+    
 # 4. (Юзер) Участие
 @app.post("/api/v1/raffles/join")
 async def join_raffle(
@@ -30851,14 +29983,28 @@ async def join_raffle(
         conditions_met = False
         error_msg = f"⚠️ Не хватает билетов! Нужно: {ticket_cost}"
 
-    # --- ПРИНИМАЕМ РЕШЕНИЕ ОБ УЧАСТИИ ---
+   # --- ПРИНИМАЕМ РЕШЕНИЕ ОБ УЧАСТИИ ---
     new_free_passes = free_passes
     new_tickets = user_tickets
     user_patch_payload = None
 
     if not conditions_met:
         # Условия НЕ выполнены. Проверяем, можем ли спасти ситуацию пропуском.
+        
+        # ЕСЛИ ЭТО АВТО-ВХОД — СРАЗУ ОБРУБАЕМ, ПРОПУСКА НЕ ТРАТИМ
+        if req.is_auto:
+            raise HTTPException(status_code=400, detail="Авто-вход пропущен: условия не выполнены")
+
+        # Если юзер нажал кнопку сам:
         if has_premium and free_passes > 0:
+            
+            # 🔥 ЕСЛИ ЮЗЕР ЕЩЕ НЕ ПОДТВЕРДИЛ СПИСАНИЕ, ПРОСИМ ФРОНТЕНД ПОКАЗАТЬ МОДАЛКУ 🔥
+            if not req.confirm_pass:
+                return {
+                    "status": "confirm_pass_needed", 
+                    "detail": error_msg # Передаем причину (например, "Не хватает уровня БП")
+                }
+
             print(f"🌟 Пользователь {user_id} использует бесплатный пропуск ({free_passes} -> {free_passes - 1})")
             used_free_pass = True
             new_free_passes = free_passes - 1
@@ -30897,22 +30043,62 @@ async def join_raffle(
     if p_msg_id and p_chan_id:
         asyncio.create_task(update_raffle_button(bot, p_chan_id, p_msg_id, req.raffle_id, new_count))
 
-    # --- 🔥 ПРОВЕРКА НА ПЕНАЛЬТИ И ФОРМИРОВАНИЕ СООБЩЕНИЯ ---
+    # --- 🔥 ПРОВЕРКА НА ПЕНАЛЬТИ, БОНУС И РАСЧЁТ ТЕКУЩЕГО ШАНСА ---
     full_name = user_row.get('full_name', '')
     username = user_row.get('username', '')
-    
+
+    has_penalty = check_bot_penalty(full_name, username)
+    has_bonus = (not has_penalty) and has_our_bot_tag(full_name, username)
+
+    def _fmt_pct(val: float) -> str:
+        if val < 1.0:
+            return f"{val:.2f}%"
+        return f"{val:.1f}%".replace(".0%", "%")
+
+    base_chance = 100.0 / max(1, new_count)
+    my_mult = 0.50 if has_penalty else (1.15 if has_bonus else 1.0)
+    my_chance = (my_mult / (my_mult + max(0, new_count - 1))) * 100.0
+
+    base_str = _fmt_pct(base_chance)
+    my_str = _fmt_pct(my_chance)
+
     if used_free_pass:
         success_msg = f"Участие принято! 🌟\nИспользован бесплатный пропуск (Осталось: {new_free_passes})"
     else:
         success_msg = "Участие принято! 🍀"
-    
-    if check_bot_penalty(full_name, username):
+
+    if has_penalty:
+        chance_line = (
+            f"Твой шанс сейчас: <b style='color:#ff453a;'>{my_str}</b> вместо {base_str}"
+            if new_count > 1
+            else "Шанс снизится вдвое, как только зайдут другие участники"
+        )
         success_msg = (
             "В вашем профиле найден тег другого бота!\n\n"
-            "<span style='font-size: 11px; color: var(--text-muted); line-height: 1.2; display: inline-block;'>"
-            "Ваши шансы на победу во ВСЕХ розыгрышах снижены на 20%. Чтобы вернуть шанс, уберите тег из имени/юзернейма."
+            "<span style='font-size: 11px; color: var(--text-muted); line-height: 1.3; display: inline-block;'>"
+            "Ваши шансы на победу во ВСЕХ розыгрышах снижены на 50%. Чтобы вернуть шанс, уберите тег из имени/юзернейма.<br>"
+            f"{chance_line}"
             "</span>\n\n"
         ) + success_msg
+    elif has_bonus:
+        chance_line = (
+            f"Твой шанс сейчас: <b>{my_str}</b> (базовый: {base_str})"
+            if new_count > 1
+            else f"Твой шанс сейчас: <b>{my_str}</b> (ты первый участник)"
+        )
+        success_msg += (
+            "\n\n<span style='font-size: 11px; color: #4ade80; line-height: 1.3; display: inline-block;'>"
+            "⚡ Бонус +15% к шансу за тег @HATElavka_bot активен!<br>"
+            f"{chance_line}"
+            "</span>"
+        )
+    else:
+        success_msg += (
+            "\n\n<span style='font-size: 11px; color: var(--text-muted); line-height: 1.3; display: inline-block;'>"
+            f"🎯 Твой шанс сейчас: <b style='color:#ffd700;'>{my_str}</b><br>"
+            "Добавь <b>@HATElavka_bot</b> в имя профиля, чтобы получить +15% к шансу!"
+            "</span>"
+        )
 
     print(f"✅ User {user_id} joined raffle {req.raffle_id}")
     
@@ -30986,11 +30172,106 @@ async def get_user_raffles(
     return raffles
 
 
+# Глобальный сет для удерживания ссылок на фоновые задачи (чтобы Garbage Collector не прибил отправку на полпути)
+_BACKGROUND_TASKS = set()
+
+# Вспомогательная функция для фоновой отправки поста (защита от таймаутов платформы/QStash и ошибок ТГ)
+async def _background_send_winner_post(bot, channel_id, raffle_id, text, prize_img, prize_name, reply_to_id, kb):
+    sent = False
+    
+    # 1. Пытаемся отправить с картинкой (баннером)
+    if prize_img:
+        try:
+            banner_bytes = None
+            try:
+                banner_bytes = await build_raffle_banner(prize_img, prize_name=prize_name, bg_name="raffle_win_bg.png")
+            except Exception as banner_err:
+                logging.warning(f"⚠️ [ФОН] Не удалось сгенерировать баннер для розыгрыша {raffle_id}: {banner_err}")
+
+            photo_to_send = BufferedInputFile(banner_bytes, filename="raffle_winner.jpg") if banner_bytes else prize_img
+
+            try:
+                if reply_to_id:
+                    await bot.send_photo(
+                        chat_id=channel_id,
+                        photo=photo_to_send,
+                        caption=text,
+                        reply_to_message_id=reply_to_id,
+                        parse_mode="HTML",
+                        reply_markup=kb
+                    )
+                else:
+                    await bot.send_photo(
+                        chat_id=channel_id,
+                        photo=photo_to_send,
+                        caption=text,
+                        parse_mode="HTML",
+                        reply_markup=kb
+                    )
+                sent = True
+            except Exception as photo_reply_err:
+                # Если упало из-за удаленного стартового поста (reply_to_message_id not found) — шлем фото БЕЗ реплая
+                if reply_to_id:
+                    logging.warning(f"⚠️ [ФОН] Не удалось отправить фото реплаем ({photo_reply_err}), пробуем без reply_to_id...")
+                    photo_retry = BufferedInputFile(banner_bytes, filename="raffle_winner.jpg") if banner_bytes else prize_img
+                    await bot.send_photo(
+                        chat_id=channel_id,
+                        photo=photo_retry,
+                        caption=text,
+                        parse_mode="HTML",
+                        reply_markup=kb
+                    )
+                    sent = True
+                else:
+                    raise photo_reply_err
+
+        except Exception as e_photo:
+            logging.warning(f"⚠️ [ФОН] Отправка с фото не удалась для розыгрыша {raffle_id} ({e_photo}). Переключаюсь на отправку текстом!")
+
+    # 2. Фоллбек: если картинки не было ИЛИ отправка фото упала (например, битый URL скина) — шлем текстом!
+    if not sent:
+        try:
+            if reply_to_id:
+                try:
+                    await bot.send_message(
+                        chat_id=channel_id,
+                        text=text,
+                        reply_to_message_id=reply_to_id,
+                        parse_mode="HTML",
+                        reply_markup=kb
+                    )
+                except Exception:
+                    # Если исходный пост удален из канала — шлем без реплая
+                    await bot.send_message(
+                        chat_id=channel_id,
+                        text=text,
+                        parse_mode="HTML",
+                        reply_markup=kb
+                    )
+            else:
+                await bot.send_message(
+                    chat_id=channel_id,
+                    text=text,
+                    parse_mode="HTML",
+                    reply_markup=kb
+                )
+            sent = True
+        except Exception as e_text:
+            logging.error(f"❌ [ФОН] Критическая ошибка отправки сообщения в ТГ (розыгрыш {raffle_id}): {e_text}", exc_info=True)
+
+    if sent:
+        logging.info(f"✅ [ФОН] Пост для розыгрыша {raffle_id} успешно отправлен в Telegram!")
+
+
 @app.post("/api/v1/webhook/finalize_raffle")
 async def finalize_raffle_webhook(
     req: FinalizeRequest, 
     supabase: httpx.AsyncClient = Depends(get_supabase_client)
 ):
+    import html  # 🔥 ИСПРАВЛЕНО: Добавлен импорт модуля html, чтобы не падало на html.escape()
+    import asyncio
+    import json
+
     # 1. Защита
     if req.secret != get_cron_secret():
         raise HTTPException(status_code=403, detail="Bad secret")
@@ -30999,7 +30280,7 @@ async def finalize_raffle_webhook(
     
     # === НАЧИНАЕМ ОТСЧЕТ ВРЕМЕНИ ===
     start_time = time.time()
-    print(f"⏱ [0.00s] Начало обработки розыгрыша {raffle_id}")
+    logging.info(f"⏱ [0.00s] Начало обработки розыгрыша {raffle_id}")
 
     # ==========================================
     # ⚡ ФИНАЛЬНЫЙ ПРОГОН АВТО-ВХОДА ПЕРЕД БЛОКИРОВКОЙ
@@ -31008,15 +30289,11 @@ async def finalize_raffle_webhook(
     try:
         await trigger_raffles_auto_join(supabase)
     except Exception as e_auto:
-        print(f"⚠️ Ошибка финального авто-входа перед итогами {raffle_id}: {e_auto}")
+        logging.warning(f"⚠️ Ошибка финального авто-входа перед итогами {raffle_id}: {e_auto}")
     
     # ==========================================
     # 2. АТОМАРНАЯ БЛОКИРОВКА (Optimistic Locking)
     # ==========================================
-    # Мы просим БД: "Обнови статус на processing, ТОЛЬКО ЕСЛИ он сейчас active, и верни мне данные".
-    # Если второй запрос прилетит в это же время, статус уже не будет active, 
-    # БД ничего не обновит и вернет пустой список.
-    
     lock_resp = await supabase.patch(
         "/raffles", 
         params={
@@ -31027,10 +30304,8 @@ async def finalize_raffle_webhook(
         headers={"Prefer": "return=representation"} # Просим БД вернуть обновленную строку
     )
     
-    # Если статус код не 20x или вернулся пустой массив, значит розыгрыш 
-    # уже обрабатывается другим потоком или завершен. Просто выходим!
     if lock_resp.status_code not in (200, 204) or not lock_resp.json():
-        print(f"⚠️ Розыгрыш {raffle_id} не найден, уже завершен или находится в обработке.")
+        logging.info(f"⚠️ Розыгрыш {raffle_id} не найден, уже завершен или находится в обработке.")
         return {"status": "already_processing_or_completed"}
     
     raffle_data = lock_resp.json()
@@ -31048,7 +30323,6 @@ async def finalize_raffle_webhook(
     
     # Подстраховка: если Supabase вернул JSON как строку
     if isinstance(s, str):
-        import json
         try:
             s = json.loads(s)
         except:
@@ -31059,11 +30333,11 @@ async def finalize_raffle_webhook(
     channel_id = os.getenv("TG_QUEST_CHANNEL_ID")
     reply_to_id = s.get('post_message_id') # Для реплая
 
-    print(f"⏱ [{time.time() - start_time:.2f}s] Участники ({count} шт.) и настройки получены")
+    logging.info(f"⏱ [{time.time() - start_time:.2f}s] Участники ({count} шт.) и настройки получены")
 
     # === 🔥 ПРОВЕРКА НА МИН. КОЛИЧЕСТВО ===
     if count < min_parts:
-        print(f"⚠️ Розыгрыш {raffle_id}: мало участников ({count} < {min_parts}). Отмена.")
+        logging.info(f"⚠️ Розыгрыш {raffle_id}: мало участников ({count} < {min_parts}). Отмена.")
         
         # 1. Ставим статус completed, но winner_id остается NULL (розыгрыш не состоялся)
         await supabase.patch("/raffles", params={"id": f"eq.{raffle_id}"}, json={"status": "completed", "winner_id": None})
@@ -31084,33 +30358,35 @@ async def finalize_raffle_webhook(
                             curr = u_res.json()[0].get('tickets', 0)
                             await client.patch("/users", params={"telegram_id": f"eq.{user_id}"}, json={"tickets": curr + amt})
                     except Exception as e:
-                        print(f"Err refund: {e}")
+                        logging.error(f"Err refund: {e}")
                 
                 # Запускаем возврат всем одновременно
                 refund_tasks = [refund_user(p['user_id'], amount, supabase) for p in participants]
                 if refund_tasks:
                     await asyncio.gather(*refund_tasks)
                     
-                print(f"⏱ [{time.time() - start_time:.2f}s] Билеты успешно возвращены участникам (Параллельно)")
+                logging.info(f"⏱ [{time.time() - start_time:.2f}s] Билеты успешно возвращены участникам (Параллельно)")
         
         # 3. ПИШЕМ В КАНАЛ ОБ ОТМЕНЕ (Только если не тихий режим)
         if channel_id and not is_silent:
             try:
-                prize = s.get('prize_name', 'Приз')
+                prize = html.escape(str(s.get('prize_name', 'Приз')))
                 txt = f"⚠️ <b>Розыгрыш «{prize}» отменен.</b>\n\nНе набрано участников ({count}/{min_parts})."
                 
-                # --- ИСПРАВЛЕНИЕ ЗДЕСЬ ---
-                # Пишем про возврат ТОЛЬКО если он включен И билеты стоили больше 0
                 if s.get('is_refund_enabled') and ticket_cost > 0:
                     txt += f"\n💸 Билеты возвращены на баланс."
                 
                 if reply_to_id:
-                    await bot.send_message(chat_id=channel_id, text=txt, reply_to_message_id=reply_to_id, parse_mode="HTML")
+                    try:
+                        await bot.send_message(chat_id=channel_id, text=txt, reply_to_message_id=reply_to_id, parse_mode="HTML")
+                    except Exception:
+                        await bot.send_message(chat_id=channel_id, text=txt, parse_mode="HTML")
                 else:
                     await bot.send_message(chat_id=channel_id, text=txt, parse_mode="HTML")
-            except: pass
+            except Exception as tg_err: 
+                logging.error(f"⚠️ Ошибка отмены в ТГ: {tg_err}")
             
-        print(f"⏱ [{time.time() - start_time:.2f}s] Завершено (отмена розыгрыша)")
+        logging.info(f"⏱ [{time.time() - start_time:.2f}s] Завершено (отмена розыгрыша)")
         return {"status": "cancelled_low_participants"}
         
     # 4. ЕСЛИ ЛЮДЕЙ ХВАТАЕТ -> ВЫБОР ПОБЕДИТЕЛЯ
@@ -31123,46 +30399,57 @@ async def finalize_raffle_webhook(
             from collections import Counter
 
             if participants:
-                # 1. Забираем последние 15 РЕАЛЬНО состоявшихся розыгрышей (игнорируем отмененные с winner_id = null)
+                # 1. Забираем последние 15 РЕАЛЬНО состоявшихся розыгрышей
                 recent_raffles_resp = await supabase.get("/raffles", params={
                     "status": "eq.completed",
+                    "type": "eq.inline_random",
                     "winner_id": "not.is.null",
-                    "order": "end_time.desc,id.desc",
+                    "order": "end_time.desc.nullslast,id.desc",
                     "select": "id,winner_id",
-                    "limit": 15
+                    "limit": "15"
                 })
-                recent_raffles = recent_raffles_resp.json() if recent_raffles_resp.status_code == 200 else []
-                recent_winners = [r.get('winner_id') for r in recent_raffles if r.get('winner_id')]
+                if recent_raffles_resp.status_code != 200:
+                    logging.error(
+                        f"❌ [SMART RAFFLE #{raffle_id}] Ошибка recent_raffles "
+                        f"({recent_raffles_resp.status_code}): {recent_raffles_resp.text}"
+                    )
+                    recent_raffles = []
+                else:
+                    recent_raffles = recent_raffles_resp.json() or []
 
+                recent_winners = [r.get('winner_id') for r in recent_raffles if r.get('winner_id')]
                 last_1_winner = recent_winners[0] if len(recent_winners) >= 1 else None
                 last_2_winner = recent_winners[1] if len(recent_winners) >= 2 else None
+                logging.info(
+                    f"🛡️ [ANTI-REPEAT #{raffle_id}] last_1={last_1_winner}, last_2={last_2_winner} "
+                    f"(из {len(recent_raffles)} завершённых)"
+                )
 
-                # 2. Считаем победы за ВСЁ время по каждому участнику
-                all_wins_resp = await supabase.get("/raffles", params={
-                    "status": "eq.completed",
-                    "winner_id": "not.is.null",
-                    "order": "id.desc",
-                    "select": "winner_id",
-                    "limit": 5000
-                })
-                all_wins_rows = all_wins_resp.json() if all_wins_resp.status_code == 200 else []
-                all_time_wins = Counter(r.get('winner_id') for r in all_wins_rows if r.get('winner_id'))
-
-                # 3. ЖЕЛЕЗНЫЙ АНТИ-ПОВТОР:
-                # Победитель прошлого розыгрыша НИКОГДА не выиграет 2 раза подряд (если участников > 1)
+                # 2. ЖЕЛЕЗНЫЙ АНТИ-ПОВТОР (делаем до запроса побед, чтобы сразу собрать pool)
                 pool = list(participants)
                 if len(pool) > 1 and last_1_winner is not None:
                     filtered_1 = [p for p in pool if p['user_id'] != last_1_winner]
                     if filtered_1:
                         pool = filtered_1
 
-                # Если в пуле 3+ человек — вырезаем и позапрошлого победителя (защита от побед "через раз")
                 if len(pool) >= 3 and last_2_winner is not None:
                     filtered_2 = [p for p in pool if p['user_id'] != last_2_winner]
                     if filtered_2:
                         pool = filtered_2
 
-                # 4. Считаем серию поражений подряд (Pity Timer) по последним 12 розыгрышам
+                # 3. Считаем победы за ВСЁ время только по участникам текущего pool
+                pool_user_ids = list({p['user_id'] for p in pool})
+                all_wins_resp = await supabase.get("/raffles", params={
+                    "status": "eq.completed",
+                    "type": "eq.inline_random",
+                    "winner_id": f"in.({','.join(map(str, pool_user_ids))})",
+                    "select": "winner_id",
+                    "limit": 1000
+                })
+                all_wins_rows = all_wins_resp.json() if all_wins_resp.status_code == 200 else []
+                all_time_wins = Counter(r.get('winner_id') for r in all_wins_rows if r.get('winner_id'))
+
+                # 4. Считаем серию поражений подряд
                 dry_streaks = {p['user_id']: 0 for p in pool}
                 check_raffle_ids = [r['id'] for r in recent_raffles[:12]]
                 pool_user_ids = [p['user_id'] for p in pool]
@@ -31189,9 +30476,9 @@ async def finalize_raffle_webhook(
                                         streak += 1
                                 dry_streaks[uid] = streak
                     except Exception as streak_err:
-                        print(f"⚠️ Ошибка подсчета лузстрика: {streak_err}")
+                        logging.warning(f"⚠️ Ошибка подсчета лузстрика: {streak_err}")
 
-                # 5. Проверка на равенство участников в лобби (если у всех +/- одинаково — деления нет)
+                # 5. Проверка на равенство участников в лобби
                 pool_ext = [float((p.get('user') or {}).get('total_extracted') or 0.0) for p in pool]
                 pool_wins = [all_time_wins.get(p['user_id'], 0) for p in pool]
                 is_equal_lobby = (
@@ -31215,37 +30502,39 @@ async def finalize_raffle_webhook(
                     if is_equal_lobby:
                         weight = 1.0
                     else:
-                        # Приземленные пороги по луту и победам за всё время (без перекачки новичков):
                         if total_w == 0 and ext_val < 200.0:
-                            weight = 1.15     # Легкий +15% плюс тем, кто еще ни разу не побеждал
+                            weight = 1.15
                         elif total_w <= 1 and ext_val < 450.0:
-                            weight = 1.0      # Стандартный базовый вес
+                            weight = 1.0
                         elif total_w <= 2 and ext_val < 900.0:
-                            weight = 0.75     # Уже нормально налутал -> плавное снижение на 25%
+                            weight = 0.75
                         elif total_w <= 4 and ext_val < 2000.0:
-                            weight = 0.45     # Жирный лутер (900+ ₽) -> шанс ниже примерно в 2 раза
+                            weight = 0.45
                         else:
-                            weight = 0.25     # Топ-лутер (2000+ ₽ / 5+ побед) -> мягкий пол
+                            weight = 0.25
 
-                        # Если на руках скопилось 1000+ билетов -> режем вес еще на 20%
                         if tickets_val >= 1000.0:
                             weight *= 0.80
 
-                    # Мягкий выход из черной полосы: после 3 проигрышей подряд +0.10 за каждый (макс +0.40)
                     losses_in_a_row = dry_streaks.get(uid, 0)
                     if losses_in_a_row >= 4:
                         weight += min(0.40, (losses_in_a_row - 3) * 0.10)
 
-                    # Штраф 20% за рекламу/ботов в нике
                     if check_bot_penalty(f_name, u_name):
-                        weight *= 0.8
+                        # Чужой бот в нике -> -50% к весу (перебивает наличие нашего тега)
+                        weight = max(0.05, weight * 0.50)
+                    elif has_our_bot_tag(f_name, u_name):
+                        # Чистый тег @HATElavka_bot -> +15% к весу
+                        weight = max(0.20, weight * 1.15)
+                    else:
+                        weight = max(0.20, weight)
 
-                    weights.append(max(0.20, weight))
+                    weights.append(weight)
 
                 winner_entry = crypto_gen.choices(pool, weights=weights, k=1)[0]
                 winner_id = winner_entry['user_id']
 
-                # Финальная страховка: если участников > 1, победитель 100% не совпадет с прошлым
+                # Финальная страховка
                 if len(participants) > 1 and winner_id == last_1_winner:
                     fallback_pool = [p for p in participants if p['user_id'] != last_1_winner]
                     if fallback_pool:
@@ -31256,7 +30545,7 @@ async def finalize_raffle_webhook(
                 w_user = winner_entry.get('user') or {}
                 w_ext = float(w_user.get('total_extracted') or 0.0)
                 w_tickets = float(w_user.get('tickets') or 0.0)
-                print(
+                logging.info(
                     f"⚖️ [SMART RAFFLE #{raffle_id}] Победитель: {winner_id} | "
                     f"Вес: {weights[win_idx]:.2f} | Побед всего: {all_time_wins.get(winner_id, 0)} | "
                     f"Вывел: {w_ext:.0f}₽ | Билетов: {w_tickets:.0f} | "
@@ -31264,7 +30553,6 @@ async def finalize_raffle_webhook(
                 )
                 
         elif raffle['type'] == 'most_active':
-            # Логика самого активного
             top_resp = await supabase.get("/users", params={"order": "monthly_message_count.desc", "limit": 1})
             top_users = top_resp.json()
             if top_users: 
@@ -31277,9 +30565,9 @@ async def finalize_raffle_webhook(
                 winner_data = user_res.json()[0]
 
     except Exception as e:
-        print(f"🔴 Ошибка при выборе победителя: {e}")
+        logging.error(f"🔴 Ошибка при выборе победителя: {e}", exc_info=True)
 
-    print(f"⏱ [{time.time() - start_time:.2f}s] Победитель выбран")
+    logging.info(f"⏱ [{time.time() - start_time:.2f}s] Победитель выбран")
 
     # 5. ОБНОВЛЕНИЕ БД И ОТПРАВКА ПОСТА О ПОБЕДЕ (С АВТОВЫДАЧЕЙ В ИНВЕНТАРЬ!)
     if winner_id:
@@ -31361,7 +30649,7 @@ async def finalize_raffle_webhook(
                         if created_data and isinstance(created_data, list):
                             item_id = created_data[0]['id']
                     else:
-                        print(f"⚠️ Ошибка создания предмета в cs_items: {create_res.text}")
+                        logging.warning(f"⚠️ Ошибка создания предмета в cs_items: {create_res.text}")
 
                 # 4. Выдаем приз в cs_history (статус 'available')
                 if item_id:
@@ -31394,10 +30682,10 @@ async def finalize_raffle_webhook(
                     user_id=winner_id,
                     title="🎉 Победа в розыгрыше!",
                     message=f"Вы победили в розыгрыше скина «{prize_full}». Он находится у вас в профиле.",
-                    notif_type="system"  # Если на фронте есть отдельная иконка под победы, можешь поменять на "win"
+                    notif_type="system"
                 )
 
-                print(f"⏱ [{time.time() - start_time:.2f}s] Предмет выдан в БД, кэш маркета проверен")
+                logging.info(f"⏱ [{time.time() - start_time:.2f}s] Предмет выдан в БД, кэш маркета проверен")
 
                 # --- ОЧИЩАЕМ ИМЕНА ОТ РЕКЛАМЫ ЧУЖИХ БОТОВ ---
                 raw_full_name = winner_data.get('full_name', 'Счастливчик')
@@ -31412,43 +30700,44 @@ async def finalize_raffle_webhook(
                 # ФОРМИРУЕМ И ОТПРАВЛЯЕМ ПОСТ О ПОБЕДЕ (Только если не тихий режим)
                 # ==========================================
                 if channel_id and not is_silent:
-                    import html # 🔥 ИСПРАВЛЕНИЕ: Импортируем html для экранирования опасных символов
-                    safe_winner_name = html.escape(winner_name)
-                    safe_winner_username = html.escape(winner_username)
+                    safe_winner_name = html.escape(str(winner_name))
+                    safe_winner_username = html.escape(str(winner_username))
+                    safe_prize_full = html.escape(str(prize_full))
                     
                     text = (
                         f"🛑 <b>РОЗЫГРЫШ ЗАВЕРШЕН!</b>\n\n"
-                        f"🎁 Приз: <b>{prize_full}</b>\n"
+                        f"🎁 Приз: <b>{safe_prize_full}</b>\n"
                         f"🏆 Победитель: <b>{safe_winner_name}</b> {safe_winner_username}\n\n"
                         f"Поздравляем! 🍀"
                     )
                     text += delivery_status_text
                     
-                    # Берем картинку для поста из настроек, или оригинальную стимовскую
                     prize_img = s.get('prize_image') or s.get('card_image') or final_image_url
 
                     kb = InlineKeyboardMarkup(inline_keyboard=[[
                         InlineKeyboardButton(text="Открыть инвентарь", url="https://t.me/HATElavka_bot/profile")
                     ]])
                     
-                    # Отправляем результат (Реплай на пост розыгрыша, если есть ID)
-                    if prize_img:
-                        banner_bytes = await build_raffle_banner(prize_img, prize_name=prize_name, bg_name="raffle_win_bg.png")
-                        photo_to_send = BufferedInputFile(banner_bytes, filename="raffle_winner.jpg") if banner_bytes else prize_img
-                        if reply_to_id:
-                            await bot.send_photo(chat_id=channel_id, photo=photo_to_send, caption=text, reply_to_message_id=reply_to_id, parse_mode="HTML", reply_markup=kb)
-                        else:
-                            await bot.send_photo(chat_id=channel_id, photo=photo_to_send, caption=text, parse_mode="HTML", reply_markup=kb)
-                    else:
-                        if reply_to_id:
-                            await bot.send_message(chat_id=channel_id, text=text, reply_to_message_id=reply_to_id, parse_mode="HTML", reply_markup=kb)
-                        else:
-                            await bot.send_message(chat_id=channel_id, text=text, parse_mode="HTML", reply_markup=kb)
-                            
-                    print(f"⏱ [{time.time() - start_time:.2f}s] Пост в Telegram отправлен")
+                    # 🔥 ВОТ ОНО РЕШЕНИЕ ПРОБЛЕМЫ ТАЙМАУТА 🔥
+                    # Запускаем отправку поста в фоновом режиме и удерживаем ссылку на задачу.
+                    # QStash/Cron моментально получит ответ 200 OK.
+                    globals().setdefault("_BACKGROUND_TASKS", set())
+                    task = asyncio.create_task(_background_send_winner_post(
+                        bot=bot, 
+                        channel_id=channel_id, 
+                        raffle_id=raffle_id, 
+                        text=text, 
+                        prize_img=prize_img, 
+                        prize_name=prize_name, 
+                        reply_to_id=reply_to_id, 
+                        kb=kb
+                    ))
+                    _BACKGROUND_TASKS.add(task)
+                    task.add_done_callback(_BACKGROUND_TASKS.discard)
+                    logging.info(f"⏱ [{time.time() - start_time:.2f}s] Задача отправки поста в Telegram передана в фон")
                         
             except Exception as e:
-                print(f"⚠️ Ошибка отправки сообщения в ТГ: {e}")
+                logging.error(f"⚠️ Ошибка финальной обработки приза: {e}", exc_info=True)
     else:
         # Если участников НЕ БЫЛО вообще (пустой список и не отменилось выше, или ошибка выбора)
         await supabase.patch("/raffles", params={"id": f"eq.{raffle_id}"}, json={"status": "completed"})
@@ -31456,18 +30745,141 @@ async def finalize_raffle_webhook(
             try:
                 msg_txt = f"⚠️ Розыгрыш завершен, но участников не было 😔"
                 if reply_to_id:
-                    await bot.send_message(chat_id=channel_id, text=msg_txt, reply_to_message_id=reply_to_id)
+                    try:
+                        await bot.send_message(chat_id=channel_id, text=msg_txt, reply_to_message_id=reply_to_id)
+                    except Exception:
+                        await bot.send_message(chat_id=channel_id, text=msg_txt)
                 else:
                     await bot.send_message(chat_id=channel_id, text=msg_txt)
-            except: pass
+            except Exception as tg_err: 
+                logging.error(f"⚠️ Ошибка отправки ТГ сообщения об отсутствии участников: {tg_err}")
             
-        print(f"⏱ [{time.time() - start_time:.2f}s] Завершено (нет участников)")
+        logging.info(f"⏱ [{time.time() - start_time:.2f}s] Завершено (нет участников)")
 
     return {"status": "done", "winner": winner_id}
 
+class PublishWinnerRequest(BaseModel):
+    initData: str
+    raffle_id: int
+
+@app.post("/api/v1/admin/raffles/publish_winner")
+async def admin_publish_winner_post(
+    req: PublishWinnerRequest,
+    supabase: httpx.AsyncClient = Depends(get_supabase_client)
+):
+    # 1. Проверка прав админа
+    user_info = is_valid_init_data(req.initData, ALL_VALID_TOKENS)
+    if not user_info or user_info['id'] not in ADMIN_IDS: 
+        raise HTTPException(status_code=403, detail="Доступ запрещен")
+
+    # 2. Получаем данные завершенного розыгрыша
+    r_resp = await supabase.get("/raffles", params={"id": f"eq.{req.raffle_id}"})
+    if r_resp.status_code != 200 or not r_resp.json():
+        raise HTTPException(status_code=404, detail="Розыгрыш не найден")
+    
+    raffle = r_resp.json()[0]
+    
+    if raffle.get('status') != 'completed':
+        raise HTTPException(status_code=400, detail="Розыгрыш еще не завершен (не имеет статус completed)")
+        
+    winner_id = raffle.get('winner_id')
+    if not winner_id:
+        raise HTTPException(status_code=400, detail="В этом розыгрыше нет победителя, не о ком делать пост")
+
+    s = raffle.get('settings', {})
+    if isinstance(s, str):
+        import json
+        try: s = json.loads(s)
+        except: s = {}
+
+    channel_id = os.getenv("TG_QUEST_CHANNEL_ID")
+    if not channel_id:
+        raise HTTPException(status_code=500, detail="Канал для публикации не настроен (TG_QUEST_CHANNEL_ID)")
+
+    # 3. Подтягиваем данные победителя
+    u_resp = await supabase.get("/users", params={"telegram_id": f"eq.{winner_id}"})
+    if u_resp.status_code != 200 or not u_resp.json():
+        raise HTTPException(status_code=404, detail="Победитель не найден в таблице users")
+    winner_data = u_resp.json()[0]
+
+    try:
+        # Собираем данные скина
+        prize_name = s.get('prize_name', 'Приз')
+        quality = s.get('skin_quality', '')
+        quality_map = {
+            "FN": "(Factory New)",
+            "MW": "(Minimal Wear)",
+            "FT": "(Field-Tested)",
+            "WW": "(Well-Worn)",
+            "BS": "(Battle-Scarred)"
+        }
+        
+        market_hash_name = prize_name
+        if quality and quality in quality_map:
+            market_hash_name = f"{prize_name} {quality_map[quality]}"
+            
+        prize_full = market_hash_name
+
+        final_image_url = s.get('prize_image') or s.get('card_image', 'https://placehold.co/150')
+        img_res = await supabase.get("/skin_images_dict", params={"market_hash_name": f"eq.{market_hash_name}"})
+        if img_res.status_code == 200 and img_res.json():
+            final_image_url = img_res.json()[0].get('icon_url', final_image_url)
+
+        # Очистка имен победителя
+        raw_full_name = winner_data.get('full_name', 'Счастливчик')
+        raw_username = winner_data.get('username', '')
+        
+        winner_name = clean_bot_ads(raw_full_name) or "Счастливчик"
+        cleaned_username = clean_bot_ads(raw_username)
+        winner_username = f"(@{cleaned_username})" if cleaned_username else ""
+
+        # Формируем пост
+        import html
+        safe_winner_name = html.escape(winner_name)
+        safe_winner_username = html.escape(winner_username)
+        
+        text = (
+            f"🛑 <b>РОЗЫГРЫШ ЗАВЕРШЕН!</b>\n\n"
+            f"🎁 Приз: <b>{prize_full}</b>\n"
+            f"🏆 Победитель: <b>{safe_winner_name}</b> {safe_winner_username}\n\n"
+            f"Поздравляем! 🍀"
+        )
+        
+        # Предмет уже выдавался при завершении розыгрыша, поэтому текст стандартный
+        text += "\n\n<i>Напоминаем: скин ты можешь забрать сразу же, без условий! Он находится в инвентаре.</i>"
+
+        prize_img = s.get('prize_image') or s.get('card_image') or final_image_url
+        reply_to_id = s.get('post_message_id')
+        
+        kb = InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="Открыть инвентарь", url="https://t.me/HATElavka_bot/profile")
+        ]])
+
+        # Отправляем
+        if prize_img:
+            banner_bytes = await build_raffle_banner(prize_img, prize_name=prize_name, bg_name="raffle_win_bg.png")
+            photo_to_send = BufferedInputFile(banner_bytes, filename="raffle_winner.jpg") if banner_bytes else prize_img
+            if reply_to_id:
+                await bot.send_photo(chat_id=channel_id, photo=photo_to_send, caption=text, reply_to_message_id=reply_to_id, parse_mode="HTML", reply_markup=kb)
+            else:
+                await bot.send_photo(chat_id=channel_id, photo=photo_to_send, caption=text, parse_mode="HTML", reply_markup=kb)
+        else:
+            if reply_to_id:
+                await bot.send_message(chat_id=channel_id, text=text, reply_to_message_id=reply_to_id, parse_mode="HTML", reply_markup=kb)
+            else:
+                await bot.send_message(chat_id=channel_id, text=text, parse_mode="HTML", reply_markup=kb)
+
+        logging.info(f"✅ Ручная публикация поста для розыгрыша {req.raffle_id} выполнена успешно!")
+        return {"status": "success", "message": "Пост победителя успешно опубликован вручную"}
+
+    except Exception as e:
+        logging.error(f"❌ Ошибка ручной публикации поста для #{req.raffle_id}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+    
 class CronCheckRequest(BaseModel):
     secret: str
     
+@app.post("/api/v1/webhook/cron_check_raffles")
 @app.post("/api/v1/webhook/cron_check_raffles")
 async def cron_check_raffles(
     req: CronCheckRequest,
@@ -31513,8 +30925,17 @@ async def cron_check_raffles(
                     pub_tasks.append(publish_raffle_webhook(req_pub, supabase))
                 
                 # Запускаем все публикации одновременно
-                await asyncio.gather(*pub_tasks, return_exceptions=True)
-                processed_raffles += len(to_publish)
+                pub_results = await asyncio.gather(*pub_tasks, return_exceptions=True)
+                for i, result in enumerate(pub_results):
+                    raffle_id = to_publish[i]['id']
+                    if isinstance(result, Exception):
+                        print(f"🔴 Ошибка при публикации розыгрыша {raffle_id}: {repr(result)}")
+                    else:
+                        status = result.get("status") if isinstance(result, dict) else None
+                        if status == "already_published_or_not_found":
+                            print(f"⏩ Пропуск: Розыгрыш {raffle_id} уже опубликован другим потоком.")
+                        else:
+                            processed_raffles += 1
         else:
             print(f"⚠️ CRON DB Error (Publish Raffles): {res_publish.text}")
 
@@ -31552,7 +30973,7 @@ async def cron_check_raffles(
                         print(f"🔴 Ошибка при обработке розыгрыша {raffle_id}: {repr(result)}")
                     else:
                         # Проверяем, не перехватил ли этот розыгрыш другой параллельный процесс
-                        status = result.get("status")
+                        status = result.get("status") if isinstance(result, dict) else None
                         if status in ["already_processing_or_completed", "already_completed"]:
                             print(f"⏩ Пропуск: Розыгрыш {raffle_id} уже обрабатывается другим потоком.")
                         else:
@@ -32107,10 +31528,10 @@ async def finalize_auction_webhook(
                 f"🎁 Лот: <b>{title}</b>\n"
                 f"🏆 Победитель: <b>{winner_name}</b>\n"
                 f"💰 Финальная ставка: <b>{auction.get('current_highest_bid')} 🎟️</b>\n\n"
-                f"🎒 <i>Лот уже лежит в твоем инвентаре бота!</i>"
+                f"<i>Лот уже лежит в твоем инвентаре бота!</i>"
             )
             kb = InlineKeyboardMarkup(inline_keyboard=[[
-                InlineKeyboardButton(text="🎒 Открыть инвентарь", url="https://t.me/HATElavka_bot/profile")
+                InlineKeyboardButton(text="Открыть инвентарь", url="https://t.me/HATElavka_bot/profile")
             ]])
             
             if auction.get('image_url'):
@@ -32804,7 +32225,7 @@ async def create_twitch_campaign(
         return {"status": "success", "message": f"ТИХИЙ ТЕСТ: Кампания {campaign_id} создана. Код '{unique_code}' активен!"}
 
     CHANNEL_ID = os.getenv("CHANNEL_ID", "@hatelove_ttv")
-    WEB_APP_URL = os.getenv("WEB_APP_URL", "https://hatelavka-quest.vercel.app").rstrip("/")
+    WEB_APP_URL = os.getenv("WEB_APP_URL", "https://hatelavka-quest.onrender.com").rstrip("/")
     
     # Ссылка на наш новый HTML-переходник
     tracking_link = f"{WEB_APP_URL}/api/v1/twitch/redirect?campaign_id={campaign_id}"
@@ -32812,8 +32233,8 @@ async def create_twitch_campaign(
 
     keyboard = InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="📺 СМОТРЕТЬ стрим", url=tracking_link)],
-            [InlineKeyboardButton(text="🛍️ ПЕРЕЙТИ в лавку", url=mini_app_link)]
+            [InlineKeyboardButton(text="ПЕРЕЙТИ НА ТВИЧ", url=tracking_link, style="primary")],
+            [InlineKeyboardButton(text="ПЕРЕЙТИ В ПРИЛОЖЕНИЕ", url=mini_app_link)]
         ]
     )
 
@@ -32926,14 +32347,14 @@ async def edit_twitch_campaign_post(
         f"🎁 Код (нажми, чтобы скопировать): <code>{unique_code}</code>"
     )
 
-    WEB_APP_URL = os.getenv("WEB_APP_URL", "https://hatelavka-quest.vercel.app").rstrip("/")
+    WEB_APP_URL = os.getenv("WEB_APP_URL", "https://hatelavka-quest.onrender.com").rstrip("/")
     tracking_link = f"{WEB_APP_URL}/api/v1/twitch/redirect?campaign_id={req.campaign_id}"
     mini_app_link = "https://t.me/HATElavka_bot/app" 
     
     keyboard = InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="📺 СМОТРЕТЬ стрим", url=tracking_link)],
-            [InlineKeyboardButton(text="🛍️ ПЕРЕЙТИ в лавку", url=mini_app_link)]
+            [InlineKeyboardButton(text="ПЕРЕЙТИ НА ТВИЧ", url=tracking_link, style="primary")],
+            [InlineKeyboardButton(text="ПЕРЕЙТИ В ПРИЛОЖЕНИЕ", url=mini_app_link)]
         ]
     )
 
@@ -33027,30 +32448,33 @@ REDIRECT_PAGE_TEMPLATE = """
 
 @app.get("/api/v1/twitch/redirect")
 async def redirect_to_twitch(
-    campaign_id: int,
     request: Request,
+    campaign_id: int | None = None,
+    raffle_id: int | None = None,
     supabase: httpx.AsyncClient = Depends(get_supabase_client)
 ):
-    # 1. Засчитываем клик в базе
-    try:
-        await supabase.post("/rpc/increment_twitch_redirects", json={"p_campaign_id": campaign_id})
-    except:
-        pass
+    # 1. Логика только для Twitch-кампаний (если переход был из поста с промокодом)
+    if campaign_id is not None:
+        # Засчитываем клик в базе
+        try:
+            await supabase.post("/rpc/increment_twitch_redirects", json={"p_campaign_id": campaign_id})
+        except:
+            pass
 
-    # 🔥 ЛЕНИВАЯ ПРОВЕРКА ТАЙМЕРА ПРИ ПЕРЕХОДЕ ИЗ ТГ 🔥
-    try:
-        camp_res = await supabase.get("/twitch_campaigns", params={"id": f"eq.{campaign_id}"})
-        if camp_res.status_code == 200 and camp_res.json():
-            campaign = camp_res.json()[0]
-            if campaign.get("is_active") and campaign.get("expires_at"):
-                expires_at = datetime.fromisoformat(campaign["expires_at"].replace("Z", "+00:00"))
-                if datetime.now(timezone.utc) > expires_at:
-                    # Время истекло — деактивируем кампанию прямо сейчас
-                    await supabase.patch("/twitch_campaigns", params={"id": f"eq.{campaign_id}"}, json={"is_active": False})
-    except Exception as e:
-        print(f"Ошибка ленивой проверки в редиректе: {e}")
+        # 🔥 ЛЕНИВАЯ ПРОВЕРКА ТАЙМЕРА ПРИ ПЕРЕХОДЕ ИЗ ТГ 🔥
+        try:
+            camp_res = await supabase.get("/twitch_campaigns", params={"id": f"eq.{campaign_id}"})
+            if camp_res.status_code == 200 and camp_res.json():
+                campaign = camp_res.json()[0]
+                if campaign.get("is_active") and campaign.get("expires_at"):
+                    expires_at = datetime.fromisoformat(campaign["expires_at"].replace("Z", "+00:00"))
+                    if datetime.now(timezone.utc) > expires_at:
+                        # Время истекло — деактивируем кампанию прямо сейчас
+                        await supabase.patch("/twitch_campaigns", params={"id": f"eq.{campaign_id}"}, json={"is_active": False})
+        except Exception as e:
+            print(f"Ошибка ленивой проверки в редиректе: {e}")
 
-    # 2. Определяем устройство
+    # 2. Определяем устройство (работает одинаково и для кампаний, и для розыгрышей)
     user_agent = request.headers.get("user-agent", "").lower()
     is_mobile = any(word in user_agent for word in ["iphone", "android", "mobile"])
 
@@ -33680,8 +33104,7 @@ async def obs_trigger_next_round(supabase: httpx.AsyncClient = Depends(get_supab
         next_word = random.choice(all_words) if all_words else "ТЕСТ"
         print(f"DEBUG: Chosen word: {next_word}") # ЛОГ 3
 
-        # 4. ОБНОВЛЕНИЕ БАЗЫ (УБРАЛИ ВСЕ ФИЛЬТРЫ, ОСТАВИЛИ ТОЛЬКО ID=1)
-        # Это самое важное место. Если здесь ошибка, мы её увидим в принтах.
+        # 4. ОБНОВЛЕНИЕ БАЗЫ
         update_json = {
             "current_word": next_word, 
             "revealed_indices": [],
@@ -33696,10 +33119,16 @@ async def obs_trigger_next_round(supabase: httpx.AsyncClient = Depends(get_supab
         )
         
         print(f"DEBUG: Supabase PATCH status: {patch_res.status_code}") # ЛОГ 4
-        print(f"DEBUG: Supabase response: {patch_res.text}") # ЛОГ 5
+        # print(f"DEBUG: Supabase response: {patch_res.text}") # ЛОГ 5
 
         if patch_res.status_code in [200, 201, 204]:
-            guess_cache["cooldown_until"] = 0 # Сбрасываем кулдаун при успехе
+            # 🔥 ИСПРАВЛЕНИЕ: Жёстко обновляем слово в оперативной памяти сервера,
+            # чтобы игроки сразу могли его угадывать без задержки в 10 секунд
+            guess_cache["cooldown_until"] = 0
+            guess_cache["raw_word"] = next_word
+            guess_cache["word"] = next_word.upper()
+            guess_cache["is_active"] = True
+            guess_cache["updated_at"] = time.time()
             return {"status": "success", "next_word": next_word}
         else:
             return {"status": "error_db", "code": patch_res.status_code}
@@ -33707,6 +33136,20 @@ async def obs_trigger_next_round(supabase: httpx.AsyncClient = Depends(get_supab
     except Exception as e:
         print(f"DEBUG CRITICAL ERROR: {e}")
         return {"status": "error", "message": str(e)}
+        
+# --- ФОНОВАЯ ЗАДАЧА: СИГНАЛ В OBS ---
+async def process_round_end(supabase: httpx.AsyncClient, target_filter: str, current_word: str):
+    try:
+        # Мгновенно отправляем сигнал в OBS (открыть слово и включить паузу)
+        await broadcast_guess_update(supabase, "force-update", {
+            "current_word": target_filter,
+            "revealed_indices": list(range(len(target_filter))),
+            "is_cooldown": True,
+            "action": "cooldown",  # Сигнал для таймера OBS
+            "delay": 20
+        })
+    except Exception as e:
+        print(f"DEBUG BACKGROUND ERROR: {e}")
         
 # --- ФОНОВАЯ ЗАДАЧА: СИГНАЛ В OBS ---
 async def process_round_end(supabase: httpx.AsyncClient, target_filter: str, current_word: str):
@@ -33760,11 +33203,13 @@ async def handle_fossabot_guess(
         if not guess_cache["is_active"] or not guess_cache["word"]:
             return ""
 
-        # 🔥 2. ИДЕМ В FOSSABOT ЗА ТЕКСТОМ ПО ТОКЕНУ (как ты и просил)
-        fb_res = await http_client.get(f"https://api.fossabot.com/v2/customapi/context/{token}", timeout=3.0)
-        if fb_res.status_code != 200: return ""
-        message_data = fb_res.json().get("message")
-        if not message_data: return ""
+        # 🔥 ИСПРАВЛЕНИЕ: ИДЕМ В FOSSABOT В ИЗОЛИРОВАННОМ КЛИЕНТЕ С ТАЙМАУТОМ
+        # Защищает Render от зависания глобальных сокетов (что тоже глушило бота)
+        async with httpx.AsyncClient(timeout=2.0) as client:
+            fb_res = await client.get(f"https://api.fossabot.com/v2/customapi/context/{token}")
+            if fb_res.status_code != 200: return ""
+            message_data = fb_res.json().get("message")
+            if not message_data: return ""
 
         twitch_login = message_data["user"]["login"].lower()
         twitch_display = message_data["user"]["display_name"]
@@ -33781,7 +33226,7 @@ async def handle_fossabot_guess(
         if now > guess_cache.get("cooldown_until", 0):
             guess_cache["buffer_end"] = now + 1.5       
             guess_cache["cooldown_until"] = now + 20    
-            guess_cache["round_winners"] = []           
+            guess_cache["round_winners"] = []            
             is_first_blood = True
             
         # Начисляем очки всем, кто угадал в окне
@@ -33789,30 +33234,28 @@ async def handle_fossabot_guess(
             guess_cache["round_winners"].append(twitch_display) # Сохраняем красивый ник
             background_tasks.add_task(supabase.post, "/rpc/increment_guess_score", json={"p_twitch_login": twitch_login})
             
-            # 🔥 НОВОЕ: Безопасный вызов авто-квеста БП
+            # Безопасный вызов авто-квеста БП
             try:
-                # Передаем None вместо tg_id, чтобы позиции аргументов точно совпали
                 background_tasks.add_task(process_bp_auto_quest, supabase, "отгадай", None, twitch_login)
             except Exception as e:
                 print(f"DEBUG CRITICAL TASK ERROR: {e}")
 
-       # Первый запрос обновляет базу и отвечает в чат
+        # Первый запрос мгновенно отвечает в чат, а всё остальное уходит в фон
         if is_first_blood:
             target_filter = guess_cache["raw_word"]
             
-            # 🚀 ВОТ ОНА ПРОПАЖА! Отправляем сигнал в OBS для запуска таймера и смены слова!
+            # Отправляем сигнал в OBS для запуска таймера и смены слова в фоне
             background_tasks.add_task(process_round_end, supabase, target_filter, guess_cache["raw_word"])
             
-            # 🔥 ЖЕЛЕЗОБЕТОННЫЙ ТРИГГЕР: Открываем все буквы в базе!
+            # 🔥 ИСПРАВЛЕНИЕ: ЖЕЛЕЗОБЕТОННЫЙ ТРИГГЕР в фоне.
+            # Если ждать ответа от базы здесь, Фоссабот сбрасывает соединение (лимит 2 секунды) и молчит.
             all_indices = list(range(len(target_filter)))
-            try:
-                await supabase.patch(
-                    "/guess_state", 
-                    params={"id": "eq.1"}, 
-                    json={"revealed_indices": all_indices}
-                )
-            except Exception as e:
-                print(f"DEBUG UPDATE ERROR: {e}")
+            background_tasks.add_task(
+                supabase.patch, 
+                "/guess_state", 
+                params={"id": "eq.1"}, 
+                json={"revealed_indices": all_indices}
+            )
 
             winners_str = ", @".join(guess_cache["round_winners"])
             return f"🎉 Слово «{guess_cache['word']}» угадано! Очки забирают: @{winners_str}. След. слово через 20с."
@@ -34592,7 +34035,7 @@ async def withdraw_inventory_item(
         history_params = {
             "id": f"eq.{req.history_id}",
             "user_id": f"eq.{user_id}",
-            "select": "id, status, updated_at, source, details, case_name, replaced_name, replaced_price, item:cs_items(name, price, rarity, condition, price_rub, market_hash_name)"
+            "select": "id, status, updated_at, source, details, replaced_name, replaced_price, item:cs_items(name, price, rarity, condition, price_rub, market_hash_name)"
         }
         
         # asyncio.gather выполнит все 3 задачи одновременно. 
@@ -34619,8 +34062,8 @@ async def withdraw_inventory_item(
 
         user_info = user_list[0]
 
-        # 👇 Добавили grind_shop и grind.shop в исключения к raffle 👇
-        if item_source not in ["raffle", "auction", "checkpoint", "grind_shop", "grind.shop", "grind"]:
+        # 👇 Проверяем актив ТОЛЬКО если это не розыгрыш и не аукцион 👇
+        if item_source not in ["raffle", "auction", "checkpoint"]:
             # 🔥 Достаем цену предмета заранее, чтобы передать её в проверку бюджета
             item_data_for_lock = history_record.get('item') or {}
             replaced_price_for_lock = history_record.get('replaced_price')
@@ -34694,7 +34137,7 @@ async def withdraw_inventory_item(
             logging.error(f"[ANTI-SPAM] Ошибка проверки активных трейдов для {user_id}: {e}")
         # 👆🔥 КОНЕЦ НОВОГО БЛОКА 🔥👆
 
-       # ==========================================
+        # ==========================================
         # 🔥 АТОМАРНАЯ ПЛОМБА В БД ДО ВЫСТРЕЛА 🔥
         # ==========================================
         now_iso = datetime.now(timezone.utc).isoformat()
@@ -34713,57 +34156,9 @@ async def withdraw_inventory_item(
                 raise HTTPException(status_code=400, detail="Этот предмет уже обрабатывается. Пожалуйста, подождите.")
 
         item_data = history_record.get('item') or {}
-        if isinstance(item_data, list):
-            item_data = item_data[0] if len(item_data) > 0 else {}
-        elif not isinstance(item_data, dict):
-            item_data = {}
-
         item_source = history_record.get('source', 'shop') 
-
-        # ==========================================
-        # 🛡️ БРОНЕБОЙНОЕ ИЗВЛЕЧЕНИЕ ИМЕНИ СКИНА
-        # ==========================================
-        market_hash_name = history_record.get('replaced_name') or item_data.get('market_hash_name')
-
-        # Страховка: если case_name не был запрошен в select, достаем его напрямую
-        if not market_hash_name and not history_record.get('case_name'):
-            try:
-                extra_res = await supabase.get(
-                    "/cs_history", 
-                    params={"id": f"eq.{req.history_id}", "select": "case_name,details,replaced_name"}
-                )
-                if extra_res.status_code == 200 and extra_res.json():
-                    fresh_row = extra_res.json()[0]
-                    history_record.update(fresh_row)
-                    market_hash_name = fresh_row.get('replaced_name')
-            except Exception as e:
-                logging.error(f"[WITHDRAW] Ошибка дозапроса данных: {e}")
-
-        # Если имени всё ещё нет, достаем из case_name ("Магазин: ...") или details ("Выигрыш: ...")
-        if not market_hash_name:
-            case_title = str(history_record.get('case_name') or '').strip()
-            details_str = str(history_record.get('details') or '').strip()
-
-            if case_title.startswith("Магазин: "):
-                market_hash_name = case_title.replace("Магазин: ", "").strip()
-            elif case_title.startswith("Гринд: "):
-                market_hash_name = case_title.replace("Гринд: ", "").strip()
-            elif "Выигрыш:" in details_str:
-                market_hash_name = details_str.split("Выигрыш:")[1].split("||")[0].strip()
-
-        item_name = history_record.get('replaced_name') or item_data.get('name') or market_hash_name or 'Неизвестный предмет'
-        if not market_hash_name or market_hash_name == 'Неизвестный предмет':
-            market_hash_name = item_name
-
-        # Извлекаем состояние (FN, MW, FT, WW, BS), если его не было
-        item_condition = item_data.get('condition')
-        if not item_condition and market_hash_name:
-            if "(Factory New)" in market_hash_name: item_condition = "FN"
-            elif "(Minimal Wear)" in market_hash_name: item_condition = "MW"
-            elif "(Field-Tested)" in market_hash_name: item_condition = "FT"
-            elif "(Well-Worn)" in market_hash_name: item_condition = "WW"
-            elif "(Battle-Scarred)" in market_hash_name: item_condition = "BS"
-
+        item_name = history_record.get('replaced_name') or item_data.get('name', 'Неизвестный предмет')
+        
         # ==========================================
         # 💰 ПОЛУЧЕНИЕ ЦЕНЫ И ЗАЩИТА ОТ НУЛЕВОГО БЮДЖЕТА
         # ==========================================
@@ -34778,11 +34173,13 @@ async def withdraw_inventory_item(
             logging.error(f"[PRICE ERROR] Ошибка парсинга цены для {req.history_id}: {e}")
             target_price_base = target_price_rub = 0.0
 
-        # 🔥 СПАСАТЕЛЬНЫЙ КРУГ: проверяем сначала склад, затем market_cache
+        item_condition = item_data.get('condition')
+        market_hash_name = history_record.get('replaced_name') or item_data.get('market_hash_name')
+
+        # 🔥 СПАСАТЕЛЬНЫЙ КРУГ
         if target_price_rub <= 0.0 and market_hash_name:
-            logging.info(f"[WITHDRAW] Бюджет 0.0 руб. Тянем актуальную цену для '{market_hash_name}'...")
+            logging.info(f"[WITHDRAW] Бюджет 0.0 руб. Тянем актуальную цену из кэша для '{market_hash_name}'...")
             try:
-                # 1. Проверяем склад бота
                 cache_res = await supabase.get("/steam_inventory_cache", params={
                     "market_hash_name": f"eq.{market_hash_name}",
                     "select": "price_rub, price",
@@ -34792,29 +34189,18 @@ async def withdraw_inventory_item(
                 if cache_data and cache_data[0].get('price_rub'):
                     target_price_rub = float(cache_data[0]['price_rub'])
                     target_price_base = float(cache_data[0].get('price', target_price_rub))
-                else:
-                    # 2. Если на складе нет — берем из market_cache (где живут товары Гринда)
-                    m_res = await supabase.get("/market_cache", params={
-                        "market_hash_name": f"eq.{market_hash_name}",
-                        "select": "price_rub",
-                        "limit": 1
-                    })
-                    m_data = m_res.json()
-                    if m_data and m_data[0].get('price_rub'):
-                        target_price_rub = float(m_data[0]['price_rub'])
-                        target_price_base = target_price_rub
-                logging.info(f"[WITHDRAW] ✅ Итоговая цена для закупки: {target_price_rub} руб.")
+                    logging.info(f"[WITHDRAW] ✅ Цена из кэша: {target_price_rub} руб.")
             except Exception as e:
-                logging.error(f"[WITHDRAW] Ошибка при запросе цены из кэша: {e}")
+                logging.error(f"[WITHDRAW] Ошибка при запросе кэша: {e}")
 
+        has_english_name = market_hash_name and not bool(re.search('[а-яА-Я]', market_hash_name))
         unique_market_id = f"wd_{req.history_id}_{int(time.time())}"
         item_details = str(history_record.get('details', ''))
         force_replacement = "FORCE_REPLACEMENT" in item_details
 
         delivery_res = {}
 
-        # 🔥 ВЫЗЫВАЕМ ДОСТАВЩИКА ВСЕГДА, ЕСЛИ ЕСТЬ ИМЯ (у него внутри есть автопереводчик)
-        if market_hash_name and market_hash_name != 'Неизвестный предмет' and not force_replacement:
+        if has_english_name and not force_replacement:
             # ==========================================
             # 📦 ВЫЗОВ КЛАДОВЩИКА (Тяжелый внешний запрос)
             # ==========================================
@@ -34855,7 +34241,7 @@ async def withdraw_inventory_item(
 
             # --- СЛУЧАЙ 1: Маркет ---
             if delivery_res.get("success") and delivery_res.get("message") == "Предмет куплен на Маркете и скоро будет отправлен!":
-                await deduct_from_pool(item_source, target_price_rub, supabase)
+                await deduct_from_pool(item_source, target_price_rub, supabase) # 🔥 ВСТАВЛЕНО СЮДА
                 return {"success": True, "message": "Предмет закуплен на Маркете! Следите за статусом в профиле."}
 
             # --- СЛУЧАЙ 2: Склад ---
@@ -34874,7 +34260,7 @@ async def withdraw_inventory_item(
                         "tradeofferid": str(trade_res.get("tradeofferid")),
                         "updated_at": now_iso 
                     })
-                    await deduct_from_pool(item_source, target_price_rub, supabase)
+                    await deduct_from_pool(item_source, target_price_rub, supabase) # 🔥 ВСТАВЛЕНО СЮДА
                     return {"success": True, "message": "Трейд отправлен! Подтвердите получение в Steam."}
                 else:
                     if trade_res.get("steam_timeout"):
@@ -35079,8 +34465,8 @@ async def confirm_replacement(
         
         user_info = u_list[0]
 
-       # 👇 Добавили grind_shop и grind.shop в исключения к raffle 👇
-        if item_source not in ["raffle", "auction", "checkpoint", "grind_shop", "grind.shop", "grind"]:
+        # 👇 Проверяем актив ТОЛЬКО если это не розыгрыш и не аукцион 👇
+        if item_source not in ["raffle", "auction", "checkpoint"]:
             # 🔥 Вытаскиваем цену из записи для передачи в Activity Lock
             item_data_for_lock = history_record.get('item') or {}
             
@@ -35692,6 +35078,247 @@ async def cancel_tg_challenge_paid(request: Request):
             raise e
         raise HTTPException(status_code=500, detail=str(e))
 
+
+# ==========================================
+# 🚀 МОДЕЛИ ДЛЯ АПГРЕЙДА КЕЙСОВ (ЛЕСЕНКА)
+# ==========================================
+from datetime import datetime, timedelta, timezone
+
+class UpgradeAuthRequest(BaseModel):
+    initData: str = ""
+
+class UpgradeRuleSaveRequest(BaseModel):
+    initData: str = ""
+    case_tag: str
+    enabled: bool = False
+    target_case_tag: str = ""
+    msg_source: str = "both"   # twitch | telegram | both
+    period: str = "day"        # day | week | month | global
+    target_count: int = 50
+# ==========================================
+# 🧠 ХЕЛПЕРЫ ПОДСЧЁТА ПРОГРЕССА (TWITCH / TG / BOTH)
+# ==========================================
+def _get_user_total_msgs(user_row: dict, msg_source: str) -> int:
+    tw = int(user_row.get("total_message_count") or 0)
+    tg = int(user_row.get("telegram_total_message_count") or 0)
+    if msg_source == "twitch":
+        return tw
+    if msg_source == "telegram":
+        return tg
+    return tw + tg  # both
+
+
+def _calc_upgrade_expires_at(period: str) -> str | None:
+    now = datetime.now(timezone.utc)
+    if period == "day":
+        return (now + timedelta(days=1)).isoformat()
+    if period == "week":
+        return (now + timedelta(days=7)).isoformat()
+    if period == "month":
+        return (now + timedelta(days=30)).isoformat()
+    return None  # global
+
+
+def enrich_upgrade_with_progress(upgrade_row: dict, user_row: dict, telegram_id: int) -> dict:
+    """Добавляет актуальный прогресс, флаг просрочки и кнопку симуляции для админа."""
+    item = dict(upgrade_row)
+    current_total = _get_user_total_msgs(user_row, item.get("msg_source", "both"))
+    start_val = int(item.get("start_value") or 0)
+    target = max(1, int(item.get("target_count") or 1))
+
+    if item.get("status") == "ready":
+        progress = target
+    else:
+        progress = max(0, current_total - start_val)
+
+    is_expired = False
+    exp_raw = item.get("expires_at")
+    if exp_raw and item.get("status") == "active":
+        try:
+            exp_dt = datetime.fromisoformat(str(exp_raw).replace("Z", "+00:00"))
+            if datetime.now(timezone.utc) >= exp_dt:
+                is_expired = True
+        except ValueError:
+            pass
+
+    item["progress"] = min(progress, target)
+    item["is_expired"] = is_expired
+    item["can_simulate"] = int(telegram_id) in ADMIN_IDS
+    return item
+
+
+async def get_active_case_upgrade(
+    telegram_id: int,
+    user_row: dict,
+    supabase: httpx.AsyncClient
+) -> dict | None:
+    """Возвращает текущее активное/готовое испытание юзера с посчитанным прогрессом."""
+    try:
+        res = await supabase.get(
+            "/user_case_upgrades",
+            params={
+                "telegram_id": f"eq.{int(telegram_id)}",
+                "status": "in.(active,ready)",
+                "order": "id.desc",
+                "limit": "1"
+            }
+        )
+        rows = res.json() if res.status_code == 200 else []
+        if not rows or not isinstance(rows, list):
+            return None
+
+        upg = enrich_upgrade_with_progress(rows[0], user_row, telegram_id)
+
+        # Если юзер уже набил цель, но статус ещё active — переводим в ready
+        if upg["status"] == "active" and not upg["is_expired"] and upg["progress"] >= upg["target_count"]:
+            await supabase.patch(
+                "/user_case_upgrades",
+                params={"id": f"eq.{upg['id']}"},
+                json={"status": "ready", "updated_at": datetime.now(timezone.utc).isoformat()}
+            )
+            upg["status"] = "ready"
+
+        return upg
+    except Exception as e:
+        logging.error(f"[UPGRADE] Ошибка чтения активного испытания: {e}")
+        return None
+
+
+# ==========================================
+# 🛠 АДМИНКА: СПИСОК И СОХРАНЕНИЕ ПРАВИЛ
+# ==========================================
+@app.post("/api/v1/admin/cases/upgrade_rules")
+async def admin_get_case_upgrade_rules(
+    req: UpgradeAuthRequest,
+    supabase: httpx.AsyncClient = Depends(get_supabase_client)
+):
+    user_info = is_valid_init_data(req.initData, ALL_VALID_TOKENS)
+    if not user_info or user_info.get("id") not in ADMIN_IDS:
+        raise HTTPException(status_code=403, detail="Доступ запрещен")
+
+    res = await supabase.get("/case_upgrade_rules", params={"select": "*"})
+    if res.status_code != 200:
+        return []
+    return res.json()
+
+
+@app.post("/api/v1/admin/cases/upgrade_rule/save")
+async def admin_save_case_upgrade_rule(
+    req: UpgradeRuleSaveRequest,
+    supabase: httpx.AsyncClient = Depends(get_supabase_client)
+):
+    user_info = is_valid_init_data(req.initData, ALL_VALID_TOKENS)
+    if not user_info or user_info.get("id") not in ADMIN_IDS:
+        raise HTTPException(status_code=403, detail="Доступ запрещен")
+
+    case_tag = req.case_tag.strip()
+    target_tag = req.target_case_tag.strip()
+
+    if not case_tag:
+        raise HTTPException(status_code=400, detail="Не указан case_tag")
+    if req.msg_source not in ("twitch", "telegram", "both"):
+        raise HTTPException(status_code=400, detail="Некорректный источник сообщений")
+    if req.period not in ("day", "week", "month", "global"):
+        raise HTTPException(status_code=400, detail="Некорректный период")
+    if req.enabled:
+        if not target_tag or target_tag == case_tag:
+            raise HTTPException(status_code=400, detail="Укажите другой целевой кейс")
+        if req.target_count < 1:
+            raise HTTPException(status_code=400, detail="Цель должна быть больше 0")
+
+        # Проверка на зацикливание лесенки на стороне сервера
+        all_res = await supabase.get("/case_upgrade_rules", params={"select": "case_tag,enabled,target_case_tag"})
+        rules_map = {
+            r["case_tag"]: r for r in (all_res.json() if all_res.status_code == 200 else [])
+            if isinstance(r, dict)
+        }
+        visited = {case_tag}
+        cursor = target_tag
+        while cursor:
+            if cursor in visited:
+                raise HTTPException(status_code=400, detail="Обнаружен цикл в лесенке апгрейдов!")
+            visited.add(cursor)
+            nxt = rules_map.get(cursor)
+            cursor = nxt["target_case_tag"] if (nxt and nxt.get("enabled")) else None
+
+    payload = {
+        "case_tag": case_tag,
+        "enabled": req.enabled,
+        "target_case_tag": target_tag,
+        "msg_source": req.msg_source,
+        "period": req.period,
+        "target_count": max(1, int(req.target_count)),
+        "updated_at": datetime.now(timezone.utc).isoformat()
+    }
+
+    res = await supabase.post(
+        "/case_upgrade_rules",
+        params={"on_conflict": "case_tag"},
+        json=payload,
+        headers={"Prefer": "resolution=merge-duplicates,return=representation"}
+    )
+    if res.status_code >= 400:
+        logging.error(f"[UPGRADE] Ошибка сохранения правила: {res.text}")
+        raise HTTPException(status_code=500, detail="Не удалось сохранить правило апгрейда")
+
+    saved = res.json()[0] if isinstance(res.json(), list) and res.json() else payload
+    return {"status": "ok", "rule": saved}
+
+
+# ==========================================
+# 🧪 СИМУЛЯЦИЯ ВЫПОЛНЕНИЯ ДЛЯ АДМИНА (1 КЛИК)
+# ==========================================
+@app.post("/api/v1/admin/cases/upgrade/simulate_complete")
+async def admin_simulate_case_upgrade_complete(
+    req: UpgradeAuthRequest,
+    supabase: httpx.AsyncClient = Depends(get_supabase_client)
+):
+    user_info = is_valid_init_data(req.initData, ALL_VALID_TOKENS)
+    if not user_info or user_info.get("id") not in ADMIN_IDS:
+        raise HTTPException(status_code=403, detail="Только для администратора")
+
+    telegram_id = int(user_info["id"])
+
+    # Берём текущее активное испытание админа
+    upg_res = await supabase.get(
+        "/user_case_upgrades",
+        params={
+            "telegram_id": f"eq.{telegram_id}",
+            "status": "in.(active,ready)",
+            "order": "id.desc",
+            "limit": "1"
+        }
+    )
+    rows = upg_res.json() if upg_res.status_code == 200 else []
+    if not rows:
+        raise HTTPException(status_code=404, detail="Нет активного испытания для симуляции")
+
+    upg = rows[0]
+
+    # Достаём счётчики админа, чтобы сдвинуть start_value и статус стал ready
+    u_res = await supabase.get(
+        "/users",
+        params={
+            "telegram_id": f"eq.{telegram_id}",
+            "select": "total_message_count,telegram_total_message_count"
+        }
+    )
+    user_row = (u_res.json()[0] if u_res.status_code == 200 and u_res.json() else {})
+    cur_total = _get_user_total_msgs(user_row, upg.get("msg_source", "both"))
+    target = max(1, int(upg.get("target_count") or 1))
+
+    patch_res = await supabase.patch(
+        "/user_case_upgrades",
+        params={"id": f"eq.{upg['id']}"},
+        json={
+            "start_value": max(0, cur_total - target),
+            "status": "ready",
+            "updated_at": datetime.now(timezone.utc).isoformat()
+        },
+        headers={"Prefer": "return=representation"}
+    )
+    updated = patch_res.json()[0] if patch_res.status_code < 400 and patch_res.json() else upg
+    return {"status": "ok", "upgrade": enrich_upgrade_with_progress(updated, user_row, telegram_id)}
 
 # ==========================================
 # 🎮 1. СТАРТ ИСПЫТАНИЯ АПГРЕЙДА (СПИСАНИЕ / КУПОН + ФИКСАЦИЯ START_VALUE)
@@ -36328,231 +35955,6 @@ async def open_current_upgrading_case(
 # ====================================================
 # ⚙️ ЛОГИКА АДМИНКИ (RELATIONAL: CS_ITEMS + CONTENTS)
 # ====================================================
-
-# ==========================================
-# 🧠 ХЕЛПЕРЫ ПОДСЧЁТА ПРОГРЕССА (TWITCH / TG / BOTH)
-# ==========================================
-def _get_user_total_msgs(user_row: dict, msg_source: str) -> int:
-    tw = int(user_row.get("total_message_count") or 0)
-    tg = int(user_row.get("telegram_total_message_count") or 0)
-    if msg_source == "twitch":
-        return tw
-    if msg_source == "telegram":
-        return tg
-    return tw + tg  # both
-
-
-def _calc_upgrade_expires_at(period: str) -> str | None:
-    now = datetime.now(timezone.utc)
-    if period == "day":
-        return (now + timedelta(days=1)).isoformat()
-    if period == "week":
-        return (now + timedelta(days=7)).isoformat()
-    if period == "month":
-        return (now + timedelta(days=30)).isoformat()
-    return None  # global
-
-
-def enrich_upgrade_with_progress(upgrade_row: dict, user_row: dict, telegram_id: int) -> dict:
-    """Добавляет актуальный прогресс, флаг просрочки и кнопку симуляции для админа."""
-    item = dict(upgrade_row)
-    current_total = _get_user_total_msgs(user_row, item.get("msg_source", "both"))
-    start_val = int(item.get("start_value") or 0)
-    target = max(1, int(item.get("target_count") or 1))
-
-    if item.get("status") == "ready":
-        progress = target
-    else:
-        progress = max(0, current_total - start_val)
-
-    is_expired = False
-    exp_raw = item.get("expires_at")
-    if exp_raw and item.get("status") == "active":
-        try:
-            exp_dt = datetime.fromisoformat(str(exp_raw).replace("Z", "+00:00"))
-            if datetime.now(timezone.utc) >= exp_dt:
-                is_expired = True
-        except ValueError:
-            pass
-
-    item["progress"] = min(progress, target)
-    item["is_expired"] = is_expired
-    item["can_simulate"] = int(telegram_id) in ADMIN_IDS
-    return item
-
-
-async def get_active_case_upgrade(
-    telegram_id: int,
-    user_row: dict,
-    supabase: httpx.AsyncClient
-) -> dict | None:
-    """Возвращает текущее активное/готовое испытание юзера с посчитанным прогрессом."""
-    try:
-        res = await supabase.get(
-            "/user_case_upgrades",
-            params={
-                "telegram_id": f"eq.{int(telegram_id)}",
-                "status": "in.(active,ready)",
-                "order": "id.desc",
-                "limit": "1"
-            }
-        )
-        rows = res.json() if res.status_code == 200 else []
-        if not rows or not isinstance(rows, list):
-            return None
-
-        upg = enrich_upgrade_with_progress(rows[0], user_row, telegram_id)
-
-        # Если юзер уже набил цель, но статус ещё active — переводим в ready
-        if upg["status"] == "active" and not upg["is_expired"] and upg["progress"] >= upg["target_count"]:
-            await supabase.patch(
-                "/user_case_upgrades",
-                params={"id": f"eq.{upg['id']}"},
-                json={"status": "ready", "updated_at": datetime.now(timezone.utc).isoformat()}
-            )
-            upg["status"] = "ready"
-
-        return upg
-    except Exception as e:
-        logging.error(f"[UPGRADE] Ошибка чтения активного испытания: {e}")
-        return None
-
-
-# ==========================================
-# 🛠 АДМИНКА: СПИСОК И СОХРАНЕНИЕ ПРАВИЛ
-# ==========================================
-@app.post("/api/v1/admin/cases/upgrade_rules")
-async def admin_get_case_upgrade_rules(
-    req: UpgradeAuthRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    user_info = is_valid_init_data(req.initData, ALL_VALID_TOKENS)
-    if not user_info or user_info.get("id") not in ADMIN_IDS:
-        raise HTTPException(status_code=403, detail="Доступ запрещен")
-
-    res = await supabase.get("/case_upgrade_rules", params={"select": "*"})
-    if res.status_code != 200:
-        return []
-    return res.json()
-
-
-@app.post("/api/v1/admin/cases/upgrade_rule/save")
-async def admin_save_case_upgrade_rule(
-    req: UpgradeRuleSaveRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    user_info = is_valid_init_data(req.initData, ALL_VALID_TOKENS)
-    if not user_info or user_info.get("id") not in ADMIN_IDS:
-        raise HTTPException(status_code=403, detail="Доступ запрещен")
-
-    case_tag = req.case_tag.strip()
-    target_tag = req.target_case_tag.strip()
-
-    if not case_tag:
-        raise HTTPException(status_code=400, detail="Не указан case_tag")
-    if req.msg_source not in ("twitch", "telegram", "both"):
-        raise HTTPException(status_code=400, detail="Некорректный источник сообщений")
-    if req.period not in ("day", "week", "month", "global"):
-        raise HTTPException(status_code=400, detail="Некорректный период")
-    if req.enabled:
-        if not target_tag or target_tag == case_tag:
-            raise HTTPException(status_code=400, detail="Укажите другой целевой кейс")
-        if req.target_count < 1:
-            raise HTTPException(status_code=400, detail="Цель должна быть больше 0")
-
-        # Проверка на зацикливание лесенки на стороне сервера
-        all_res = await supabase.get("/case_upgrade_rules", params={"select": "case_tag,enabled,target_case_tag"})
-        rules_map = {
-            r["case_tag"]: r for r in (all_res.json() if all_res.status_code == 200 else [])
-            if isinstance(r, dict)
-        }
-        visited = {case_tag}
-        cursor = target_tag
-        while cursor:
-            if cursor in visited:
-                raise HTTPException(status_code=400, detail="Обнаружен цикл в лесенке апгрейдов!")
-            visited.add(cursor)
-            nxt = rules_map.get(cursor)
-            cursor = nxt["target_case_tag"] if (nxt and nxt.get("enabled")) else None
-
-    payload = {
-        "case_tag": case_tag,
-        "enabled": req.enabled,
-        "target_case_tag": target_tag,
-        "msg_source": req.msg_source,
-        "period": req.period,
-        "target_count": max(1, int(req.target_count)),
-        "updated_at": datetime.now(timezone.utc).isoformat()
-    }
-
-    res = await supabase.post(
-        "/case_upgrade_rules",
-        params={"on_conflict": "case_tag"},
-        json=payload,
-        headers={"Prefer": "resolution=merge-duplicates,return=representation"}
-    )
-    if res.status_code >= 400:
-        logging.error(f"[UPGRADE] Ошибка сохранения правила: {res.text}")
-        raise HTTPException(status_code=500, detail="Не удалось сохранить правило апгрейда")
-
-    saved = res.json()[0] if isinstance(res.json(), list) and res.json() else payload
-    return {"status": "ok", "rule": saved}
-
-
-# ==========================================
-# 🧪 СИМУЛЯЦИЯ ВЫПОЛНЕНИЯ ДЛЯ АДМИНА (1 КЛИК)
-# ==========================================
-@app.post("/api/v1/admin/cases/upgrade/simulate_complete")
-async def admin_simulate_case_upgrade_complete(
-    req: UpgradeAuthRequest,
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    user_info = is_valid_init_data(req.initData, ALL_VALID_TOKENS)
-    if not user_info or user_info.get("id") not in ADMIN_IDS:
-        raise HTTPException(status_code=403, detail="Только для администратора")
-
-    telegram_id = int(user_info["id"])
-
-    # Берём текущее активное испытание админа
-    upg_res = await supabase.get(
-        "/user_case_upgrades",
-        params={
-            "telegram_id": f"eq.{telegram_id}",
-            "status": "in.(active,ready)",
-            "order": "id.desc",
-            "limit": "1"
-        }
-    )
-    rows = upg_res.json() if upg_res.status_code == 200 else []
-    if not rows:
-        raise HTTPException(status_code=404, detail="Нет активного испытания для симуляции")
-
-    upg = rows[0]
-
-    # Достаём счётчики админа, чтобы сдвинуть start_value и статус стал ready
-    u_res = await supabase.get(
-        "/users",
-        params={
-            "telegram_id": f"eq.{telegram_id}",
-            "select": "total_message_count,telegram_total_message_count"
-        }
-    )
-    user_row = (u_res.json()[0] if u_res.status_code == 200 and u_res.json() else {})
-    cur_total = _get_user_total_msgs(user_row, upg.get("msg_source", "both"))
-    target = max(1, int(upg.get("target_count") or 1))
-
-    patch_res = await supabase.patch(
-        "/user_case_upgrades",
-        params={"id": f"eq.{upg['id']}"},
-        json={
-            "start_value": max(0, cur_total - target),
-            "status": "ready",
-            "updated_at": datetime.now(timezone.utc).isoformat()
-        },
-        headers={"Prefer": "return=representation"}
-    )
-    updated = patch_res.json()[0] if patch_res.status_code < 400 and patch_res.json() else upg
-    return {"status": "ok", "upgrade": enrich_upgrade_with_progress(updated, user_row, telegram_id)}
 
 # ==========================================
 # МОДЕЛИ ЗАПРОСОВ
@@ -38115,11 +37517,80 @@ async def admin_get_full_profile(
         else:
             user_record["matrix_pill"] = None
 
+        # Нормализуем статус подписки розыгрышей по дате окончания
+        prem_until_raw = user_record.get("raffles_premium_until")
+        if prem_until_raw:
+            try:
+                dt_u = datetime.fromisoformat(str(prem_until_raw).replace("Z", "+00:00"))
+                if dt_u.tzinfo is None:
+                    dt_u = dt_u.replace(tzinfo=timezone.utc)
+                user_record["has_raffles_premium"] = dt_u > datetime.now(timezone.utc)
+            except Exception:
+                user_record["has_raffles_premium"] = bool(user_record.get("has_raffles_premium", False))
+        else:
+            user_record["has_raffles_premium"] = bool(user_record.get("has_raffles_premium", False))
+
+        user_record["free_raffle_passes"] = int(user_record.get("free_raffle_passes") or 0)
+
         return user_record
     except Exception as e:
         import logging
         logging.error(f"Ошибка получения профиля: {e}")
         raise HTTPException(status_code=500, detail="Ошибка базы данных.")
+
+
+# =========================================================================
+# 👇 ЭНДПОИНТ УПРАВЛЕНИЯ ПОДПИСКОЙ РОЗЫГРЫШЕЙ (АДМИНКА) 👇
+# =========================================================================
+class ManageRafflesSubRequest(BaseModel):
+    initData: str
+    user_id: int
+    has_raffles_premium: bool
+    raffles_premium_until: Optional[str] = None
+    free_raffle_passes: int = 0
+
+
+@app.post("/api/v1/admin/users/manage-raffles-sub")
+async def admin_manage_raffles_subscription(
+    req: ManageRafflesSubRequest,
+    supabase: httpx.AsyncClient = Depends(get_supabase_client),
+):
+    """(Админ) Ручное управление подпиской Авто-участия и проходками"""
+    user_info = is_valid_init_data(req.initData, ALL_VALID_TOKENS)
+    if not user_info or user_info.get("id") not in ADMIN_IDS:
+        raise HTTPException(status_code=403, detail="Доступ запрещен.")
+
+    patch_payload = {
+        "has_raffles_premium": bool(req.has_raffles_premium),
+        "raffles_premium_until": (
+            req.raffles_premium_until if req.has_raffles_premium else None
+        ),
+        "free_raffle_passes": max(0, int(req.free_raffle_passes)),
+    }
+
+    resp = await supabase.patch(
+        "/users",
+        params={"telegram_id": f"eq.{req.user_id}"},
+        json=patch_payload,
+        headers={"Prefer": "return=representation"},
+    )
+
+    if not resp.is_success:
+        logging.error(
+            f"[ADMIN] Ошибка обновления raffles_premium для {req.user_id}: {resp.text}"
+        )
+        raise HTTPException(
+            status_code=500, detail="Ошибка сохранения подписки в БД."
+        )
+
+    if req.has_raffles_premium:
+        try:
+            await trigger_raffles_auto_join(supabase)
+        except Exception as e:
+            logging.warning(f"[ADMIN] Ошибка trigger_raffles_auto_join: {e}")
+
+    return {"status": "success", "data": patch_payload}
+
 
 # =========================================================================
 # 👇 НОВЫЙ ЭНДПОИНТ ДЛЯ УДАЛЕНИЯ ТАБЛЕТКИ АДМИНОМ 👇
@@ -39248,6 +38719,7 @@ async def get_profile_shop_items(
     telegram_id = user_info["id"]
 
     try:
+        # 1. Запрашиваем юзера (баланс билетов, рефералы, бан)
         user_res = await supabase.get(
             "/users",
             params={"telegram_id": f"eq.{telegram_id}", "select": "tickets,referrals_count,is_banned"}
@@ -39259,9 +38731,11 @@ async def get_profile_shop_items(
         if user_data[0].get("is_banned"):
             raise HTTPException(status_code=403, detail="Ваш аккаунт заблокирован.")
 
+        # Парсим билеты как float (хранятся с копейками)
         balance = float(user_data[0].get("tickets", 0))
-        refs_count = int(user_data[0].get("referrals_count") or 0)
+        refs_count = int(user_data[0].get("referrals_count", 0))
 
+        # 2. Асинхронно стягиваем товары, покупки юзера (для лимитов) и выполненные квесты
         async def fetch_items():
             res = await supabase.get("/shop_items", params={"is_active": "eq.true", "order": "price.asc"})
             return res.json()
@@ -39276,21 +38750,26 @@ async def get_profile_shop_items(
 
         items_data, purchases_data, quests_data = await asyncio.gather(fetch_items(), fetch_purchases(), fetch_quests())
 
+        # Считаем, сколько раз юзер купил каждый товар
         purchase_counts = {}
         for p in purchases_data:
             i_id = p.get("item_id")
             purchase_counts[i_id] = purchase_counts.get(i_id, 0) + 1
 
+        # Собираем ID выполненных квестов
         completed_quests = {str(q.get("quest_id")) for q in quests_data}
 
+        # 3. Обрабатываем товары перед отправкой на фронт
         processed_items = []
         for item in items_data:
             item_id = item.get("id")
             unlock_type = item.get("unlock_type", "none")
             unlock_target = str(item.get("unlock_target", ""))
             user_limit = int(item.get("user_limit", 1))
+            
             p_count = purchase_counts.get(item_id, 0)
             
+            # Логика блокировок
             is_locked = False
             lock_reason = ""
 
@@ -39323,7 +38802,7 @@ async def get_profile_shop_items(
     except HTTPException:
         raise
     except Exception as e:
-        logging.error(f"[PROFILE_SHOP] Ошибка: {e}")
+        logging.error(f"[PROFILE_SHOP] Ошибка загрузки: {e}")
         raise HTTPException(status_code=500, detail="Ошибка базы данных")
 
 
@@ -40087,6 +39566,258 @@ async def delete_admin_upgrade_boost(req: AdminBoostActionRequest, supabase: htt
     boosts = [b for b in boosts if int(b.get("id")) != req.boost_id]
     await _save_settings_json(supabase, "upgrade_boosts", boosts)
     return {"success": True}
+
+
+# ==========================================
+# 🟣 ВХОД НА САЙТ ЧЕРЕЗ TWITCH (БЕЗ TELEGRAM)
+# ==========================================
+@app.get("/api/v1/auth/twitch_web/login")
+async def twitch_web_login(request: Request):
+    if not TWITCH_CLIENT_ID:
+        raise HTTPException(status_code=500, detail="TWITCH_CLIENT_ID не настроен")
+
+    state_encoded = base64.urlsafe_b64encode(b"WEB_LOGIN").decode()
+    params = {
+        "client_id": TWITCH_CLIENT_ID,
+        "redirect_uri": TWITCH_REDIRECT_URI,
+        "response_type": "code",
+        "scope": "user:read:subscriptions user:read:follows",
+        "state": state_encoded
+    }
+    return {"url": f"https://id.twitch.tv/oauth2/authorize?{urlencode(params)}"}
+
+
+async def process_twitch_web_callback(
+    request: Request,
+    code: str,
+    state: str,
+    supabase: httpx.AsyncClient
+):
+    import jwt
+    if not code:
+        return RedirectResponse(url="/menu?auth_error=no_code")
+
+    base_url = str(request.base_url).rstrip("/")
+    if "onrender.com" in base_url or "hatelavka.online" in base_url:
+        base_url = base_url.replace("http://", "https://")
+    redirect_uri = f"{base_url}/api/v1/auth/twitch_callback"
+
+    redirect_target = "/menu"
+    if state and "|" in state:
+        extracted = state.split("|", 1)[1]
+        if extracted and extracted != "/":
+            redirect_target = extracted
+
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            token_resp = await client.post(
+                "https://id.twitch.tv/oauth2/token",
+                data={
+                    "client_id": TWITCH_CLIENT_ID,
+                    "client_secret": TWITCH_CLIENT_SECRET,
+                    "code": code,
+                    "grant_type": "authorization_code",
+                    "redirect_uri": redirect_uri
+                }
+            )
+            if token_resp.status_code != 200:
+                logging.error(f"Twitch web token error: {token_resp.text}")
+                return RedirectResponse(url="/menu?auth_error=token_exchange_failed")
+
+            tokens = token_resp.json()
+            access_token = tokens["access_token"]
+            refresh_token = tokens.get("refresh_token", "")
+
+            headers = {"Authorization": f"Bearer {access_token}", "Client-Id": TWITCH_CLIENT_ID}
+            user_resp = await client.get("https://api.twitch.tv/helix/users", headers=headers)
+            if user_resp.status_code != 200 or not user_resp.json().get("data"):
+                return RedirectResponse(url="/menu?auth_error=twitch_user_fetch_failed")
+
+            tw_user = user_resp.json()["data"][0]
+            twitch_id = str(tw_user["id"])
+            twitch_login = tw_user["login"].lower()
+            display_name = clean_user_name_text(tw_user.get("display_name") or twitch_login)
+            avatar_url = tw_user.get("profile_image_url", "")
+
+        # Ищем пользователя в БД по twitch_id
+        db_res = await supabase.get("/users", params={"twitch_id": f"eq.{twitch_id}", "select": "*"})
+        existing_users = db_res.json() if db_res.status_code == 200 else []
+
+        if existing_users:
+            user_row = existing_users[0]
+            telegram_id = int(user_row["telegram_id"])
+            full_name = user_row.get("full_name") or display_name
+            photo_url = user_row.get("photo_url") or avatar_url
+
+            await supabase.patch(
+                "/users",
+                params={"telegram_id": f"eq.{telegram_id}"},
+                json={
+                    "twitch_login": twitch_login,
+                    "twitch_access_token": access_token,
+                    "twitch_refresh_token": refresh_token,
+                    "photo_url": photo_url
+                }
+            )
+        else:
+            # Новый веб-пользователь (без Telegram)
+            telegram_id = 9000000000 + int(twitch_id)
+            full_name = display_name
+            photo_url = avatar_url
+
+            new_user_payload = {
+                "telegram_id": telegram_id,
+                "username": twitch_login,
+                "full_name": full_name,
+                "photo_url": photo_url,
+                "twitch_id": twitch_id,
+                "twitch_login": twitch_login,
+                "twitch_access_token": access_token,
+                "twitch_refresh_token": refresh_token,
+                "tickets": 0,
+                "trust_level": "gray",
+                "trust_score": 30
+            }
+            await supabase.post(
+                "/users",
+                json=new_user_payload,
+                headers={"Prefer": "resolution=merge-duplicates"}
+            )
+
+        jwt_payload = {
+            "telegram_id": telegram_id,
+            "twitch_id": twitch_id,
+            "username": twitch_login,
+            "full_name": full_name,
+            "photo_url": photo_url,
+            "exp": datetime.now(timezone.utc) + timedelta(days=30)
+        }
+        web_jwt = jwt.encode(jwt_payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+        sep = "&" if "?" in redirect_target else "?"
+        return RedirectResponse(url=f"{redirect_target}{sep}web_token={web_jwt}")
+
+    except Exception as e:
+        logging.error(f"Twitch Web Auth Exception: {e}", exc_info=True)
+        return RedirectResponse(url="/menu?auth_error=server_error")
+
+
+@app.get("/api/v1/auth/twitch_web/callback")
+async def twitch_web_callback(
+    request: Request,
+    code: str = Query(None),
+    state: str = Query(""),
+    supabase: httpx.AsyncClient = Depends(get_supabase_client)
+):
+    import jwt
+    if not code:
+        return RedirectResponse(url="/?auth_error=no_code")
+
+    base_url = str(request.base_url).rstrip("/")
+    if "onrender.com" in base_url or "hatelavka.online" in base_url:
+        base_url = base_url.replace("http://", "https://")
+    redirect_uri = f"{base_url}/api/v1/auth/twitch_web/callback"
+
+    redirect_target = "/"
+    if state and "|" in state:
+        redirect_target = state.split("|", 1)[1] or "/"
+
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            # 1. Меняем code на токен Twitch
+            token_resp = await client.post(
+                "https://id.twitch.tv/oauth2/token",
+                data={
+                    "client_id": TWITCH_CLIENT_ID,
+                    "client_secret": TWITCH_CLIENT_SECRET,
+                    "code": code,
+                    "grant_type": "authorization_code",
+                    "redirect_uri": redirect_uri
+                }
+            )
+            if token_resp.status_code != 200:
+                logging.error(f"Twitch web token error: {token_resp.text}")
+                return RedirectResponse(url="/?auth_error=token_exchange_failed")
+
+            tokens = token_resp.json()
+            access_token = tokens["access_token"]
+            refresh_token = tokens.get("refresh_token", "")
+
+            # 2. Получаем профиль пользователя с Twitch
+            headers = {"Authorization": f"Bearer {access_token}", "Client-Id": TWITCH_CLIENT_ID}
+            user_resp = await client.get("https://api.twitch.tv/helix/users", headers=headers)
+            if user_resp.status_code != 200 or not user_resp.json().get("data"):
+                return RedirectResponse(url="/?auth_error=twitch_user_fetch_failed")
+
+            tw_user = user_resp.json()["data"][0]
+            twitch_id = str(tw_user["id"])
+            twitch_login = tw_user["login"].lower()
+            display_name = clean_user_name_text(tw_user.get("display_name") or twitch_login)
+            avatar_url = tw_user.get("profile_image_url", "")
+
+        # 3. Ищем пользователя в БД по twitch_id
+        db_res = await supabase.get("/users", params={"twitch_id": f"eq.{twitch_id}", "select": "*"})
+        existing_users = db_res.json() if db_res.status_code == 200 else []
+
+        if existing_users:
+            # СЦЕНАРИЙ А: Зритель уже есть в базе — берем его родной telegram_id!
+            user_row = existing_users[0]
+            telegram_id = int(user_row["telegram_id"])
+            full_name = user_row.get("full_name") or display_name
+            photo_url = user_row.get("photo_url") or avatar_url
+
+            await supabase.patch(
+                "/users",
+                params={"telegram_id": f"eq.{telegram_id}"},
+                json={
+                    "twitch_login": twitch_login,
+                    "twitch_access_token": access_token,
+                    "twitch_refresh_token": refresh_token,
+                    "photo_url": photo_url
+                }
+            )
+        else:
+            # СЦЕНАРИЙ Б: Новый зритель (чисто с сайта, без ТГ) — создаем профиль!
+            telegram_id = 9000000000 + int(twitch_id)
+            full_name = display_name
+            photo_url = avatar_url
+
+            new_user_payload = {
+                "telegram_id": telegram_id,
+                "username": twitch_login,
+                "full_name": full_name,
+                "photo_url": photo_url,
+                "twitch_id": twitch_id,
+                "twitch_login": twitch_login,
+                "twitch_access_token": access_token,
+                "twitch_refresh_token": refresh_token,
+                "tickets": 0,
+                "trust_level": "gray",
+                "trust_score": 30
+            }
+            await supabase.post(
+                "/users",
+                json=new_user_payload,
+                headers={"Prefer": "resolution=merge-duplicates"}
+            )
+
+        # 4. Генерируем JWT-токен на 30 дней
+        jwt_payload = {
+            "telegram_id": telegram_id,
+            "twitch_id": twitch_id,
+            "username": twitch_login,
+            "full_name": full_name,
+            "photo_url": photo_url,
+            "exp": datetime.now(timezone.utc) + timedelta(days=30)
+        }
+        web_jwt = jwt.encode(jwt_payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+        sep = "&" if "?" in redirect_target else "?"
+        return RedirectResponse(url=f"{redirect_target}{sep}web_token={web_jwt}")
+
+    except Exception as e:
+        logging.error(f"Twitch Web Auth Exception: {e}", exc_info=True)
+        return RedirectResponse(url="/?auth_error=server_error")
     
 # --- HTML routes ---
 # @app.get('/favicon.ico', include_in_schema=False)
@@ -40253,7 +39984,7 @@ def fill_missing_quest_data(quests: List[Dict[str, Any]]) -> List[Dict[str, Any]
     """
     default_values = {
         "description": "Описание отсутствует",
-        "icon_url": "https://hatelavka-quest-nine.vercel.app/default_icon.png",  # Замените на URL вашей иконки по умолчанию
+        "icon_url": "https://hatelavka-quest.onrender.com/default_icon.png",  # Замените на URL вашей иконки по умолчанию
         "action_url": None,
         "category_id": None,
         "is_repeatable": False,
@@ -40269,4 +40000,55 @@ def fill_missing_quest_data(quests: List[Dict[str, Any]]) -> List[Dict[str, Any]
         
     return updated_quests
 
+# ==========================================
+# 🌐 РАЗДАЧА ФРОНТЕНДА И РОУТИНГ (ЗАМЕНА VERCEL.JSON)
+# ==========================================
+app.mount("/public", StaticFiles(directory=TEMPLATES_DIR), name="public")
+if (TEMPLATES_DIR / "static").exists():
+    app.mount("/static", StaticFiles(directory=TEMPLATES_DIR / "static"), name="static")
+
+# Карта коротких ссылок из твоего vercel.json
+CUSTOM_HTML_ROUTES = {
+    "": "index.html",
+    "menu": "menu.html",
+    "quests": "quests.html",
+    "leaderboard": "leaderboard.html",
+    "profile": "profile.html",
+    "admin": "admin.html",
+    "events": "events.html",
+    "admin_transit": "admin_transit.html",
+    "checkpoint": "checkpoint.html",
+    "halloween": "halloween.html",
+    "auction": "auction.html",
+    "slay": "slay.html",
+    "shop": "shop.html",
+    "advent": "advent.html",
+    "cs": "cs_roulette.html",
+    "stream": "stream_overlay.html",
+    "tg_challenge": "tg_challenge.html",
+    "raffles": "raffles.html",
+}
+
+@app.get("/{full_path:path}")
+async def serve_spa_and_static(full_path: str):
+    clean_path = full_path.strip("/")
+    
+    # 1. Если это короткая ссылка (/shop, /cs, /profile и т.д.)
+    if clean_path in CUSTOM_HTML_ROUTES:
+        target_file = TEMPLATES_DIR / CUSTOM_HTML_ROUTES[clean_path]
+        if target_file.is_file():
+            return FileResponse(target_file)
+            
+    # 2. Если запросили конкретный файл (/api.js, /roulette.html, картинки, стили)
+    direct_file = TEMPLATES_DIR / clean_path
+    if direct_file.is_file():
+        return FileResponse(direct_file)
+        
+    # 3. Если запросили страницу без .html (на случай новых страниц)
+    html_fallback = TEMPLATES_DIR / f"{clean_path}.html"
+    if html_fallback.is_file():
+        return FileResponse(html_fallback)
+
+    # 4. Если ничего не нашли — отдаем главную
+    return FileResponse(TEMPLATES_DIR / "index.html")
 
