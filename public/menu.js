@@ -459,22 +459,34 @@ function hideMaintenanceScreen() {
 }
 
 async function checkSystemStatusFast() {
-    const uid = Number(window.Telegram?.WebApp?.initDataUnsafe?.user?.id || userData?.telegram_id || 0) || 0;
-    const ctrl = new AbortController();
-    const tid = setTimeout(() => ctrl.abort(), 3500);
-    try {
-        const res = await fetch(`/api/v1/status?uid=${uid}&_t=${Date.now()}`, {
-            method: 'GET',
-            cache: 'no-store',
-            signal: ctrl.signal
-        });
-        clearTimeout(tid);
-        if (!res.ok) return null;
-        return await res.json();
-    } catch {
-        clearTimeout(tid);
-        return null;
+    let status = null;
+    if (window.__statusPromise) {
+        status = await window.__statusPromise;
+        window.__statusPromise = null;
+    } else {
+        const uid = Number(window.Telegram?.WebApp?.initDataUnsafe?.user?.id || userData?.telegram_id || 0) || 0;
+        const ctrl = new AbortController();
+        const tid = setTimeout(() => ctrl.abort(), 3500);
+        try {
+            const res = await fetch(`/api/v1/status?uid=${uid}&_t=${Date.now()}`, { method: 'GET', cache: 'no-store', signal: ctrl.signal });
+            if (res.ok) status = await res.json();
+        } catch {} finally { clearTimeout(tid); }
     }
+
+    // Если на сервере вышла новая версия — запоминаем и 1 раз перезагружаем со свежими ?v=
+    if (status?.app_version) {
+        const prev = AppCache.getRaw('hl_static_ver');
+        if (!prev) {
+            AppCache.setRaw('hl_static_ver', status.app_version, 'both');
+        } else if (prev !== status.app_version && AppCache.getRaw('hl_ver_reloaded', 'session') !== status.app_version) {
+            AppCache.setRaw('hl_static_ver', status.app_version, 'both');
+            AppCache.setRaw('hl_ver_reloaded', status.app_version, 'session');
+            AppCache.clearData();
+            window.location.reload();
+            return { maintenance: false, reloading: true };
+        }
+    }
+    return status;
 }
 
 // ================================================================
@@ -1066,6 +1078,7 @@ async function main() {
     try {
         // 1. Быстрый шлюз техрежима и автосброс кэша по версии с сервера
         const fastStatus = await statusPromise;
+        if (fastStatus?.reloading) return;
         if (fastStatus?.maintenance) {
             showMaintenanceScreen();
             return;
