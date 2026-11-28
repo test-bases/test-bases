@@ -5279,28 +5279,6 @@ async def get_welcome_config(supabase: httpx.AsyncClient) -> dict:
     return DEFAULT_WELCOME_QUEST_CONFIG
 
 
-async def check_tg_membership(user_id: int, chat_id: str) -> bool:
-    """Проверяет подписку на канал или участие в чате через Telegram Bot API."""
-    if not WELCOME_BOT_TOKEN or not chat_id:
-        return False
-    url = f"https://api.telegram.org/bot{WELCOME_BOT_TOKEN}/getChatMember"
-    try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            resp = await client.get(url, params={"chat_id": chat_id, "user_id": user_id})
-            if resp.status_code == 200:
-                status = resp.json().get("result", {}).get("status", "")
-                return status in ("member", "administrator", "creator")
-    except Exception as e:
-        logging.warning(f"[WELCOME] Ошибка проверки {chat_id} для {user_id}: {e}")
-    return False
-
-
-class WelcomeClaimRequest(BaseModel):
-    initData: str = ""
-    platform: str = "tg"
-    completed_extra_ids: list[str] = []
-
-
 class WelcomeAdminSaveRequest(BaseModel):
     initData: str = ""
     platform: str = "tg"
@@ -5455,8 +5433,6 @@ async def claim_welcome_case(
         "tier_label": selected_tier["label"],
     }
 
-from datetime import datetime, timezone, timedelta
-from pydantic import BaseModel
 
 MSK_TZ = timezone(timedelta(hours=3))
 
@@ -5676,11 +5652,6 @@ async def resolve_active_promo_banners(global_settings: dict, supabase: httpx.As
                 item["max_activations"] = st["max"]
 
     return active_list
-
-class LayoutSaveRequest(BaseModel):
-    initData: str
-    platform: str = "tg"
-    layout: Any
 
 # ============================== КЭШИРОВАНИЕ И СТАТУС ==============================
 NO_CACHE_HEADERS = {
@@ -5935,7 +5906,6 @@ async def check_tg_membership(user_id: int, chat_id: str) -> bool:
     """Обратная совместимость: возвращает bool (используется в welcome/claim и т.д.)."""
     is_member, _ = await _check_tg_membership_detailed(user_id, chat_id)
     return is_member
-
 
 @app.post("/api/v1/welcome/check_tg")
 async def check_welcome_tg(
