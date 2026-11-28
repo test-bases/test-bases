@@ -384,19 +384,18 @@ function collectAllBootImages(bootstrapData, shopData) {
         // Аватарка
         if (bootstrapData.user?.photo_url) urls.add(bootstrapData.user.photo_url);
 
-        // Баннеры событий в верхнем слайдере
+        /// Баннеры событий в верхнем слайдере (качаем только те, что реально есть в HTML)
         const m = bootstrapData.menu || {};
         const isAdmin = Boolean(bootstrapData.user?.is_admin);
-        if ((m.skin_race_enabled || isAdmin) && m.menu_banner_url) urls.add(m.menu_banner_url);
-        if ((m.auction_enabled || isAdmin) && (m.auction_banner_url || m.auction_slide_data?.image_url)) {
-            urls.add(m.auction_banner_url || m.auction_slide_data.image_url);
-        }
-        if ((m.checkpoint_enabled || bootstrapData.user?.is_checkpoint_globally_enabled || isAdmin) && m.checkpoint_banner_url) {
-            urls.add(m.checkpoint_banner_url);
-        }
-        if ((bootstrapData.cauldron?.is_visible_to_users || isAdmin) && bootstrapData.cauldron?.banner_image_url) {
-            urls.add(bootstrapData.cauldron.banner_image_url);
-        }
+        const addSlideImg = (eventId, enabled, url) => {
+            if ((enabled || isAdmin) && url && document.querySelector(`[data-event="${eventId}"]`)) {
+                urls.add(url);
+            }
+        };
+        addSlideImg('skin_race', m.skin_race_enabled, m.menu_banner_url);
+        addSlideImg('auction', m.auction_enabled, m.auction_banner_url || m.auction_slide_data?.image_url);
+        addSlideImg('checkpoint', m.checkpoint_enabled || bootstrapData.user?.is_checkpoint_globally_enabled, m.checkpoint_banner_url);
+        addSlideImg('cauldron', bootstrapData.cauldron?.is_visible_to_users, bootstrapData.cauldron?.banner_image_url);
 
         // Промо-баннеры
         if (Array.isArray(bootstrapData.promo_banners)) {
