@@ -24,6 +24,24 @@
         }
     </style>
 
+    <!-- Критичные стили до динамической подгрузки menu.css (убирает вспышку «Загрузка...» слева сверху) -->
+    <style>
+        .hidden { display: none !important; }
+        #loader-overlay {
+            position: fixed;
+            inset: 0;
+            background: #121212;
+            z-index: 99999;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            transition: opacity 0.4s;
+        }
+        #purchase-loader:not(.active) { display: none; }
+    </style>
+
     <!-- Временные оверрайды (на Шаге 4 перенесём в menu.css) -->
     <style>
         #view-shop .p2p-text-box { line-height: 1.05 !important; }
