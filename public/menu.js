@@ -678,6 +678,11 @@ async function refreshDataSilently(force = false) {
             }
         }
 
+        // Синхронизация активных розыгрышей в фоне
+        makeApiRequest('/api/v1/raffles/active', {}, 'POST', true)
+            .then(freshRaffles => { if (freshRaffles) initDynamicRaffleSlider(freshRaffles); })
+            .catch(() => {});
+
         // Синхронизируем купоны с сохранением bypass_lock
         makeApiRequest('/api/cs/my_active_promos', {}, 'GET', true).then(res => {
             if (!res?.active_cases) return;
@@ -2142,16 +2147,30 @@ window.showActivityWallModal = function(currentMsgs, requiredMsgs) {
         "Факт: HATElavka работает на энергии чата, а не на солнечных батареях.",
         "Факт: Если ты сейчас моргнешь — напиши об этом в чат, это уже актив!",
         "Факт: 50 сообщений пишутся быстрее, чем грузится катка в CS2.",
-        "Факт: Пока ты молчишь, где-то грустит один невыбитый скин тайного качества.",
+        "Факт: Пока ты молчишь, где-то грустит один невыбитый тайного качества скин.",
         "Факт: Самый дорогой лут падает тем, кто хотя бы здоровается в чате.",
         "Факт: В HATElavka нет скрытых комиссий, но есть налог на молчание.",
         "Факт: Стример питается твоими сообщениями. Не дай ему уйти в AFK!",
-        "Факт: Твой актив в чате работает лучше, чем танец с бубном перед кейсом.",
-        "Факт: Ученые выяснили, что луркеры на Твиче эволюционируют в камни.",
-        "Факт: Твоя клавиатура скоро покроется паутиной — напиши в чат!",
+        "Факт: Твой актив в чате работает лучше, чем танец с бубном перед открытием кейса.",
+        "Факт: Ученые выяснили, что луркеры на Твиче со временем эволюционируют в камни.",
+        "Факт: Твоя клавиатура скоро покроется паутиной. Спасай ее — напиши в чат!",
+        "Факт: Смайлики придумали специально для тех, кому лень писать слова. Пользуйся.",
+        "Факт: По статистике, 90% зрителей придумывают идеальную шутку, но так и не отправляют её.",
+        "Факт: Если бы за молчание на стриме давали сабки, ты бы уже был шейхом Твича.",
+        "Факт: Твой ник в списке зрителей выглядит одиноко. Познакомь его с чатом.",
+        "Факт: Чат летит так медленно, что можно успеть прочитать «Войну и мир». Исправляй.",
+        "Факт: Стример не умеет читать мысли на расстоянии. Придется использовать клавиатуру.",
         "Факт: Если ты напишешь в чат, твой комп не взорвется. Мы проверяли.",
+        "Факт: Быть луркером — это искусство. Но сегодня HATElavka спонсирует только ремесленников.",
         "Факт: Алгоритмы Твича начинают думать, что ты бот. Докажи обратное!",
-        "Факт: Халява любит смелых. А смелые не стесняются писать в чат!"
+        "Факт: Twitch Prime не освобождает от налога на актив в HATElavka.",
+        "Факт: Легенда гласит, что за 10 000 сообщений можно получить модерку. (Спойлер: нет).",
+        "Факт: Каждый раз, когда ты молчишь на стриме, где-то грустит один Каппа.",
+        "Факт: Писать в чат полезно для мелкой моторики пальцев, особенно перед клатчем 1 в 3.",
+        "Факт: Халява любит смелых. А смелые не стесняются писать в чат!",
+        "Факт: Зрители делятся на два типа: те, кто делает контент в чате, и те, кто ждет халяву. Угадай, кто ты?",
+        "Факт: В чате нет режима «инкогнито». Мы знаем, что ты здесь, луркер.",
+        "Факт: Если написать «GG» в чат, твоя карма улучшится на 1%, а шанс дропа — на 0%. Но это не точно."
     ];
     const randomFact = facts[Math.floor(Math.random() * facts.length)];
     const percent = Math.min((currentMsgs / Math.max(1, requiredMsgs)) * 100, 100).toFixed(1);
@@ -2162,7 +2181,7 @@ window.showActivityWallModal = function(currentMsgs, requiredMsgs) {
     overlay.innerHTML = `<div class="custom-confirm-box" style="padding:24px 20px;width:90%;max-width:350px;background:#1c1c1e;border-radius:16px;border:1px solid rgba(255,215,0,0.3);text-align:center;box-shadow:0 10px 40px rgba(0,0,0,0.8);">
         <i class="fa-solid fa-lock" style="font-size:44px;color:#ffcc00;margin-bottom:15px;"></i>
         <h3 style="color:#fff;font-size:18px;margin-bottom:10px;font-weight:900;text-transform:uppercase;">Проекту нужен твой актив!</h3>
-        <div style="font-size:13px;color:#bbb;line-height:1.5;text-align:left;margin-bottom:20px;">Покупки и выводы сейчас открыты <b>для активного комьюнити</b>. Прояви себя на стримах или в чате!</div>
+        <div style="font-size:13px;color:#bbb;line-height:1.5;text-align:left;margin-bottom:20px;">Бюджет HATElavka не бесконечен. Сейчас покупки и выводы открыты <b>только для активного комьюнити</b>.<br><br>Чтобы разблокировать кейсы, прояви себя на стримах или в чате! Залетай и общайся.</div>
         <div style="background:rgba(0,0,0,0.4);padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,0.05);margin-bottom:15px;">
             <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:800;color:#fff;margin-bottom:8px;"><span style="color:#aaa;">Мой актив за месяц</span><span style="color:#ffcc00;">${currentMsgs} / ${requiredMsgs}</span></div>
             <div style="width:100%;height:8px;border-radius:4px;background:rgba(0,0,0,0.6);overflow:hidden;"><div style="height:100%;width:${percent}%;background:linear-gradient(90deg,#ff3b30,#ffcc00);border-radius:4px;"></div></div>
@@ -2906,10 +2925,12 @@ function checkMatrixEvent(matrixData, welcomeConfig) {
         returnDebounceTimer = setTimeout(() => checkTgSubs(), 350);
     };
     document.addEventListener('visibilitychange', handleAutoReturnCheck);
+    window.addEventListener('focus', handleAutoReturnCheck);
 
     const closeModal = () => {
         clearTimeout(returnDebounceTimer);
         document.removeEventListener('visibilitychange', handleAutoReturnCheck);
+        window.removeEventListener('focus', handleAutoReturnCheck);
         if (isAdminTest) {
             window._welcomeClosedThisLoad = true;
             AppCache.setRaw('welcome_skip_next_reload', 'true', 'session');
@@ -2945,6 +2966,7 @@ function checkMatrixEvent(matrixData, welcomeConfig) {
             const res = await makeApiRequest('/api/v1/welcome/claim', { completed_extra_ids: Array.from(completedExtra) }, 'POST', true);
             clearTimeout(returnDebounceTimer);
             document.removeEventListener('visibilitychange', handleAutoReturnCheck);
+            window.removeEventListener('focus', handleAutoReturnCheck);
             if (isAdminTest) window._welcomeClosedThisLoad = true;
             else AppCache.setRaw('matrix_dismissed', 'true', 'session');
 
@@ -3645,10 +3667,10 @@ window.openCaseContents = async function(event, caseName, casePriceCoins) {
                 <div class="rfl-faq-head" onclick="toggleCaseFaq()"><span><i class="fa-solid fa-circle-info" style="color:#d8b4fe;margin-right:5px;"></i>Важно знать</span><i id="case-faq-icon" class="fa-solid fa-chevron-down" style="color:#a1a1aa;font-size:9px;transition:transform 0.2s;"></i></div>
                 <div id="case-faq-content" class="rfl-faq-body" style="display:none;">
                     <div class="rfl-faq-item"><i class="fa-solid fa-circle-exclamation" style="color:#fbbf24;"></i><span><b>Окупаемость:</b> считается строго от цены кейса в монетах (<i class="fa-solid fa-coins" style="color:#fbbf24;"></i>).</span></div>
-                    <div class="rfl-faq-item"><i class="fa-solid fa-ticket" style="color:#c084fc;"></i><span><b>Билеты:</b> валюта вашей активности. Окуп по ним не считается.</span></div>
-                    <div class="rfl-faq-item"><i class="fa-solid fa-shield-halved" style="color:#4ade80;"></i><span><b>Система Гаранта:</b> накопите нужное число открытий, и выпадет скин не дешевле кейса.</span></div>
-                    <div class="rfl-faq-item"><i class="fa-solid fa-gift" style="color:#fbbf24;"></i><span><b>Бесплатный проект:</b> вы не тратите реальные деньги.</span></div>
-                    <div class="rfl-faq-item"><i class="fa-brands fa-steam" style="color:#a1a1aa;"></i><span><b>Цены:</b> ориентировочные и могут отличаться от Steam.</span></div>
+                    <div class="rfl-faq-item"><i class="fa-solid fa-ticket" style="color:#c084fc;"></i><span><b>Билеты:</b> валюта вашей активности. Скины на неё не равняются, окуп по ним не считается.</span></div>
+                    <div class="rfl-faq-item"><i class="fa-solid fa-shield-halved" style="color:#4ade80;"></i><span><b>Система Гаранта:</b> защищает от минуса — накопите нужное число открытий, и выпадет скин не дешевле кейса. Работает за монеты и за билеты.</span></div>
+                    <div class="rfl-faq-item"><i class="fa-solid fa-gift" style="color:#fbbf24;"></i><span><b>Бесплатный проект:</b> вы не тратите реальные деньги. Баланс настроен для стабильной работы проекта.</span></div>
+                    <div class="rfl-faq-item"><i class="fa-brands fa-steam" style="color:#a1a1aa;"></i><span><b>Цены:</b> ориентировочные и могут незначительно отличаться от Торговой площадки Steam.</span></div>
                 </div>
             </div>
         </div>`;
@@ -4658,8 +4680,7 @@ window.openTrustModal = () => {
 
     window.trustTooltipContent = `<div style="width:100%;text-align:left;display:flex;flex-direction:column;gap:8px;max-height:65vh;overflow-y:auto;padding-right:5px;">
         <div style="font-size:16px;font-weight:900;color:#fff;text-transform:uppercase;text-align:center;margin-bottom:5px;">ПРАВИЛА</div>
-        <div style="font-size:11px;color:#aaa;margin-bottom:10px;line-height:1.4;">Система поощряет активных зрителей. Ваш уровень Траста напрямую влияет на цены в магазине.<br><br><b>Как заработать баллы:</b><br>- Twitch (сообщения + просмотр) — макс. 80 баллов.<br>- Telegram (общение в чате) — макс. 80 баллов.<br>- Ежедневный Гринд (стрик) — +0.5 балла/день.<br><br><span style="color:#ff3b30;font-weight:600;">* Для «Пониженного» статуса нормы активности снижены в 2 раза.</span><br><br><b style="color:#fff;">АМНИСТИЯ:</b><br>Если Траст ниже 35, вы можете восстановить его до 35 баллов (1 раз в месяц).<br><span style="color:#ff9500;font-weight:600;">Условие:</span> 100 сообщений на Твиче за активную сессию.<br><span style="color:#ff3b30;font-weight:600;">Внимание:</span> выбравшие Красную Таблетку не могут запрашивать амнистию!</div>
-        <div style="font-size:16px;font-weight:900;color:#fff;text-transform:uppercase;text-align:center;margin:10px 0 5px;">СТАТИСТИКА</div>
+<div style="font-size:11px;color:#aaa;margin-bottom:10px;line-height:1.4;">Система поощряет активных зрителей. Ваш уровень Траста напрямую влияет на цены в магазине.<br><br><b>Как заработать баллы:</b><br>- Twitch (сообщения + просмотр) — макс. 80 баллов.<br>- Telegram (общение в чате) — макс. 80 баллов.<br>- Ежедневный Гринд (стрик) — +0.5 балла/день.<br><br><span style="color:#ff3b30;font-weight:600;">* Для «Пониженного» статуса нормы активности снижены в 2 раза, чтобы быстрее вернуться в Базовый.</span><br><br><b style="color:#fff;">АМНИСТИЯ:</b><br>Если ваш Траст упал в красную зону (ниже 35), вы можете восстановить его до 35 баллов (Базовый статус). Доступно 1 раз в месяц.<br><span style="color:#ff9500;font-weight:600;">Условие:</span> Нужно написать 100 сообщений на Твиче за активную сессию. Данные сбрасываются каждый день, пишите во время активного стрима.<br><span style="color:#ff3b30;font-weight:600;">Внимание:</span> Те, кто выбрал Красную Таблетку, не могут запрашивать амнистию!</div>        <div style="font-size:16px;font-weight:900;color:#fff;text-transform:uppercase;text-align:center;margin:10px 0 5px;">СТАТИСТИКА</div>
         ${statCard('fa-brands fa-twitch', '#9146ff', 'Сообщения (Twitch)', twMsgs, '/ 1500', 'Формула: (Сообщения / 1500) * 40.', Math.min((twMsgs / 1500) * 40, 40).toFixed(1), 'Макс: 40')}
         ${statCard('fa-solid fa-clock', '#9146ff', 'Просмотр (Twitch)', twMins + 'м', '/ 2400м', 'Формула: (Минуты / 2400) * 40.', Math.min((twMins / 2400) * 40, 40).toFixed(1), 'Макс: 40')}
         ${statCard('fa-brands fa-telegram', '#2AABEE', 'Сообщения (TG)', tgMsgs, '/ 3500', 'Формула: (Сообщения / 3500) * 80.', Math.min((tgMsgs / 3500) * 80, 80).toFixed(1), 'Макс: 80')}
@@ -4800,7 +4821,7 @@ window.openSubscriptionModal = () => {
 window.showFaq = () => {
     showShopModal({
         title: '📖 Как работает бот?',
-        subtitle: `<div style="text-align:left;font-size:13px;line-height:1.35;color:#ddd;max-height:60vh;overflow-y:auto;padding-right:5px;"><div>Добро пожаловать в <b>HATElavka</b>! Краткий путеводитель:</div><br><div><b style="color:#fff;">💰 Валюта и прогресс</b><br><span style="color:#ffd700;">•</span> <b>Монетки:</b> основная валюта для кейсов и платных ивентов.<br><span style="color:#2AABEE;">•</span> <b>Билеты:</b> валюта активности для аукционов и розыгрышей.</div><br><div><b style="color:#fff;">📋 Как зарабатывать</b><br>• <b>Задания и Челленджи:</b> активность в TG/Twitch.<br>• <b>Недельные испытания:</b> выполняй цели за неделю.</div><br><div><b style="color:#fff;">🎁 Активности и Ивенты</b><br>Участвуй в <b>Ивентах</b>, <b>Аукционах</b> и крути <b>Рулетки</b> за скины.</div><br><div><b style="color:#fff;">🛒 TRADE IT</b><br>Продавай кейсы в разделе кейсы.<br>⚠️ <span style="color:#ff3b30;font-weight:700;">Укажи актуальную Trade Link Steam в профиле!</span></div><div style="background:rgba(255,215,0,0.1);border-left:3px solid #ffd700;padding:6px 10px;border-radius:4px;margin:8px 0;">⚠️ <b style="color:#ffd700;">Помним, что Валя — соло-разработчик, баги это нормально! 😉</b></div><div><b style="color:#fff;">🔗 Важно:</b> привяжи Telegram к Twitch для авто-заданий.</div></div>`,
+        subtitle: `<div style="text-align:left;font-size:13px;line-height:1.35;color:#ddd;max-height:60vh;overflow-y:auto;padding-right:5px;"><div>Добро пожаловать в <b>HATElavka</b>! Чтобы ты не запутался, вот краткий путеводитель:</div><br><div><b style="color:#fff;">💰 Валюта и прогресс</b><br><span style="color:#ffd700;">•</span> <b>Монетки:</b> Твоя основная валюта, с помощью них ты можешь открывать кейсы и участвовать в платных ивентах.<br><span style="color:#2AABEE;">•</span> <b>Билеты:</b> Это монета активности, открывает возможность пользоваться аукционом и розыгрышами.</div><br><div><b style="color:#fff;">📋 Как зарабатывать</b><br>• <b>Задания и Челленджи:</b> Проявляй активность в TG/Twitch.<br>• <b>Недельные испытания:</b> Выполняй цели за неделю и получай приз недели.</div><br><div><b style="color:#fff;">🎁 Активности и Ивенты</b><br>Участвуй в различных <b>Ивентах</b>, делай ставки на <b>Аукционах</b> и крути <b>Рулетки</b> за скины.</div><br><div><b style="color:#fff;">🛒 TRADE IT</b><br>Продавай кейсы в разделе кейсы.<br>⚠️ <span style="color:#ff3b30;font-weight:700;">Обязательно укажи актуальную Trade Link Steam в профиле для вывода скинов!</span></div><div style="background:rgba(255,215,0,0.1);border-left:3px solid #ffd700;padding:6px 10px;border-radius:4px;margin:8px 0;">⚠️ <b style="color:#ffd700;">Помним, что Валя — соло-разработчик, баги это нормально! 😉</b></div><div><b style="color:#fff;">🔗 Важно:</b> Для работы авто-заданий привяжи аккаунт Telegram к Twitch. Если что-то не считается — пиши Валентину!</div></div>`,
         confirmText: 'Спасибо!', confirmClass: 'btn-yellow-modal', showCancel: false,
         onConfirm: (close) => close()
     });
