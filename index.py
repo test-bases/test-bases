@@ -5320,6 +5320,11 @@ async def admin_save_welcome_config(
 
     return {"success": True}
 
+class WelcomeClaimRequest(BaseModel):
+    initData: str = ""
+    platform: str = "tg"
+    completed_extra_ids: list[str] = []
+
 @app.post("/api/v1/welcome/claim")
 async def claim_welcome_case(
     req: WelcomeClaimRequest,
