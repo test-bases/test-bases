@@ -373,13 +373,39 @@ function updateLoading(percent) {
     if (dom.loadingBarFill) dom.loadingBarFill.style.width = p + '%';
 }
 
-function preloadImages(urls) {
-    return Promise.all((urls || []).map(url => new Promise(resolve => {
-        if (!url) return resolve();
+function preloadImages(urls, { timeoutMs = 6000, referrerPolicy = '', onProgress = null } = {}) {
+    const list = (urls || []).filter(Boolean);
+    if (!list.length) return Promise.resolve();
+
+    let done = 0;
+    const total = list.length;
+
+    const loadOne = (url) => new Promise(resolve => {
         const img = new Image();
-        img.onload = img.onerror = resolve;
+        if (referrerPolicy) img.referrerPolicy = referrerPolicy;
+        img.decoding = 'async';
+
+        let finished = false;
+        const finish = () => {
+            if (finished) return;
+            finished = true;
+            done++;
+            onProgress?.(done, total);
+            resolve();
+        };
+
+        img.onload = () => {
+            if (typeof img.decode === 'function') img.decode().then(finish).catch(finish);
+            else finish();
+        };
+        img.onerror = finish;
         img.src = url;
-    })));
+        if (img.complete && img.naturalWidth > 0) finish();
+    });
+
+    const allPromise = Promise.all(list.map(loadOne));
+    if (!timeoutMs) return allPromise;
+    return Promise.race([allPromise, new Promise(r => setTimeout(r, timeoutMs))]);
 }
 
 function getMyUserIdStr() {
@@ -3627,25 +3653,48 @@ window.sellForTickets = function(itemId, price) {
     });
 };
 
+window._caseContentsReqId = 0;
+
 window.openCaseContents = async function(event, caseName, casePriceCoins) {
     event?.stopPropagation();
     const modal = document.getElementById('case-contents-modal');
     const list = document.getElementById('case-items-list');
     const loader = document.getElementById('contents-loader');
+    const loaderText = loader?.querySelector('span');
     let statsBlock = document.getElementById('case-stats-block');
     if (!statsBlock && list) {
         statsBlock = document.createElement('div');
         statsBlock.id = 'case-stats-block';
         list.parentNode.insertBefore(statsBlock, list);
     }
+
+    const reqId = ++window._caseContentsReqId;
+
     modal?.classList.remove('hidden');
-    if (loader) loader.style.display = 'block';
-    if (list) list.innerHTML = '';
-    if (statsBlock) statsBlock.innerHTML = '';
+    if (loaderText) loaderText.textContent = 'Загрузка скинов...';
+    if (loader) loader.style.display = 'flex';
+    if (list) { list.innerHTML = ''; list.style.display = 'none'; }
+    if (statsBlock) { statsBlock.innerHTML = ''; statsBlock.style.display = 'none'; }
 
     try {
         const data = await makeApiRequest(`/api/v1/shop/case_contents?case_name=${encodeURIComponent(caseName)}`, {}, 'GET', true);
+        if (reqId !== window._caseContentsReqId || modal?.classList.contains('hidden')) return;
+
         data.sort((a, b) => (parseFloat(b.price_rub) || 0) - (parseFloat(a.price_rub) || 0));
+
+        // Предзагружаем и декодируем все картинки до показа сетки (с таймаутом 5с на случай лага Steam CDN)
+        const imgUrls = data.map(item => formatInspectImgUrl(item.image_url)).filter(Boolean);
+        await preloadImages(imgUrls, {
+            timeoutMs: 5000,
+            referrerPolicy: 'no-referrer',
+            onProgress: (loaded, total) => {
+                if (reqId === window._caseContentsReqId && loaderText && total > 0) {
+                    loaderText.textContent = `Загрузка скинов (${loaded}/${total})...`;
+                }
+            }
+        });
+
+        if (reqId !== window._caseContentsReqId || modal?.classList.contains('hidden')) return;
 
         let totalW = 0, goodW = 0;
         data.forEach(item => {
@@ -3690,16 +3739,26 @@ window.openCaseContents = async function(event, caseName, casePriceCoins) {
                 if (pRub > casePriceCoins) { pColor = '#4ade80'; optStyle = 'border-color:rgba(74,222,128,0.32);background:linear-gradient(135deg,rgba(52,199,89,0.1) 0%,rgba(18,18,24,0.65) 100%);'; }
                 else if (pRub >= casePriceCoins * 0.5) { pColor = '#fbbf24'; optStyle = 'border-color:rgba(251,191,36,0.3);background:linear-gradient(135deg,rgba(251,191,36,0.08) 0%,rgba(18,18,24,0.65) 100%);'; }
             }
-            return `<div class="content-item rfl-drop-card ${rClass}" style="${optStyle}" onclick="openCaseSkinInspect(${idx})"><img src="${formatInspectImgUrl(item.image_url)}" loading="lazy" decoding="async" referrerpolicy="no-referrer"><div class="content-name">${escapeHTML((item.name || '').split('|').pop().trim())}</div><div class="content-quality">${escapeHTML(item.condition || 'FN')}</div><div class="rfl-drop-price" style="color:${pColor};">${pRub} <i class="fa-solid fa-coins"></i></div></div>`;
+            return `<div class="content-item rfl-drop-card ${rClass}" style="${optStyle}" onclick="openCaseSkinInspect(${idx})"><img src="${formatInspectImgUrl(item.image_url)}" decoding="async" referrerpolicy="no-referrer"><div class="content-name">${escapeHTML((item.name || '').split('|').pop().trim())}</div><div class="content-quality">${escapeHTML(item.condition || 'FN')}</div><div class="rfl-drop-price" style="color:${pColor};">${pRub} <i class="fa-solid fa-coins"></i></div></div>`;
         }).join('');
+
+        if (statsBlock) statsBlock.style.display = '';
+        if (list) list.style.display = '';
     } catch {
-        if (list) list.innerHTML = '<div style="text-align:center;grid-column:1/-1;color:#ff453a;padding:20px;">Ошибка загрузки содержимого</div>';
+        if (reqId !== window._caseContentsReqId) return;
+        if (list) {
+            list.style.display = '';
+            list.innerHTML = '<div style="text-align:center;grid-column:1/-1;color:#ff453a;padding:20px;">Ошибка загрузки содержимого</div>';
+        }
     } finally {
-        if (loader) loader.style.display = 'none';
+        if (reqId === window._caseContentsReqId && loader) loader.style.display = 'none';
     }
 };
 
-window.closeContentsModal = () => document.getElementById('case-contents-modal')?.classList.add('hidden');
+window.closeContentsModal = () => {
+    window._caseContentsReqId++;
+    document.getElementById('case-contents-modal')?.classList.add('hidden');
+};
 
 function formatInspectImgUrl(url) {
     if (!url) return '';
