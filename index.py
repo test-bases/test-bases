@@ -5742,7 +5742,27 @@ def _client_ip(request: Request) -> str:
     return raw.split(",")[0].strip() if raw else ""
 
 
-def _is_sleeping() -> bool:
+SLEEP_CHECK_TTL = 15
+
+async def _is_sleeping(supabase: httpx.AsyncClient) -> bool:
+    now = time.time()
+    if (now - sleep_cache.get("last_checked", 0)) >= SLEEP_CHECK_TTL:
+        try:
+            resp = await supabase.get("/settings", params={"key": "eq.sleep_mode", "select": "value"})
+            row = _first_row(_safe_json(resp, []), {})
+            val = row.get("value") if isinstance(row, dict) else {}
+            if isinstance(val, dict):
+                sleep_cache["is_sleeping"] = bool(val.get("is_sleeping", False))
+                sleep_cache["wake_up_at"] = val.get("wake_up_at")
+        except Exception:
+            pass
+        sleep_cache["last_checked"] = now
+
+    wake_up = sleep_cache.get("wake_up_at")
+    if wake_up and now > wake_up:
+        sleep_cache["is_sleeping"] = False
+        sleep_cache["wake_up_at"] = None
+
     return bool(sleep_cache.get("is_sleeping"))
 
 
