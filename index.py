@@ -9092,30 +9092,56 @@ async def keep_alive_ping(
         "raffles_auto_join": auto_join_res,
     }
 
+GENERAL_STATS_CACHE = {"data": None, "timestamp": 0.0}
+GENERAL_STATS_TTL = 300  # кэш на 5 минут
+
+
+def _parse_content_range_total(resp, fallback: int = 0) -> int:
+    if isinstance(resp, Exception) or getattr(resp, "status_code", 500) not in (200, 206):
+        return fallback
+    raw = resp.headers.get("Content-Range", "")
+    total_part = raw.split("/")[-1] if "/" in raw else ""
+    return int(total_part) if total_part.isdigit() else fallback
+
+
 @app.get("/api/v1/stats/general")
 async def get_general_stats(supabase: httpx.AsyncClient = Depends(get_supabase_client)):
+    now = time.time()
+    cached = GENERAL_STATS_CACHE["data"]
+
+    if cached and (now - GENERAL_STATS_CACHE["timestamp"] < GENERAL_STATS_TTL):
+        return cached
+
     try:
-        # 1. Открытые кейсы (считаем абсолютно все записи в истории)
-        # Используем HEAD запрос, чтобы не грузить сервер данными, а получить только число
-        req_cases = await supabase.head("/cs_history", headers={"Prefer": "count=exact"})
-        total_cases = int(req_cases.headers.get("Content-Range", "0-0/0").split("/")[-1])
-
-        # 2. Обработанные скины (Считаем все успешные действия)
-        # Статусы: completed (вывел), exchanged (продал за билеты), exchanged_swap (использовал в обмене)
-        req_skins = await supabase.head(
-            "/cs_history?status=in.(completed,exchanged,exchanged_swap)", 
-            headers={"Prefer": "count=exact"}
+        req_cases, req_skins = await asyncio.gather(
+            supabase.head("/cs_history", headers={"Prefer": "count=exact"}),
+            supabase.head(
+                "/cs_history",
+                params={"status": "in.(completed,exchanged,exchanged_swap)"},
+                headers={"Prefer": "count=exact"},
+            ),
+            return_exceptions=True,
         )
-        total_skins = int(req_skins.headers.get("Content-Range", "0-0/0").split("/")[-1])
 
-        return {
-            "total_cases": total_cases, 
-            "total_withdrawn": total_skins
+        prev_cases = cached["total_cases"] if cached else 0
+        prev_skins = cached["total_withdrawn"] if cached else 0
+
+        total_cases = _parse_content_range_total(req_cases, prev_cases)
+        total_skins = _parse_content_range_total(req_skins, prev_skins)
+
+        result = {
+            "total_cases": total_cases,
+            "total_withdrawn": total_skins,
         }
+
+        if total_cases > 0 or total_skins > 0:
+            GENERAL_STATS_CACHE["data"] = result
+            GENERAL_STATS_CACHE["timestamp"] = now
+
+        return result
     except Exception as e:
-        # Логируем ошибку в консоль, чтобы если что-то упало, ты видел причину
-        print(f"Ошибка загрузки статистики: {e}")
-        return {"total_cases": 0, "total_withdrawn": 0}
+        logging.error(f"Ошибка загрузки статистики: {e}")
+        return cached or {"total_cases": 0, "total_withdrawn": 0}
 
 @app.get("/api/v1/shop/case_contents")
 async def get_case_contents(
