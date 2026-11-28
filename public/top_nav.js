@@ -1,180 +1,5 @@
 (function() {
     // ==========================================
-    // 🔥 МГНОВЕННЫЙ РАЗВОРОТ ОКНА (ДО ЗАГРУЗКИ HTML) 🔥
-    // ==========================================
-    if (window.Telegram && window.Telegram.WebApp) {
-        const tg = window.Telegram.WebApp;
-        tg.ready();   // Сообщаем ТГ, что приложение стартовало
-        
-        // 1. Проверяем, сидит ли юзер с компьютера/веб-версии
-        const isPC = ['tdesktop', 'macos', 'web', 'webk'].includes(tg.platform);
-
-        try {
-            if (tg.setHeaderColor) tg.setHeaderColor('#121212');
-            if (tg.setBackgroundColor) tg.setBackgroundColor('#121212');
-        } catch(e) {}
-
-        // 2. Если это мобилка — разворачиваем и скрываем шапку
-        if (!isPC) {
-            tg.expand();  // Растягиваем на 100%
-            
-            const makeFullscreen = () => {
-                try {
-                    if (tg.requestFullscreen) tg.requestFullscreen();
-                } catch(e) {}
-            };
-
-            // Вызываем сразу (идеально срабатывает при переходах между страницами)
-            makeFullscreen();
-
-            // 🔥 ФИКС ДЛЯ ПЕРВОГО ЗАПУСКА 🔥
-            // Ждем 400мс, пока закончится анимация открытия Телеграм-шторки, и скрываем рамку
-            setTimeout(makeFullscreen, 400);
-        }
-    }
-    // ==========================================
-    // 0. ВСТРОЕННЫЙ ЩИТ АВТОРИЗАЦИИ И API (ЧТОБЫ НИКОГДА НЕ ПАДАЛ)
-    // ==========================================
-    function getSafeAuthPayload() {
-        if (typeof window.getGlobalAuthPayload === 'function') {
-            return window.getGlobalAuthPayload();
-        }
-        const ua = navigator.userAgent || '';
-        const deviceType = (/android|ipad|iphone|ipod/i.test(ua)) ? 'mobile' : 'pc';
-
-        if (window.isVk) {
-            return { initData: window.vkParams || '', platform: 'vk', platform_type: deviceType };
-        }
-
-        const tgData = window.Telegram?.WebApp?.initData
-            || sessionStorage.getItem('hatelavka_tg_init_data')
-            || localStorage.getItem('hatelavka_tg_init_data_backup')
-            || '';
-
-        if (tgData) {
-            return { initData: tgData, platform: 'tg', platform_type: deviceType };
-        }
-
-        const webToken = localStorage.getItem('tg_web_auth_token') || '';
-        return { initData: webToken, platform: 'web', platform_type: deviceType };
-    }
-
-    async function safeApiRequest(url, data = {}, method = 'POST', isSilent = true, bypassCache = false) {
-        const auth = getSafeAuthPayload();
-        const validInitData = data.initData || auth.initData || '';
-        const validPlatform = validInitData === auth.initData ? auth.platform : (data.platform || auth.platform || 'tg');
-
-        // Если на странице есть свой makeApiRequest и не требуется обход кэша — используем его
-        if (!bypassCache && typeof window.makeApiRequest === 'function' && !window.makeApiRequest.__isTopNavFallback) {
-            const payload = Object.assign({}, data, {
-                initData: validInitData,
-                platform: validPlatform,
-                platform_type: auth.platform_type
-            });
-            return await window.makeApiRequest(url, payload, method, isSilent);
-        }
-
-        const options = {
-            method: method,
-            headers: {
-                'Content-Type': 'application/json',
-                'X-Device-Id': localStorage.getItem('frontend_device_id') || ''
-            },
-            __bypassFastCache: bypassCache
-        };
-
-        if (method !== 'GET') {
-            options.body = JSON.stringify({
-                ...data,
-                initData: validInitData,
-                platform: validPlatform,
-                platform_type: auth.platform_type
-            });
-        } else if (validInitData && !url.includes('initData=')) {
-            const sep = url.includes('?') ? '&' : '?';
-            url += `${sep}initData=${encodeURIComponent(validInitData)}&platform=${encodeURIComponent(validPlatform)}&platform_type=${encodeURIComponent(auth.platform_type)}`;
-        }
-
-        const response = await fetch(url, options);
-        if (response.status === 204) return null;
-        const result = await response.json();
-        if (!response.ok) {
-            const rawError = typeof result.detail === 'string' ? result.detail : (result.message || 'API Error');
-            throw new Error(rawError);
-        }
-        return result;
-    }
-
-    // Если страница вообще не объявила window.makeApiRequest — ставим наш резервный, чтобы ничего не падало
-    if (typeof window.makeApiRequest !== 'function') {
-        const fallbackFn = function(url, data = {}, method = 'POST', isSilent = false) {
-            return safeApiRequest(url, data, method, isSilent);
-        };
-        fallbackFn.__isTopNavFallback = true;
-        window.makeApiRequest = fallbackFn;
-    }
-
-    // Вспомогательное извлечение баланса монеток из любого формата объекта пользователя
-    let lastKnownCoins = undefined;
-    let lastKnownTickets = undefined;
-
-    function extractCoinsFromUserObj(u) {
-        if (!u || typeof u !== 'object') return undefined;
-        if (u.balance !== undefined && u.balance !== null && u.balance !== '') return Number(u.balance);
-        if (u.coins !== undefined && u.coins !== null && u.coins !== '') return Number(u.coins);
-        if (u.bot_t_coins !== undefined && u.bot_t_coins !== null && u.bot_t_coins !== '') return Number(u.bot_t_coins) / 100.0;
-        return undefined;
-    }
-
-    function resolveBestCoins(coinsArg) {
-        if (coinsArg !== undefined && coinsArg !== null && coinsArg !== '' && !isNaN(Number(coinsArg))) {
-            lastKnownCoins = Number(coinsArg);
-            return lastKnownCoins;
-        }
-        if (lastKnownCoins !== undefined) return lastKnownCoins;
-        try {
-            const cachedBal = JSON.parse(localStorage.getItem('smart_balance_cache') || 'null');
-            if (cachedBal && cachedBal.balance !== undefined && cachedBal.balance !== null && !isNaN(Number(cachedBal.balance))) {
-                lastKnownCoins = Number(cachedBal.balance);
-                return lastKnownCoins;
-            }
-            const cachedBoot = JSON.parse(localStorage.getItem('cache_bootstrap') || '{}');
-            const bootCoins = extractCoinsFromUserObj(cachedBoot?.user);
-            if (bootCoins !== undefined && !isNaN(bootCoins)) {
-                lastKnownCoins = bootCoins;
-                return lastKnownCoins;
-            }
-        } catch (e) {}
-        return undefined;
-    }
-
-    function resolveBestTickets(ticketsArg) {
-        if (ticketsArg !== undefined && ticketsArg !== null && ticketsArg !== '' && !isNaN(Number(ticketsArg))) {
-            lastKnownTickets = Number(ticketsArg);
-            return lastKnownTickets;
-        }
-        if (lastKnownTickets !== undefined) return lastKnownTickets;
-        try {
-            const cachedBal = JSON.parse(localStorage.getItem('smart_balance_cache') || 'null');
-            if (cachedBal && cachedBal.tickets !== undefined && cachedBal.tickets !== null && !isNaN(Number(cachedBal.tickets))) {
-                lastKnownTickets = Number(cachedBal.tickets);
-                return lastKnownTickets;
-            }
-            const cachedBoot = JSON.parse(localStorage.getItem('cache_bootstrap') || '{}');
-            if (cachedBoot?.user?.tickets !== undefined && cachedBoot.user.tickets !== null && !isNaN(Number(cachedBoot.user.tickets))) {
-                lastKnownTickets = Number(cachedBoot.user.tickets);
-                return lastKnownTickets;
-            }
-            const cachedPremBanner = JSON.parse(localStorage.getItem('rfl_prem_banner_cache') || 'null');
-            if (cachedPremBanner?.tickets !== undefined && cachedPremBanner.tickets !== null && !isNaN(Number(cachedPremBanner.tickets))) {
-                lastKnownTickets = Number(cachedPremBanner.tickets);
-                return lastKnownTickets;
-            }
-        } catch (e) {}
-        return undefined;
-    }
-
-    // ==========================================
     // 1. CSS ШАПКИ И МЕНЮ 
     // ==========================================
     const navStyles = `
@@ -213,44 +38,26 @@
         .main-content-scrollable {
             flex: 1;
             height: auto; 
+
             overflow-y: auto; overflow-x: hidden;
-            -webkit-overflow-scrolling: touch; 
-            padding-bottom: 0; 
+            -webkit-overflow-scrolling: touch; padding-bottom: 0; 
             overscroll-behavior-x: none !important;
         }
-
         .main-content-scrollable::after {
             content: ''; display: block; height: 160px; width: 100%; flex-shrink: 0; pointer-events: none;
         }
 
-        /* 🔥 ШАПКА (ПРИЛИПАЕТ ПРИ СКРОЛЛЕ) 🔥 */
+       /* ==========================================
+           ШАПКА (ОПУСКАЕМ И СЖИМАЕМ)
+        ========================================== */
         .top-header {
             display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; 
             padding-top: calc(var(--tg-content-safe-area-inset-top, var(--tg-safe-area-inset-top, env(safe-area-inset-top, 24px))) + 74px) !important;
-            
-            /* МЕНЯЕМ НА STICKY */
-            position: sticky; 
-            top: -1px; /* -1px спасает от багов отрисовки на iOS */
-            z-index: 100;
-            margin-bottom: 22px !important; /* ВЕРНУЛИ ОТСТУП, чтобы карточки не прилипали */
-            
-            /* Стартовое состояние (прозрачное) */
-            background: transparent; 
-            backdrop-filter: blur(0px); 
-            -webkit-backdrop-filter: blur(0px); 
-            border-bottom: 1px solid transparent; 
-            
-            transition: background 0.3s ease, backdrop-filter 0.3s ease, -webkit-backdrop-filter 0.3s ease, border-bottom 0.3s ease;
+            margin-bottom: 22px; 
+            position: relative; z-index: 100;
         }
         body.android-mode .top-header { padding-top: calc(var(--tg-content-safe-area-inset-top, 0px) + 72px) !important; }
-        body.desktop-platform .top-header { padding-top: 41px !important; margin-bottom: 0 !important; }
-
-        /* 3. 🔥 КЛАСС АКТИВНОГО БЛЮРА (ВКЛЮЧИТСЯ ЧЕРЕЗ JS) 🔥 */
-        .top-header.scrolled {
-            background: rgba(18, 18, 20, 0.75); 
-            backdrop-filter: blur(20px); 
-            -webkit-backdrop-filter: blur(20px); 
-        }
+        body.desktop-platform .top-header { padding-top: 41px !important; margin-bottom: 10px !important; }
 
         .logo-wrapper { display: flex; align-items: center; gap: 14px; cursor: pointer; }
         .app-logo { width: 28px; height: 28px; border-radius: 0; background: transparent; object-fit: contain; }
@@ -503,19 +310,9 @@
         .coupon-btn-activate:disabled { opacity: 0.6; pointer-events: none; }
     `;
 
-    // Синхронно (за 0 мс) инжектим стили шапки в <head> сразу при старте скрипта
-    if (document.head && !window.location.pathname.includes('/admin') && !document.getElementById('hatelavka-global-styles')) {
-        const styleEl = document.createElement('style');
-        styleEl.id = 'hatelavka-global-styles';
-        styleEl.innerHTML = navStyles;
-        document.head.appendChild(styleEl);
-    }
-
     // ==========================================
     // 2. HTML ШАПКИ, БОКОВОГО МЕНЮ И ACTIVITY LOCK
     // ==========================================
-    const DEFAULT_AVATAR_SVG = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'><rect width='64' height='64' fill='%232c2c2e'/><text x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23ffd700' font-family='sans-serif' font-weight='800' font-size='28'>U</text></svg>";
-
     const navHtml = `
         <!-- БОКОВОЕ МЕНЮ -->
         <div id="side-menu-overlay" class="side-menu-overlay">
@@ -598,7 +395,7 @@
             </div>
 
             <div class="header-right-group">
-                <div class="balance-pill" onclick="if(typeof checkBalance === 'function') checkBalance(true, true)">
+                <div class="balance-pill" onclick="if(typeof checkBalance === 'function') checkBalance(true)">
                     <div class="balance-col">
                         <div class="balance-row"><span id="user-balance"><i class="fa-solid fa-spinner fa-spin" style="font-size: 10px;"></i></span> <i class="fa-solid fa-coins" style="color: #FFD700;"></i></div>
                         <div class="balance-row"><span id="ticketStats"><i class="fa-solid fa-spinner fa-spin" style="font-size: 10px;"></i></span> <i class="fa-solid fa-ticket" style="color: #bdecff;"></i></div>
@@ -607,7 +404,7 @@
                         <i class="fa-solid fa-rotate-right" id="refresh-icon"></i>
                     </div>
                 </div>
-                <img src="${DEFAULT_AVATAR_SVG}" alt="Avatar" class="user-avatar" id="user-avatar" onerror="this.onerror=null;this.src='${DEFAULT_AVATAR_SVG}';" onclick="window.location.href='public/profile/profile_menu.html'">
+                <img src="https://via.placeholder.com/64x64/555555/ffffff?text=U" alt="Avatar" class="user-avatar" id="user-avatar" onclick="window.location.href='public/profile/profile_menu.html'">
                 <button id="open-menu-btn" class="glass-burger">
                     <span></span><span></span><span></span>
                 </button>
@@ -678,58 +475,174 @@
     let isInitialized = false;
 
     function lockGlobalFunction(name, fn) {
-        try {
-            Object.defineProperty(window, name, {
-                value: fn,
-                writable: true,
-                configurable: true
-            });
-        } catch (e) {
-            window[name] = fn;
-        }
+        if (window[name]) return;
+        Object.defineProperty(window, name, {
+            value: fn,
+            writable: false,      
+            configurable: false   
+        });
     }
 
+    // Вспомогательная прямая отправка событий в нативный мост Telegram (страховка для Fullscreen)
+    function postDirectTgBridgeEvent(eventType, eventData) {
+        const dataStr = eventData ? JSON.stringify(eventData) : '';
+        try {
+            if (window.TelegramWebviewProxy && typeof window.TelegramWebviewProxy.postEvent === 'function') {
+                window.TelegramWebviewProxy.postEvent(eventType, dataStr);
+                return;
+            }
+        } catch (e) {}
+        try {
+            if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.performAction) {
+                window.webkit.messageHandlers.performAction.postMessage({ eventType: eventType, eventData: dataStr });
+                return;
+            }
+        } catch (e) {}
+        try {
+            if (window.external && typeof window.external.notify === 'function') {
+                window.external.notify(JSON.stringify({ eventType: eventType, eventData: dataStr }));
+                return;
+            }
+        } catch (e) {}
+        try {
+            if (window.parent && window.parent !== window) {
+                window.parent.postMessage(JSON.stringify({ eventType: eventType, eventData: eventData }), '*');
+            }
+        } catch (e) {}
+    }
+
+    // Страховочный вызов expand + requestFullscreen
+    // Страховочный вызов expand + requestFullscreen (Fullscreen ТОЛЬКО для телефонов)
+    function ensureTelegramFullscreen() {
+        if (window.isVk) return;
+        const ua = navigator.userAgent || '';
+        const hasTgSigns = Boolean(
+            window.Telegram?.WebApp?.initData ||
+            typeof window.TelegramWebviewProxy !== 'undefined' ||
+            typeof window.TelegramWebview !== 'undefined' ||
+            (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.performAction) ||
+            sessionStorage.getItem('hatelavka_is_tg_session') === 'true' ||
+            /Telegram/i.test(ua)
+        );
+        if (!hasTgSigns) return;
+
+        const tg = window.Telegram?.WebApp;
+        const platform = tg?.platform || '';
+        const isMobile = ['ios', 'android', 'android_x'].includes(platform) || /android|ipad|iphone|ipod/i.test(ua);
+
+        try {
+            if (tg) {
+                if (typeof tg.ready === 'function') tg.ready();
+                if (typeof tg.expand === 'function') tg.expand();
+                // На весь экран разворачиваем ТОЛЬКО на мобилках
+                if (isMobile && typeof tg.requestFullscreen === 'function') {
+                    try { tg.requestFullscreen(); } catch (e) {}
+                }
+                if (typeof tg.disableVerticalSwipes === 'function') {
+                    try { tg.disableVerticalSwipes(); } catch (e) {}
+                }
+            }
+        } catch (e) {}
+
+        postDirectTgBridgeEvent('web_app_ready');
+        postDirectTgBridgeEvent('web_app_expand');
+        if (isMobile) {
+            postDirectTgBridgeEvent('web_app_request_fullscreen');
+        }
+        postDirectTgBridgeEvent('web_app_setup_swipe_behavior', { allow_vertical_swipe: false });
+    }
+    
     function injectDOM() {
         if (window.location.pathname.includes('/admin')) return;
-        if (!document.body) return;
+        if (document.getElementById('universal-top-header')) return; 
 
-        if (!document.getElementById('hatelavka-global-styles') && document.head) {
+        if (!document.getElementById('hatelavka-global-styles')) {
             const styleEl = document.createElement('style');
             styleEl.id = 'hatelavka-global-styles';
             styleEl.innerHTML = navStyles;
             document.head.appendChild(styleEl);
         }
 
-        const existingHeader = document.getElementById('universal-top-header');
-        const scrollable = document.querySelector('.main-content-scrollable, #main-content, .main-content, .mobile-wrapper');
-
-        if (existingHeader) {
-            // Если шапка уже создана, но еще не перенесена внутрь скролл-контейнера — переносим сразу
-            if (scrollable && existingHeader.parentNode !== scrollable) {
-                scrollable.insertBefore(existingHeader, scrollable.firstChild);
-                bindScrollBlur();
-            }
-            return;
-        }
-
         const container = document.createElement('div');
         container.innerHTML = navHtml;
+
+        // 🔥 АНТИ-ДЕРГАНИЕ: Синхронно подгружаем кэш ДО вставки в DOM 🔥
+        // Это предотвращает появление надписей "БАЗОВЫЙ" и "Загрузка..." на секунду
+        try {
+            const cachedLimits = JSON.parse(localStorage.getItem('activity_limits_cache'));
+            const cachedBootstrap = JSON.parse(localStorage.getItem('cache_bootstrap') || '{}');
+            const smartBal = JSON.parse(localStorage.getItem('smart_balance_cache') || '{}');
+            
+            // 1. Предзагрузка баланса
+            if (smartBal.balance !== undefined) {
+                const bEl = container.querySelector('#user-balance');
+                if (bEl) bEl.innerHTML = Number(smartBal.balance).toLocaleString('ru-RU', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+            }
+            if (smartBal.tickets !== undefined) {
+                const tEl = container.querySelector('#ticketStats');
+                if (tEl) tEl.innerHTML = Number(smartBal.tickets).toLocaleString('ru-RU', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+            }
+            
+            // 2. Предзагрузка аватарки
+            if (cachedBootstrap?.user?.photo_url) {
+                const avEl = container.querySelector('#user-avatar');
+                if (avEl) avEl.src = cachedBootstrap.user.photo_url;
+            }
+
+            // 3. Предзагрузка Траст-фактора
+            let scoreVal = 30.0;
+            if (cachedLimits?.trust_score !== undefined) scoreVal = parseFloat(cachedLimits.trust_score);
+            else if (cachedBootstrap?.user?.trust_score !== undefined) scoreVal = parseFloat(cachedBootstrap.user.trust_score);
+            else if (window.userData?.trust_score !== undefined) scoreVal = parseFloat(window.userData.trust_score);
+            
+            const intScore = Math.floor(scoreVal);
+            const dot = container.querySelector('#ui-trust-dot');
+            const text = container.querySelector('#ui-trust-text');
+            const summary = container.querySelector('#ui-limits-summary');
+
+            if (dot && text) {
+                if(cachedLimits?.trust_level === 'green' || intScore >= 70) { 
+                    dot.style.background = '#34c759';
+                    dot.style.boxShadow = '0 0 12px rgba(52, 199, 89, 0.8)';
+                    text.innerText = `ТРАСТ: ${intScore} (ВЫС)`; 
+                    text.style.color = '#34c759'; 
+                    text.style.textShadow = '0 0 10px rgba(52, 199, 89, 0.5)'; 
+                }
+                else if(cachedLimits?.trust_level === 'red' || intScore < 30) { 
+                    dot.style.background = '#ff453a'; 
+                    dot.style.boxShadow = '0 0 8px rgba(255,69,58,0.6)'; 
+                    text.innerText = `ТРАСТ: ${intScore} (НИЗК)`; 
+                    text.style.color = '#ff453a'; 
+                    text.style.textShadow = 'none';
+                }
+                else { 
+                    dot.style.background = '#8e8e93'; 
+                    dot.style.boxShadow = 'none'; 
+                    text.innerText = `ТРАСТ: ${intScore} (БАЗ)`; 
+                    text.style.color = '#8e8e93'; 
+                    text.style.textShadow = 'none';
+                }
+            }
+
+            // 4. Предзагрузка лимитов вывода
+            if (summary && cachedLimits) {
+                const prefix = '<span style="color: #8e8e93; font-weight: 800; font-size: 8px; letter-spacing: 0.5px;">ЛИМИТ ВЫВОДА:</span>';
+                if (cachedLimits.spent_money >= cachedLimits.money_limit || cachedLimits.spent_items >= cachedLimits.items_limit) {
+                    summary.innerHTML = `${prefix} <span style="color: #ff453a; font-weight: 800;">ИСЧЕРПАН</span>`;
+                } else {
+                    summary.innerHTML = `${prefix} <span style="color: #fff; font-weight: 800;">${cachedLimits.spent_items}/${cachedLimits.items_limit} ШТ</span> <span style="color: rgba(255,255,255,0.2); margin: 0 2px;">•</span> <span style="color: #fff; font-weight: 800;">${Math.round(cachedLimits.spent_money)}/${cachedLimits.money_limit} ₽</span>`;
+                }
+            }
+        } catch(e) {
+            console.warn("Ошибка предзагрузки кэша DOM:", e);
+        }
+
         while (container.firstChild) {
             document.body.insertBefore(container.firstChild, document.body.firstChild);
         }
 
-        // ==========================================
-        // 🔥 МАГИЯ: ПЕРЕНОСИМ ШАПКУ ВНУТРЬ СВИТКА 🔥
-        // ==========================================
-        const header = document.getElementById('universal-top-header');
-        // Поддерживаем все типы скролл-контейнеров на всех страницах (включая #main-content на raffles.html)
-        if (header && scrollable) {
-            scrollable.insertBefore(header, scrollable.firstChild);
-        }
-
-        // Сначала синхронно заполняем кэшированные данные за 0 мс (до первой отрисовки кадра!), затем вешаем обработчики
-        loadCachedHeaderStateSync();
         bindEvents();
+        // loadCachedAvatar(); - вызов больше не нужен, мы подгрузили аватарку синхронно выше
     }
 
     function moveShopButtonsToHeader() {
@@ -737,7 +650,7 @@
         if (!isPC) return; 
 
         const tryMove = () => {
-            if (!document.body || !document.body.classList.contains('browser-mode')) return false;
+            if (!document.body.classList.contains('browser-mode')) return false;
 
             const targetContainer = document.getElementById('desktop-shop-actions');
             const exchangeBtns = document.querySelectorAll('.premium-exchange-btn');
@@ -759,43 +672,8 @@
         if (!tryMove()) {
             const interval = setInterval(() => {
                 if (tryMove()) clearInterval(interval);
-            }, 150);
-            setTimeout(() => clearInterval(interval), 4000);
-        }
-    }
-
-    function bindScrollBlur() {
-        const scrollableContainer = document.querySelector('.main-content-scrollable, #main-content, .main-content, .mobile-wrapper');
-        const mainHeader = document.getElementById('universal-top-header');
-
-        if (scrollableContainer && mainHeader && !scrollableContainer.__hlBlurBound) {
-            scrollableContainer.__hlBlurBound = true;
-            let blurRafPending = false;
-
-            const applyHeaderBlurNow = () => {
-                const maxScroll = scrollableContainer.scrollHeight - scrollableContainer.clientHeight;
-                const isShortPage = maxScroll <= 165;
-                if (isShortPage || scrollableContainer.scrollTop > 5) {
-                    mainHeader.classList.add('scrolled');
-                } else {
-                    mainHeader.classList.remove('scrolled');
-                }
-            };
-
-            const updateHeaderBlur = () => {
-                if (blurRafPending) return;
-                blurRafPending = true;
-                requestAnimationFrame(() => {
-                    blurRafPending = false;
-                    applyHeaderBlurNow();
-                });
-            };
-
-            scrollableContainer.addEventListener('scroll', updateHeaderBlur, { passive: true });
-            applyHeaderBlurNow();
-
-            const observer = new MutationObserver(updateHeaderBlur);
-            observer.observe(scrollableContainer, { childList: true });
+            }, 100);
+            setTimeout(() => clearInterval(interval), 5000);
         }
     }
 
@@ -864,57 +742,19 @@
         if (sideMenu) sideMenu.onclick = (e) => { 
             if (e.target === sideMenu) toggleMenu(false); 
         };
-
-        // ==========================================
-        // 🔥 ЛОГИКА ПОЯВЛЕНИЯ БЛЮРА (ОПТИМИЗИРОВАНА ЧЕРЕЗ RAF)
-        // ==========================================
-        bindScrollBlur();
     }
-    
-    // Мгновенная 0-мс отрисовка аватарки, баланса, билетов, траста и лимитов из кэша
-    function loadCachedHeaderStateSync() {
+
+    function loadCachedAvatar() {
         try {
-            const cachedBoot = JSON.parse(localStorage.getItem('cache_bootstrap') || '{}');
-            const cachedBal = JSON.parse(localStorage.getItem('smart_balance_cache') || 'null');
-            const cachedLimits = JSON.parse(localStorage.getItem('activity_limits_cache') || 'null');
-            const cachedPremBanner = JSON.parse(localStorage.getItem('rfl_prem_banner_cache') || 'null');
-
-            // 1. Аватарка и админка
-            const u = cachedBoot?.user;
-            if (u) {
-                if (u.photo_url) {
-                    const avatarEl = document.getElementById('user-avatar');
-                    if (avatarEl) avatarEl.src = u.photo_url;
-                }
-                if (u.is_admin) {
-                    const adminNav = document.getElementById('nav-admin');
-                    if (adminNav) adminNav.classList.remove('hidden');
-                }
-            } else if (window.Telegram?.WebApp?.initDataUnsafe?.user?.photo_url) {
+            const cached = JSON.parse(localStorage.getItem('cache_bootstrap') || '{}');
+            if (cached && cached.user && cached.user.photo_url) {
                 const avatarEl = document.getElementById('user-avatar');
-                if (avatarEl) avatarEl.src = window.Telegram.WebApp.initDataUnsafe.user.photo_url;
+                if (avatarEl) avatarEl.src = cached.user.photo_url;
             }
-
-            // 2. Мгновенный баланс и билеты (0 мс без спиннеров)
-            const bootCoins = extractCoinsFromUserObj(u);
-            const coins = cachedBal?.balance !== undefined ? cachedBal.balance : bootCoins;
-            const tickets = cachedBal?.tickets !== undefined
-                ? cachedBal.tickets
-                : (u?.tickets !== undefined ? u.tickets : cachedPremBanner?.tickets);
-
-            if (coins !== undefined || tickets !== undefined) {
-                window.renderBalanceUI(coins, tickets);
-            }
-
-            // 3. Мгновенные лимиты и траст
-            if (cachedLimits && typeof window.updateActivityLockUI === 'function') {
-                window.updateActivityLockUI(cachedLimits);
-            }
-        } catch(e) {}
+        } catch(e){}
     }
 
     function detectPlatforms() {
-        window.isVk = false; window.vkParams = null;
         const checkString = (str) => str && (str.includes('vk_app_id') || str.includes('vk_user_id'));
         let rawParams = window.location.search.replace('?', '') || window.location.hash.replace('#', '');
 
@@ -923,23 +763,42 @@
             try { rawParams = new URL(document.referrer).search.replace('?', ''); } catch(e){}
         }
 
-        if (checkString(rawParams) || checkString(window.location.href)) {
+        if (window.isVk || checkString(rawParams) || checkString(window.location.href)) {
             window.isVk = true;
             document.documentElement.classList.add('vk-mode');
-            window.vkParams = rawParams;
+            if (rawParams && !window.vkParams) window.vkParams = rawParams;
+            return;
         }
 
-        if (!window.isVk && window.Telegram && window.Telegram.WebApp && document.body) {
+        window.isVk = false;
+        const ua = navigator.userAgent || '';
+        const isIOS = /iPad|iPhone|iPod/i.test(ua);
+        const isAndroid = /Android/i.test(ua);
+
+        if (window.Telegram && window.Telegram.WebApp) {
             const tg = window.Telegram.WebApp;
-            const platform = tg.platform || 'unknown';
-            if (platform === 'tdesktop' || platform === 'macos' || platform === 'web' || platform === 'webk') {
-                document.body.classList.add('desktop-platform', 'desktop-mode');
-            } else if (platform === 'ios') {
+            const platform = (tg.platform && tg.platform !== 'unknown')
+                ? tg.platform
+                : (isIOS ? 'ios' : (isAndroid ? 'android' : 'tdesktop'));
+
+            document.body.classList.remove('desktop-platform', 'desktop-mode', 'ios-mode', 'android-mode');
+
+            if (platform === 'ios') {
                 document.body.classList.add('ios-mode');
             } else if (platform === 'android') {
                 document.body.classList.add('android-mode');
+            } else if (platform === 'tdesktop' || platform === 'macos' || platform === 'weba' || platform === 'webk' || platform === 'web') {
+                if (isIOS) {
+                    document.body.classList.add('ios-mode');
+                } else if (isAndroid) {
+                    document.body.classList.add('android-mode');
+                } else {
+                    document.body.classList.add('desktop-platform', 'desktop-mode');
+                }
             } else {
-                document.body.classList.add('desktop-mode');
+                if (isIOS) document.body.classList.add('ios-mode');
+                else if (isAndroid) document.body.classList.add('android-mode');
+                else document.body.classList.add('desktop-platform', 'desktop-mode');
             }
         }
     }
@@ -950,47 +809,44 @@
 
         try {
             const cached = JSON.parse(localStorage.getItem('cache_bootstrap') || '{}');
-            if (cached?.user?.is_admin !== undefined) {
-                if (cached.user.is_admin) adminNav.classList.remove('hidden');
+            if (cached?.user?.is_admin) {
+                adminNav.classList.remove('hidden');
                 return; 
             }
         } catch (e) {}
 
-        const auth = getSafeAuthPayload();
-        if (!auth.initData) return;
-
         try {
-            const userData = await safeApiRequest('/api/v1/user/me', {}, 'POST', true);
-            if (userData && typeof userData === 'object') {
-                if (userData.is_admin) {
+            if (typeof window.makeApiRequest === 'function') {
+                const userData = await window.makeApiRequest('/api/v1/user/me', {}, 'POST', true);
+                if (userData && userData.is_admin) {
                     adminNav.classList.remove('hidden');
+                    try {
+                        const cached = JSON.parse(localStorage.getItem('cache_bootstrap') || '{}');
+                        if (!cached.user) cached.user = {};
+                        cached.user.is_admin = true;
+                        localStorage.setItem('cache_bootstrap', JSON.stringify(cached));
+                    } catch(e){}
                 }
-                const extractedCoins = extractCoinsFromUserObj(userData);
-                if (extractedCoins !== undefined || userData.tickets !== undefined) {
-                    window.renderBalanceUI(extractedCoins, userData.tickets);
-                }
-                // Сохраняем полный объект профиля, чтобы не затирать поля премиума и баланса
-                try {
-                    const nowTs = Date.now();
-                    const cached = JSON.parse(localStorage.getItem('cache_bootstrap') || '{}');
-                    cached.user = Object.assign({}, cached.user || {}, userData);
-                    if (extractedCoins !== undefined) cached.user.balance = extractedCoins;
-                    cached._ts = nowTs;
-                    localStorage.setItem('cache_bootstrap', JSON.stringify(cached));
-
-                    if (userData.raffles_premium_until !== undefined || userData.has_raffles_premium !== undefined) {
-                        localStorage.setItem('rfl_prem_banner_cache', JSON.stringify({
-                            free_raffle_passes: parseInt(userData.free_raffle_passes ?? 0, 10) || 0,
-                            raffles_premium_until: userData.raffles_premium_until || null,
-                            has_raffles_premium: Boolean(userData.has_raffles_premium),
-                            tickets: userData.tickets ?? 0,
-                            total_raffled: userData.total_raffled || userData.raffled_skins_count || 0,
-                            _ts: nowTs
-                        }));
-                    }
-                } catch(e){}
             }
-        } catch (e) {}
+        } catch (e) {
+            console.warn("Не удалось проверить статус админа", e);
+        }
+    }
+
+    function waitForDependencies(callback) {
+        let attempts = 0;
+        const maxAttempts = 50; 
+
+        const check = setInterval(() => {
+            attempts++;
+            const isTgReady = window.isVk || (window.Telegram?.WebApp?.initData);
+            const isApiReady = typeof window.makeApiRequest === 'function';
+
+            if ((isTgReady && isApiReady) || attempts >= maxAttempts) {
+                clearInterval(check);
+                callback(); 
+            }
+        }, 100);
     }
 
     // ==========================================
@@ -1306,7 +1162,8 @@
             }
 
             try {
-                await safeApiRequest('/api/v1/user/trust/amnesty', {}, 'POST', false, true);
+                if(typeof window.makeApiRequest !== 'function') throw new Error("API недоступно");
+                await window.makeApiRequest('/api/v1/user/trust/amnesty', {}, 'POST');
 
                 if (window.Telegram?.WebApp?.HapticFeedback) Telegram.WebApp.HapticFeedback.notificationOccurred('success');
 
@@ -1318,7 +1175,6 @@
                 if(cachedBootstrap.user) {
                     cachedBootstrap.user.trust_score = 35.0;
                     cachedBootstrap.user.penalty_points = 0;
-                    cachedBootstrap._ts = Date.now();
                     localStorage.setItem('cache_bootstrap', JSON.stringify(cachedBootstrap));
                 }
 
@@ -1389,69 +1245,41 @@
     });
 
     lockGlobalFunction('renderBalanceUI', function(coins, tickets) {
-        const resolvedCoins = resolveBestCoins(coins);
-        const resolvedTickets = resolveBestTickets(tickets);
+        const displayBalance = (coins !== undefined && coins !== null && coins !== '')
+            ? Number(coins).toLocaleString('ru-RU', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
+            : '<i class="fa-solid fa-spinner fa-spin" style="font-size: 10px;"></i>';
 
         const balanceEl = document.getElementById('user-balance');
-        if (balanceEl) {
-            if (resolvedCoins !== undefined) {
-                const displayBalance = Number(resolvedCoins).toLocaleString('ru-RU', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-                if (balanceEl.innerHTML !== displayBalance) {
-                    balanceEl.innerHTML = displayBalance;
-                }
-            } else if (!balanceEl.innerHTML || balanceEl.innerHTML.includes('fa-spinner')) {
-                balanceEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="font-size: 10px;"></i>';
-            }
+        if (balanceEl && balanceEl.innerHTML !== displayBalance) { 
+            balanceEl.innerHTML = displayBalance; 
         }
+
+        const displayTickets = (tickets !== undefined && tickets !== null && tickets !== '')
+            ? Number(tickets).toLocaleString('ru-RU', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
+            : '<i class="fa-solid fa-spinner fa-spin" style="font-size: 10px;"></i>';
 
         const ticketsEl = document.getElementById('ticketStats');
-        if (ticketsEl) {
-            if (resolvedTickets !== undefined) {
-                const displayTickets = Number(resolvedTickets).toLocaleString('ru-RU', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-                if (ticketsEl.innerHTML !== displayTickets) {
-                    ticketsEl.innerHTML = displayTickets;
-                }
-            } else if (!ticketsEl.innerHTML || ticketsEl.innerHTML.includes('fa-spinner')) {
-                ticketsEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="font-size: 10px;"></i>';
-            }
-        }
-
-        if (resolvedTickets !== undefined) {
-            document.querySelectorAll('.js-user-tickets-val').forEach(el => {
-                el.textContent = resolvedTickets;
-            });
+        if (ticketsEl && ticketsEl.innerHTML !== displayTickets) { 
+            ticketsEl.innerHTML = displayTickets; 
         }
     });
 
     let isBalanceLoading = false;
     lockGlobalFunction('checkBalance', async function(updateUI = true, forceSync = false) {
-        const auth = getSafeAuthPayload();
-        if (!window.isVk && !auth.initData) {
-            // Если нет initData (гость) и кэш пуст — не оставляем вечный спиннер
-            if (lastKnownCoins === undefined && lastKnownTickets === undefined) {
-                window.renderBalanceUI(0, 0);
-            }
-            return Promise.resolve();
-        }
+        if (!window.isVk && (!window.Telegram || !window.Telegram.WebApp || !window.Telegram.WebApp.initData)) return Promise.resolve();
 
-        // Не блокируем принудительный forceSync, даже если фоновый запрос еще идет
-        if (isBalanceLoading && !forceSync) return Promise.resolve();
+        if (isBalanceLoading) return Promise.resolve();
         isBalanceLoading = true;
 
         const iconCoins = document.getElementById('refresh-icon');
-        if (iconCoins && forceSync) {
-            iconCoins.classList.add('fa-spin');
-            if (typeof window.clearGlobalFastCache === 'function') {
-                window.clearGlobalFastCache();
-            }
-        }
+        if (iconCoins) iconCoins.classList.add('fa-spin');
 
         if (updateUI && !forceSync) {
             try {
-                const cached = JSON.parse(localStorage.getItem('smart_balance_cache') || 'null');
+                const cached = JSON.parse(localStorage.getItem('smart_balance_cache'));
                 if (cached) window.renderBalanceUI(cached.balance, cached.tickets);
 
-                const cachedLimits = JSON.parse(localStorage.getItem('activity_limits_cache') || 'null');
+                const cachedLimits = JSON.parse(localStorage.getItem('activity_limits_cache'));
                 if (cachedLimits && typeof window.updateActivityLockUI === 'function') {
                     window.updateActivityLockUI(cachedLimits);
                 }
@@ -1459,35 +1287,18 @@
         }
 
         try {
+            if(typeof window.makeApiRequest !== 'function') throw new Error("makeApiRequest not found");
+
             const url = forceSync ? '/api/v1/shop/smart_balance?force=true' : '/api/v1/shop/smart_balance';
 
             const [data, limitsData] = await Promise.all([
-                safeApiRequest(url, {}, 'POST', true, forceSync).catch(() => null),
-                safeApiRequest('/api/v1/user/limits', {}, 'POST', true, forceSync).catch(() => null)
+                window.makeApiRequest(url, {}, 'POST', true),
+                window.makeApiRequest('/api/v1/user/limits', {}, 'POST', true).catch(() => null)
             ]);
 
             if (updateUI && data) {
-                const newBal = data.balance !== undefined ? data.balance : extractCoinsFromUserObj(data);
-                const newTix = data.tickets !== undefined ? data.tickets : lastKnownTickets;
-                const savedObj = {
-                    balance: newBal !== undefined ? newBal : (lastKnownCoins ?? 0),
-                    tickets: newTix !== undefined ? newTix : (lastKnownTickets ?? 0)
-                };
-                localStorage.setItem('smart_balance_cache', JSON.stringify(savedObj));
-                window.renderBalanceUI(savedObj.balance, savedObj.tickets);
-                try {
-                    const cachedBoot = JSON.parse(localStorage.getItem('cache_bootstrap') || '{}');
-                    if (cachedBoot.user) {
-                        cachedBoot.user.balance = savedObj.balance;
-                        cachedBoot.user.tickets = savedObj.tickets;
-                        localStorage.setItem('cache_bootstrap', JSON.stringify(cachedBoot));
-                    }
-                } catch (e) {}
-            } else if (updateUI) {
-                // Если smart_balance не ответил, берем данные из кэша или ставим 0, чтобы спиннер не крутился вечно
-                const fallbackCoins = resolveBestCoins(undefined) ?? 0;
-                const fallbackTickets = resolveBestTickets(undefined) ?? 0;
-                window.renderBalanceUI(fallbackCoins, fallbackTickets);
+                localStorage.setItem('smart_balance_cache', JSON.stringify(data));
+                window.renderBalanceUI(data.balance, data.tickets);
             }
 
             if (limitsData && typeof window.updateActivityLockUI === 'function') {
@@ -1496,13 +1307,13 @@
             }
 
         } catch (err) {
-            console.warn("Ошибка баланса/лимитов:", err);
+            console.error("Ошибка баланса/лимитов:", err);
         } finally {
             isBalanceLoading = false; 
             setTimeout(() => { 
                 const currentIcon = document.getElementById('refresh-icon');
                 if (currentIcon) currentIcon.classList.remove('fa-spin'); 
-            }, 350); 
+            }, 500); 
         }
     });
 
@@ -1540,8 +1351,9 @@
         if(btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Проверка...'; }
 
         try {
-            const res = await safeApiRequest('/api/cs/check_code', { code: code }, 'POST', false, true);
-            if (res && res.valid) {
+            if(typeof window.makeApiRequest !== 'function') throw new Error("makeApiRequest not found");
+            const res = await window.makeApiRequest('/api/cs/check_code', { code: code }, 'POST');
+            if (res.valid) {
                 window.customAlert("✅ " + res.message);
                 window.closeCouponModal();
                 if (!window.activeFreeCases) window.activeFreeCases = [];
@@ -1551,7 +1363,7 @@
                 const shopTab = document.querySelector('.toggle-option[data-target="view-shop"]');
                 if (shopTab) shopTab.click();
                 if(typeof window.loadCategory === 'function') window.loadCategory(window.currentCategoryId || 2716312); 
-            } else if (res) {
+            } else {
                 window.customAlert("❌ " + res.message);
             }
         } catch (e) {
@@ -1595,12 +1407,9 @@
         if(m) m.classList.remove('hidden');
 
         setTimeout(() => {
-            const mb = document.getElementById('modal-money-bar');
-            const ib = document.getElementById('modal-items-bar');
-            const msgb = document.getElementById('modal-msgs-bar');
-            if (mb) mb.style.width = window._al_money_percent || '0%';
-            if (ib) ib.style.width = window._al_items_percent || '0%';
-            if (msgb) msgb.style.width = window._al_msgs_percent || '0%';
+            document.getElementById('modal-money-bar').style.width = window._al_money_percent || '0%';
+            document.getElementById('modal-items-bar').style.width = window._al_items_percent || '0%';
+            document.getElementById('modal-msgs-bar').style.width = window._al_msgs_percent || '0%';
         }, 50);
     });
 
@@ -1608,12 +1417,9 @@
         const m = document.getElementById('activity-lock-modal');
         if(m) m.classList.add('hidden');
 
-        const mb = document.getElementById('modal-money-bar');
-        const ib = document.getElementById('modal-items-bar');
-        const msgb = document.getElementById('modal-msgs-bar');
-        if (mb) mb.style.width = '0%';
-        if (ib) ib.style.width = '0%';
-        if (msgb) msgb.style.width = '0%';
+        document.getElementById('modal-money-bar').style.width = '0%';
+        document.getElementById('modal-items-bar').style.width = '0%';
+        document.getElementById('modal-msgs-bar').style.width = '0%';
     });
 
     // 🔥 ГЛАВНАЯ ФУНКЦИЯ ОБНОВЛЕНИЯ ДАННЫХ 🔥
@@ -1625,6 +1431,7 @@
         const summary = document.getElementById('ui-limits-summary');
 
         if (dot && text) {
+            // 1. Достаем точный счет (из пришедших лимитов или из кэша)
             let scoreVal = 30.0;
             if (data.trust_score !== undefined) {
                 scoreVal = parseFloat(data.trust_score);
@@ -1636,6 +1443,7 @@
                 } catch(e) {}
             }
 
+            // 2. Убираем десятичные (округляем вниз до целого)
             const intScore = Math.floor(scoreVal);
 
             dot.className = 'trust-dot'; 
@@ -1694,43 +1502,39 @@
             }
         }
 
-        const mMoneyVal = document.getElementById('modal-money-val');
-        const mItemsVal = document.getElementById('modal-items-val');
-        const mMsgsVal = document.getElementById('modal-msgs-val');
-        if (mMoneyVal) mMoneyVal.innerText = `${Math.round(data.spent_money)} / ${data.money_limit} ₽`;
-        if (mItemsVal) mItemsVal.innerText = `${data.spent_items} / ${data.items_limit} шт.`;
-        if (mMsgsVal) mMsgsVal.innerText = `${data.current_msgs} / ${data.required_msgs}`;
+        document.getElementById('modal-money-val').innerText = `${Math.round(data.spent_money)} / ${data.money_limit} ₽`;
+        document.getElementById('modal-items-val').innerText = `${data.spent_items} / ${data.items_limit} шт.`;
+        document.getElementById('modal-msgs-val').innerText = `${data.current_msgs} / ${data.required_msgs}`;
 
         const moneyBar = document.getElementById('modal-money-bar');
         const itemsBar = document.getElementById('modal-items-bar');
         const msgsBar = document.getElementById('modal-msgs-bar');
-        const msgsDesc = document.getElementById('modal-msgs-desc');
 
-        if (moneyBar) { if(moneyPercent >= 100) moneyBar.classList.add('fill-danger'); else moneyBar.classList.remove('fill-danger'); }
-        if (itemsBar) { if(itemsPercent >= 100) itemsBar.classList.add('fill-danger'); else itemsBar.classList.remove('fill-danger'); }
+        if(moneyPercent >= 100) moneyBar.classList.add('fill-danger'); else moneyBar.classList.remove('fill-danger');
+        if(itemsPercent >= 100) itemsBar.classList.add('fill-danger'); else itemsBar.classList.remove('fill-danger');
 
-        if (msgsBar && msgsDesc) {
-            if(msgsPercent < 100) {
-                msgsBar.classList.remove('fill-danger');
-                msgsDesc.innerHTML = `Осталось <b style="color:#fff">${data.required_msgs - data.current_msgs}</b> сообщений.`;
-            } else {
-                msgsDesc.innerHTML = `<span style="color: #fff; font-weight: 800; text-shadow: 0 0 10px rgba(255,255,255,0.3);"><i class="fa-solid fa-check" style="margin-right: 4px;"></i> Активность выполнена</span>`;
-            }
+        if(msgsPercent < 100) {
+            msgsBar.classList.remove('fill-danger');
+            document.getElementById('modal-msgs-desc').innerHTML = `Осталось <b style="color:#fff">${data.required_msgs - data.current_msgs}</b> сообщений.`;
+        } else {
+            document.getElementById('modal-msgs-desc').innerHTML = `<span style="color: #fff; font-weight: 800; text-shadow: 0 0 10px rgba(255,255,255,0.3);"><i class="fa-solid fa-check" style="margin-right: 4px;"></i> Активность выполнена</span>`;
         }
 
         if (window.alTimer) clearInterval(window.alTimer);
         const timeEl = document.getElementById('modal-unlock-time');
         const detailsEl = document.getElementById('modal-unlock-details');
 
-        if (!timeEl) return;
         timeEl.innerHTML = "";
-        if (detailsEl) detailsEl.style.display = 'none';
+        if (detailsEl) detailsEl.style.display = 'none'; // По умолчанию скрываем
 
+        // 🔥 НОВАЯ ЛОГИКА: ТАЙМЕР + ДЕТАЛИ СГОРАНИЯ 🔥
+        // ИСПРАВЛЕНИЕ: Теперь показываем таймер всегда, если есть дата (data.unlock_time_iso)
         if (data.unlock_time_iso) {
             const targetDate = new Date(data.unlock_time_iso).getTime();
 
             if (detailsEl) {
                 if (data.is_critical) {
+                    // Теперь для общака тоже показываем точную сумму возврата!
                     detailsEl.innerHTML = `Из суточного лимита лавки сгорит старая покупка. Для вывода будет доступно: <b style="color:#34c759">+${Math.round(data.next_unlock_money)} ₽</b>`;
                     detailsEl.style.display = 'block';
                 } else if (data.next_unlock_money) {
@@ -1740,8 +1544,7 @@
             }
 
             const tick = () => {
-                if (document.hidden) return;
-                const now = Date.now();
+                const now = new Date().getTime();
                 const dist = targetDate - now;
 
                 if (dist <= 0) {
@@ -1762,6 +1565,7 @@
 
                 const timerText = d > 0 ? `${d} дн. ${hh}:${mm}:${ss}` : `${hh}:${mm}:${ss}`;
 
+                // Если лимит заблокирован полностью (150/150), пишем строго. Если еще есть место (135/150) — мягко.
                 const isBlocked = (moneyPercent >= 100 || itemsPercent >= 100);
                 const prefix = isBlocked ? "ЗАБРАТЬ СКИН МОЖНО ЧЕРЕЗ:" : "СЛЕДУЮЩЕЕ ВОССТАНОВЛЕНИЕ:";
                 const color = isBlocked ? "#ffcc00" : "#34c759";
@@ -1773,6 +1577,7 @@
             window.alTimer = setInterval(tick, 1000);
 
         } else if (data.unlock_time) {
+            // Если покупок нет вообще (0/150), просто пишем статус
             timeEl.innerHTML = `<span style="color: rgba(255,255,255,0.5);">Статус:</span> <span style="color: #fff; font-weight: 800;">${data.unlock_time}</span>`;
         }
     });
@@ -1781,86 +1586,42 @@
     // 5. ИНИЦИАЛИЗАЦИЯ И ЗАЩИТА DOM
     // ==========================================
     function bootstrap() {
-        // 1. 🔥 КОМАНДЫ ДЛЯ ТЕЛЕГРАМА (Им HTML не нужен, выполняем МГНОВЕННО)
-        if (window.Telegram && window.Telegram.WebApp) {
-            const tg = window.Telegram.WebApp;
-            tg.ready();
-
-            // Проверяем, сидит ли пользователь с компьютера (ПК)
-            const isPC = tg.platform === 'tdesktop' || tg.platform === 'macos' || tg.platform === 'web' || tg.platform === 'webk';
-            
-            // Красим системную рамку Телеграма в цвет нашего фона (чтобы она слилась и стала невидимой)
-            try {
-                if (tg.setHeaderColor) tg.setHeaderColor('#121212');
-                if (tg.setBackgroundColor) tg.setBackgroundColor('#121212');
-            } catch(e) {}
-
-            // Если это мобилка — разворачиваем на весь экран и убиваем рамку (где поддерживается)
-            if (!isPC) {
-                tg.expand();
-                try {
-                    if (tg.requestFullscreen) tg.requestFullscreen();
-                } catch(e) {}
-            }
-        }
-
-        // 2. Если HTML-тело еще не загрузилось — тормозим
-        if (!document.body) return;
-
-        // 3. Защита от двойного построения интерфейса
-        if (isInitialized) {
-            injectDOM();
-            return;
-        }
+        if (isInitialized) return;
         isInitialized = true;
 
-        detectPlatforms();
+        ensureTelegramFullscreen();
         injectDOM();
+        detectPlatforms();
 
-        // Сразу запускаем фоновую синхронизацию баланса и админ-прав
-        setTimeout(() => {
-            window.checkBalance(true, false);
+        waitForDependencies(() => {
+            ensureTelegramFullscreen();
+            detectPlatforms();
+            window.checkBalance(true);
             checkAdminAccess();
-        }, 50);
+        });
+
+        window.addEventListener('load', () => {
+            ensureTelegramFullscreen();
+            detectPlatforms();
+        }, { once: true });
 
         moveShopButtonsToHeader();
 
-        let domCheckRaf = false;
         const observer = new MutationObserver(() => {
-            if (domCheckRaf) return;
-            domCheckRaf = true;
-            requestAnimationFrame(() => {
-                domCheckRaf = false;
-                if (window.location.pathname.includes('/admin')) return;
-                if (!document.getElementById('universal-top-header')) {
-                    injectDOM();
-                } else {
-                    const hdr = document.getElementById('universal-top-header');
-                    const scrl = document.querySelector('.main-content-scrollable, #main-content, .main-content, .mobile-wrapper');
-                    if (hdr && scrl && hdr.parentNode !== scrl) {
-                        scrl.insertBefore(hdr, scrl.firstChild);
-                        bindScrollBlur();
-                    }
-                }
-                moveShopButtonsToHeader();
-            });
+            if (window.location.pathname.includes('/admin')) return;
+            if (!document.getElementById('universal-top-header')) {
+                console.warn('HATElavka: Обнаружено удаление шапки. Восстанавливаем...');
+                injectDOM();
+            }
+            moveShopButtonsToHeader();
         });
 
-        observer.observe(document.body, { childList: true });
+        observer.observe(document.body, { childList: true, subtree: true });
     }
 
-    // ==========================================
-    // 🚀 СТАРТ СКРИПТА
-    // ==========================================
-    
-    bootstrap();
-
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', () => {
-            bootstrap(); 
-            injectDOM(); 
-        }, { once: true });
-    } else if (document.body) {
-        injectDOM();
+    if (document.body) {
+        bootstrap();
+    } else {
+        document.addEventListener('DOMContentLoaded', bootstrap);
     }
 })();
