@@ -367,10 +367,75 @@ function unlockAppScroll() {
     dom.mainContent?.classList.remove('no-scroll');
 }
 
-function updateLoading(percent) {
-    const p = Math.floor(percent);
-    if (dom.loadingText) dom.loadingText.textContent = p + '%';
-    if (dom.loadingBarFill) dom.loadingBarFill.style.width = p + '%';
+function updateLoading(percent, label = null) {
+    const p = Math.max(0, Math.min(100, Math.floor(percent)));
+    if (dom.loadingText) {
+        dom.loadingText.textContent = label ? `${label} ${p}%` : `${p}%`;
+    }
+    if (dom.loadingBarFill) {
+        dom.loadingBarFill.style.width = p + '%';
+    }
+}
+
+function collectAllBootImages(bootstrapData, shopData) {
+    const urls = new Set(['/static/4.webp']);
+
+    if (bootstrapData) {
+        // Аватарка
+        if (bootstrapData.user?.photo_url) urls.add(bootstrapData.user.photo_url);
+
+        // Баннеры событий в верхнем слайдере
+        const m = bootstrapData.menu || {};
+        const isAdmin = Boolean(bootstrapData.user?.is_admin);
+        if ((m.skin_race_enabled || isAdmin) && m.menu_banner_url) urls.add(m.menu_banner_url);
+        if ((m.auction_enabled || isAdmin) && (m.auction_banner_url || m.auction_slide_data?.image_url)) {
+            urls.add(m.auction_banner_url || m.auction_slide_data.image_url);
+        }
+        if ((m.checkpoint_enabled || bootstrapData.user?.is_checkpoint_globally_enabled || isAdmin) && m.checkpoint_banner_url) {
+            urls.add(m.checkpoint_banner_url);
+        }
+        if ((bootstrapData.cauldron?.is_visible_to_users || isAdmin) && bootstrapData.cauldron?.banner_image_url) {
+            urls.add(bootstrapData.cauldron.banner_image_url);
+        }
+
+        // Промо-баннеры
+        if (Array.isArray(bootstrapData.promo_banners)) {
+            bootstrapData.promo_banners.forEach(b => {
+                urls.add(b.image_url || (b.type === 'partner' ? '/static/topskin-banner_menu.webp' : '/static/hatelavka-banner_menu.webp'));
+            });
+        }
+
+        // Активный аукцион
+        const auctions = bootstrapData.auctions || bootstrapData.active_auctions || [];
+        const activeAuction = Array.isArray(auctions) ? auctions.find(a => !a.ended_at) : null;
+        if (activeAuction?.image_url) urls.add(activeAuction.image_url);
+
+        // Активные розыгрыши (первые 5, которые рисуются в слайдере)
+        const raffles = Array.isArray(bootstrapData.raffles)
+            ? bootstrapData.raffles.filter(r => r.status === 'active').slice(0, 5)
+            : [];
+        raffles.forEach(r => {
+            const img = r.settings?.card_image || r.settings?.prize_image;
+            if (img) urls.add(img);
+        });
+    }
+
+    // Все видимые кейсы и папки в магазине (скрытые секретные без купона не качаем)
+    if (Array.isArray(shopData)) {
+        const activeCases = (bootstrapData?.my_active_cases || []).map(c =>
+            (typeof c === 'string' ? c : (c?.target_case_name || '')).trim().toLowerCase()
+        );
+        const upgTag = String(bootstrapData?.active_case_upgrade?.current_case_tag || '').trim().toLowerCase();
+
+        shopData.forEach(item => {
+            const nameLow = String(item?.name || '').trim().toLowerCase();
+            if (item?.is_secret && !activeCases.includes(nameLow) && nameLow !== upgTag) return;
+            const url = item?.replaced_image_url || item?.image_url;
+            if (url) urls.add(url);
+        });
+    }
+
+    return Array.from(urls).filter(Boolean);
 }
 
 function preloadImages(urls, { timeoutMs = 6000, referrerPolicy = '', onProgress = null } = {}) {
@@ -1002,7 +1067,7 @@ async function applyBootstrapData(bootstrapData, shopData) {
     await renderFullInterface(bootstrapData);
     applyBalanceSnapshot(bootstrapData.user);
     if (bootstrapData.unread_notifications !== undefined) updateNotificationBadgeUI(bootstrapData.unread_notifications);
-    initDynamicRaffleSlider(bootstrapData.raffles || []);
+    await initDynamicRaffleSlider(bootstrapData.raffles || []);
     initDynamicAuction(bootstrapData.auctions || bootstrapData.active_auctions || []);
     if (bootstrapData.p2p_trades) checkActiveTradesBackground(bootstrapData.p2p_trades);
     if (typeof syncPremiumGiftButton === 'function') syncPremiumGiftButton(bootstrapData.gift_available);
@@ -1066,8 +1131,6 @@ async function main() {
     if (window.isVk && !window.vkParams) await fetchVkParamsFromBridge();
 
     let env = detectEnvironmentSync();
-
-    // Параллельно с проверкой SDK сразу стреляем быстрым /api/v1/status
     const statusPromise = checkSystemStatusFast();
 
     if (!env.isVkApp && typeof window.Telegram === 'undefined' && env.isTelegramApp) {
@@ -1110,7 +1173,6 @@ async function main() {
         // 1. Быстрый шлюз техрежима и автосброс кэша по версии с сервера
         const fastStatus = await statusPromise;
         if (fastStatus?.reloading) return;
-        // В браузере с Twitch-токеном ждём вердикта /bootstrap (там проверяется is_admin по JWT)
         const hasWebToken = Boolean(isBrowserMode && AppCache.getRaw('tg_web_auth_token'));
         if (fastStatus?.maintenance && !hasWebToken) {
             showMaintenanceScreen();
@@ -1127,7 +1189,7 @@ async function main() {
             document.body.classList.add('browser-mode');
         }
 
-        // 2. Проверка тёплого кэша (сбрасывается автоматически, если версия на сервере обновилась)
+        // 2. Тёплый кэш — мгновенный вход без лоадера
         const cachedBootstrap = AppCache.getBootstrap();
         const cachedShop = AppCache.getShopAll()[2716312];
         let isCached = false;
@@ -1156,49 +1218,67 @@ async function main() {
                 return;
             }
         } else {
+            // Холодный старт: держим шторку поверх всего до полной готовности
             if (dom.loaderOverlay) {
                 dom.loaderOverlay.classList.remove('hidden');
                 dom.loaderOverlay.style.opacity = '1';
             }
-            updateLoading(10);
+            updateLoading(10, 'Загрузка профиля...');
         }
 
-        // 3. Полная загрузка с сервера
-        const [bootstrapData, shopData] = await Promise.all([
+        // 3. Полная загрузка данных с сервера
+        const [bootstrapData, shopData, statsData] = await Promise.all([
             makeApiRequest('/api/v1/bootstrap', {}, 'POST', true),
-            makeApiRequest('/api/v1/shop/goods?category_id=2716312', {}, 'GET', true).catch(() => null)
+            makeApiRequest('/api/v1/shop/goods?category_id=2716312', {}, 'GET', true).catch(() => null),
+            makeApiRequest('/api/v1/stats/general', {}, 'GET', true).catch(() => null)
         ]);
-
-        if (!isCached) updateLoading(60);
 
         if (bootstrapData?.maintenance) {
             showMaintenanceScreen();
             return;
         }
 
+        // 4. На холодном старте полностью предзагружаем и декодируем все картинки + шрифты иконок
         if (!isCached) {
-            const imgs = [];
-            if (bootstrapData?.menu) {
-                if (bootstrapData.menu.skin_race_enabled && bootstrapData.menu.menu_banner_url) imgs.push(bootstrapData.menu.menu_banner_url);
-                if (bootstrapData.menu.auction_enabled && bootstrapData.menu.auction_banner_url) imgs.push(bootstrapData.menu.auction_banner_url);
-                if (bootstrapData.menu.checkpoint_enabled && bootstrapData.menu.checkpoint_banner_url) imgs.push(bootstrapData.menu.checkpoint_banner_url);
-            }
-            if (Array.isArray(shopData)) shopData.slice(0, 4).forEach(i => { if (i.image_url) imgs.push(i.image_url); });
-            await Promise.race([preloadImages(imgs), new Promise(r => setTimeout(r, 2000))]);
-            updateLoading(90);
+            updateLoading(35, 'Загрузка ресурсов...');
+            const allImages = collectAllBootImages(bootstrapData, shopData);
+
+            const fontsReady = document.fonts?.ready
+                ? Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 1500))])
+                : Promise.resolve();
+
+            await Promise.all([
+                fontsReady,
+                preloadImages(allImages, {
+                    timeoutMs: 8000,
+                    onProgress: (done, total) => {
+                        const pct = 35 + Math.round((done / Math.max(1, total)) * 57);
+                        updateLoading(pct, `Загрузка (${done}/${total}) ·`);
+                    }
+                })
+            ]);
+
+            updateLoading(95, 'Подготовка меню...');
         }
 
+        // 5. Рендерим весь интерфейс целиком за закрытой шторкой
         await applyBootstrapData(bootstrapData, shopData);
-        loadGlobalStats();
+
+        if (statsData) {
+            animateCounter('stat-cases-opened', statsData.total_cases || 0);
+            animateCounter('stat-skins-issued', statsData.total_withdrawn || 0);
+        } else {
+            loadGlobalStats();
+        }
         checkAutoOpenShop();
 
+        // 6. Ждём 2 кадра, чтобы браузер гарантированно отрисовал DOM, и плавно поднимаем шторку
         if (!isCached) {
-            updateLoading(100);
+            updateLoading(100, 'Готово!');
+            await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
             if (dom.loaderOverlay) {
-                setTimeout(() => {
-                    dom.loaderOverlay.style.opacity = '0';
-                    setTimeout(() => dom.loaderOverlay.classList.add('hidden'), 400);
-                }, 250);
+                dom.loaderOverlay.style.opacity = '0';
+                setTimeout(() => dom.loaderOverlay.classList.add('hidden'), 350);
             }
         }
     } catch (e) {
@@ -3212,7 +3292,7 @@ function renderItems(items) {
         }
 
         if (item.is_folder) {
-            el.innerHTML = `<div style="${innerWrapStyle}"><div class="item-title" style="position:absolute;top:-7px;left:50%;transform:translateX(-50%);width:max-content;font-size:13px;font-weight:800;color:#fff;text-align:center;white-space:nowrap;z-index:10;">${escapeHTML(cleanName)}</div><div class="item-image-wrapper" onclick="openFolder(${item.id})" style="width:100%;padding-top:100%;position:relative;background:transparent;cursor:pointer;"><img src="${safeImg}" class="item-image" loading="lazy" onload="this.classList.add('loaded')" style="position:absolute;top:10%;left:10%;width:80%;height:80%;object-fit:contain;opacity:0;transition:opacity 0.3s;"></div><div class="item-info" style="padding:10px;display:flex;flex-direction:column;flex-grow:1;gap:4px;text-align:center;z-index:8;"><button class="action-btn btn-folder" onclick="openFolder(${item.id})" style="background:rgba(255,255,255,0.1);color:#fff;width:100%;height:34px;min-height:34px;margin-top:auto;border:none;border-radius:8px;font-weight:600;font-size:11px;">Открыть <i class="fa-solid fa-chevron-right" style="font-size:10px;margin-left:3px;"></i></button></div></div>`;
+            el.innerHTML = `<div style="${innerWrapStyle}"><div class="item-title" style="position:absolute;top:-7px;left:50%;transform:translateX(-50%);width:max-content;font-size:13px;font-weight:800;color:#fff;text-align:center;white-space:nowrap;z-index:10;">${escapeHTML(cleanName)}</div><div class="item-image-wrapper" onclick="openFolder(${item.id})" style="width:100%;padding-top:100%;position:relative;background:transparent;cursor:pointer;"><img src="${safeImg}" class="item-image" onload="this.classList.add('loaded')" style="position:absolute;top:10%;left:10%;width:80%;height:80%;object-fit:contain;opacity:0;transition:opacity 0.3s;"></div><div class="item-info" style="padding:10px;display:flex;flex-direction:column;flex-grow:1;gap:4px;text-align:center;z-index:8;"><button class="action-btn btn-folder" onclick="openFolder(${item.id})" style="background:rgba(255,255,255,0.1);color:#fff;width:100%;height:34px;min-height:34px;margin-top:auto;border:none;border-radius:8px;font-weight:600;font-size:11px;">Открыть <i class="fa-solid fa-chevron-right" style="font-size:10px;margin-left:3px;"></i></button></div></div>`;
         } else if (isCase) {
             let topBadgeHtml = '';
             let buttonHtml = '';
@@ -3248,7 +3328,7 @@ function renderItems(items) {
             }
 
             const contentsPrice = origPrice === 9999 ? 'null' : displayPrice;
-            el.innerHTML = `${topBadgeHtml}<div style="${innerWrapStyle}"><div class="item-title case-top-title" style="position:absolute;top:4px;left:50%;transform:translateX(-50%);z-index:1;white-space:nowrap;pointer-events:none;width:auto!important;max-width:95%!important;padding:2px 8px!important;font-weight:800;color:#fff;text-align:center;text-transform:uppercase;background:transparent!important;">${formatItemName(cleanName)}</div><div class="item-image-wrapper case-img-wrap" onclick="openCaseContents(event,'${safeName}',${contentsPrice})" style="background:transparent;padding-top:100%;"><div class="case-info-overlay" style="top:56%;padding-top:24px;background:linear-gradient(to bottom,rgba(0,0,0,0) 0px,rgba(0,0,0,0.65) 24px,rgba(0,0,0,0.9) 100%);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);-webkit-mask-image:linear-gradient(to bottom,transparent 0px,black 26px);mask-image:linear-gradient(to bottom,transparent 0px,black 26px);"><span>Посмотреть дроп</span></div><img src="${safeImg}" class="item-image case-zoom" loading="lazy" onload="this.classList.add('loaded')" style="transform:scale(1.0) translateY(-23px) translateZ(0)!important;transform-origin:top center;border-radius:0!important;"></div><div class="item-info" style="padding:0 10px 10px 10px;flex-grow:1;position:relative;z-index:8;">${buttonHtml}</div></div>`;
+            el.innerHTML = `${topBadgeHtml}<div style="${innerWrapStyle}"><div class="item-title case-top-title" style="position:absolute;top:4px;left:50%;transform:translateX(-50%);z-index:1;white-space:nowrap;pointer-events:none;width:auto!important;max-width:95%!important;padding:2px 8px!important;font-weight:800;color:#fff;text-align:center;text-transform:uppercase;background:transparent!important;">${formatItemName(cleanName)}</div><div class="item-image-wrapper case-img-wrap" onclick="openCaseContents(event,'${safeName}',${contentsPrice})" style="background:transparent;padding-top:100%;"><div class="case-info-overlay" style="top:56%;padding-top:24px;background:linear-gradient(to bottom,rgba(0,0,0,0) 0px,rgba(0,0,0,0.65) 24px,rgba(0,0,0,0.9) 100%);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);-webkit-mask-image:linear-gradient(to bottom,transparent 0px,black 26px);mask-image:linear-gradient(to bottom,transparent 0px,black 26px);"><span>Посмотреть дроп</span></div><img src="${safeImg}" class="item-image case-zoom" onload="this.classList.add('loaded')" style="transform:scale(1.0) translateY(-23px) translateZ(0)!important;transform-origin:top center;border-radius:0!important;"></div><div class="item-info" style="padding:0 10px 10px 10px;flex-grow:1;position:relative;z-index:8;">${buttonHtml}</div></div>`;
         } else {
             const stockText = item.count === null ? '∞ шт.' : `${item.count} шт.`;
             let btnHtml = '';
@@ -3256,7 +3336,7 @@ function renderItems(items) {
             else if (!window.coinsPurchasesEnabled) btnHtml = `<button class="action-btn btn-disabled" onclick="customAlert('Покупки за монеты временно отключены 🛠')" style="background:rgba(255,255,255,0.05);color:rgba(255,255,255,0.3);width:100%;height:32px;margin-top:auto;border:none;border-radius:8px;font-weight:800;font-size:9px;display:flex;align-items:center;justify-content:center;gap:4px;"><i class="fa-solid fa-lock" style="font-size:9px;"></i> ОТКЛЮЧЕНО</button>`;
             else btnHtml = `<button class="action-btn btn-buy" onclick="buyItem(${item.id},${origPrice},'${safeName}','${safeImg}')" style="background:linear-gradient(135deg,#ffd700 0%,#ffaa00 100%);color:#000;box-shadow:0 2px 10px rgba(255,204,0,0.2);width:100%;height:32px;margin-top:auto;border:none;border-radius:8px;display:flex;align-items:center;justify-content:center;gap:2px;"><span style="font-size:13px;font-weight:900;margin-top:1px;">${displayPrice}</span><i class="fa-solid fa-coins" style="font-size:11px;color:#000!important;"></i></button>`;
 
-            el.innerHTML = `<div style="${innerWrapStyle}"><div class="item-title" style="position:absolute;top:4px;left:50%;transform:translateX(-50%);width:max-content;font-size:11px;font-weight:600;color:#fff;text-align:center;white-space:nowrap;z-index:10;">${formatItemName(cleanName)}</div><div class="item-image-wrapper" onclick="openCaseContents(event,'${safeName}')" style="width:100%;padding-top:100%;position:relative;background:transparent;cursor:pointer;"><img src="${safeImg}" class="item-image" loading="lazy" onload="this.classList.add('loaded')" style="position:absolute;top:10%;left:10%;width:80%;height:80%;object-fit:contain;opacity:0;transition:opacity 0.3s;"></div><div class="item-info" style="padding:10px;display:flex;flex-direction:column;flex-grow:1;gap:4px;text-align:center;z-index:8;"><div class="item-meta" style="display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;margin-bottom:6px;"><div class="item-stock" style="color:#8E8E93;">${stockText}</div></div>${btnHtml}</div></div>`;
+            el.innerHTML = `<div style="${innerWrapStyle}"><div class="item-title" style="position:absolute;top:4px;left:50%;transform:translateX(-50%);width:max-content;font-size:11px;font-weight:600;color:#fff;text-align:center;white-space:nowrap;z-index:10;">${formatItemName(cleanName)}</div><div class="item-image-wrapper" onclick="openCaseContents(event,'${safeName}')" style="width:100%;padding-top:100%;position:relative;background:transparent;cursor:pointer;"><img src="${safeImg}" class="item-image" onload="this.classList.add('loaded')" style="position:absolute;top:10%;left:10%;width:80%;height:80%;object-fit:contain;opacity:0;transition:opacity 0.3s;"></div><div class="item-info" style="padding:10px;display:flex;flex-direction:column;flex-grow:1;gap:4px;text-align:center;z-index:8;"><div class="item-meta" style="display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;margin-bottom:6px;"><div class="item-stock" style="color:#8E8E93;">${stockText}</div></div>${btnHtml}</div></div>`;
         }
         fragment.appendChild(el);
     });
@@ -3858,7 +3938,7 @@ window.showReplacementChoice = function(options, historyId) {
         const parts = (item.name_ru || '').split('|');
         const type = parts.length > 1 ? parts[0].trim() : '';
         const name = parts.length > 1 ? parts[1].trim() : item.name_ru;
-        return `<div class="replacement-card ${rClass}" onclick="initiateReplacementConfirm(${historyId},'${item.assetid}','${(item.name_ru || '').replace(/'/g, '')}')"><div class="replacement-image-wrapper"><img src="${item.icon_url}" loading="lazy"></div><div class="replacement-text-zone">${type ? `<div class="replacement-type">${escapeHTML(type)}</div>` : ''}<div class="replacement-name">${escapeHTML(name)}</div><div class="replacement-condition">${escapeHTML(item.condition || '-')}</div></div></div>`;
+        return `<div class="replacement-card ${rClass}" onclick="initiateReplacementConfirm(${historyId},'${item.assetid}','${(item.name_ru || '').replace(/'/g, '')}')"><div class="replacement-image-wrapper"><img src="${item.icon_url}"></div><div class="replacement-text-zone">${type ? `<div class="replacement-type">${escapeHTML(type)}</div>` : ''}<div class="replacement-name">${escapeHTML(name)}</div><div class="replacement-condition">${escapeHTML(item.condition || '-')}</div></div></div>`;
     }).join('');
     modal.classList.remove('hidden');
 };
@@ -4557,10 +4637,10 @@ function renderSwapInventory(items) {
         const price = Number(((parseFloat(item.replaced_price) > 0 ? parseFloat(item.replaced_price) : (parseFloat(item.price_rub) || 0))).toFixed(2));
         const shortName = (item.name || 'Скин').split('|').pop().trim();
         if (item.isLocked) {
-            return `<div class="rfl-swap-card is-locked" onclick="customAlert('Этот предмет нельзя использовать в обмене! Причина: ${item.lockReason}')"><img src="${item.image_url}" loading="lazy" decoding="async"><div class="rfl-swap-name" style="color:#71717a;">${escapeHTML(shortName)}</div><div class="rfl-swap-lock-pill"><i class="fa-solid fa-lock" style="font-size:7px;"></i><span>${escapeHTML(item.lockReason)}</span></div></div>`;
+            return `<div class="rfl-swap-card is-locked" onclick="customAlert('Этот предмет нельзя использовать в обмене! Причина: ${item.lockReason}')"><img src="${item.image_url}" decoding="async"><div class="rfl-swap-name" style="color:#71717a;">${escapeHTML(shortName)}</div><div class="rfl-swap-lock-pill"><i class="fa-solid fa-lock" style="font-size:7px;"></i><span>${escapeHTML(item.lockReason)}</span></div></div>`;
         }
         const sel = swapGivenItems.has(item.history_id);
-        return `<div class="rfl-swap-card ${sel ? 'is-selected-give' : ''}" id="swap-inv-${item.history_id}" onclick="toggleGiveItem(${item.history_id},${price},'${item.name.replace(/'/g, "\\'")}','${item.image_url}')"><img src="${item.image_url}" loading="lazy" decoding="async"><div class="rfl-swap-name">${escapeHTML(shortName)}</div><div class="rfl-swap-price">${price} <i class="fa-solid fa-coins"></i></div><div class="swap-check rfl-swap-check ${sel ? '' : 'hidden'}"><i class="fa-solid fa-check"></i></div></div>`;
+        return `<div class="rfl-swap-card ${sel ? 'is-selected-give' : ''}" id="swap-inv-${item.history_id}" onclick="toggleGiveItem(${item.history_id},${price},'${item.name.replace(/'/g, "\\'")}','${item.image_url}')"><img src="${item.image_url}"  decoding="async"><div class="rfl-swap-name">${escapeHTML(shortName)}</div><div class="rfl-swap-price">${price} <i class="fa-solid fa-coins"></i></div><div class="swap-check rfl-swap-check ${sel ? '' : 'hidden'}"><i class="fa-solid fa-check"></i></div></div>`;
     }).join('');
 }
 
@@ -4621,7 +4701,7 @@ window.renderSwapMarket = function() {
         const sel = swapTargetItem?.name === item.market_hash_name;
         const m = item.market_hash_name.match(/^(.*?)\s*\|\s*(.*?)(?:\s*\((.*?)\))?$/);
         const weapon = m ? m[1] : '', skin = m ? m[2] : item.market_hash_name.split('|').pop().trim(), cond = m?.[3] || '';
-        return `<div class="rfl-swap-card is-market market-card-item ${sel ? 'is-selected-take' : ''}" data-id="${item.market_hash_name.replace(/"/g, '&quot;')}" onclick="selectTargetItem('${item.market_hash_name.replace(/'/g, "\\'")}',${pRub},'${item.image_url}')"><img src="${item.image_url}" loading="lazy" decoding="async">${weapon ? `<div class="rfl-swap-weapon">${escapeHTML(weapon)}</div>` : ''}<div class="rfl-swap-name">${escapeHTML(skin)}</div>${cond ? `<div class="rfl-swap-cond">${escapeHTML(cond)}</div>` : ''}<div class="rfl-swap-price">${pRub} <i class="fa-solid fa-coins"></i></div><div class="swap-check rfl-swap-check ${sel ? '' : 'hidden'}"><i class="fa-solid fa-check"></i></div></div>`;
+        return `<div class="rfl-swap-card is-market market-card-item ${sel ? 'is-selected-take' : ''}" data-id="${item.market_hash_name.replace(/"/g, '&quot;')}" onclick="selectTargetItem('${item.market_hash_name.replace(/'/g, "\\'")}',${pRub},'${item.image_url}')"><img src="${item.image_url}"  decoding="async">${weapon ? `<div class="rfl-swap-weapon">${escapeHTML(weapon)}</div>` : ''}<div class="rfl-swap-name">${escapeHTML(skin)}</div>${cond ? `<div class="rfl-swap-cond">${escapeHTML(cond)}</div>` : ''}<div class="rfl-swap-price">${pRub} <i class="fa-solid fa-coins"></i></div><div class="swap-check rfl-swap-check ${sel ? '' : 'hidden'}"><i class="fa-solid fa-check"></i></div></div>`;
     }).join('');
 };
 
