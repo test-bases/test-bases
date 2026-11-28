@@ -1784,12 +1784,14 @@ window.recheckPromoSub = async function(event, btnEl) {
 
 if (!window._promoSubReturnListenerAdded) {
     window._promoSubReturnListenerAdded = true;
-    document.addEventListener('visibilitychange', () => {
+    const onReturnFromChannel = () => {
         if (!document.hidden && window._promoWaitingSubReturn && window._promoSubState !== 'subscribed') {
             window._promoWaitingSubReturn = false;
             window.checkPromoSubscription(true);
         }
-    });
+    };
+    document.addEventListener('visibilitychange', onReturnFromChannel);
+    window.addEventListener('focus', onReturnFromChannel);
 }
 
 function renderPromoBanners(banners) {
@@ -2056,12 +2058,13 @@ window.showBotAuthWarning = function() {
     overlay.innerHTML = `<div class="custom-confirm-box" style="padding:24px 20px;width:90%;max-width:350px;background:#1c1c1e;border-radius:16px;border:1px solid rgba(42,171,238,0.3);text-align:center;box-shadow:0 10px 40px rgba(0,0,0,0.8);">
         <i class="fa-brands fa-telegram" style="font-size:44px;color:#2AABEE;margin-bottom:15px;display:block;"></i>
         <h3 style="color:#fff;font-size:18px;margin-bottom:10px;font-weight:800;">HATElavka тебя не знает((</h3>
-        <div style="margin-bottom:15px;font-size:13px;color:#bbb;line-height:1.4;text-align:left;">По правилам Telegram боты <b>не могут писать первыми</b>. Запусти основного <b>или</b> альтернативного бота:</div>
+        <div style="margin-bottom:15px;font-size:13px;color:#bbb;line-height:1.4;text-align:left;">По правилам Telegram боты <b>не могут писать первыми</b> и проверять твой профиль, пока ты сам с ними не поздороваешься.<br><br>Чтобы баланс обновлялся и покупки работали как часы, запусти основного <b>или</b> альтернативного бота:</div>
         <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:20px;text-align:left;">
-            <a href="https://t.me/HATElavka_bot" target="_blank" onclick="${openTg('https://t.me/HATElavka_bot')}" style="display:flex;align-items:center;gap:10px;background:rgba(42,171,238,0.1);padding:10px;border-radius:10px;text-decoration:none;color:#fff;border:1px solid rgba(42,171,238,0.2);"><i class="fa-solid fa-robot" style="color:#2AABEE;width:24px;text-align:center;font-size:16px;"></i><div><div style="font-size:13px;font-weight:700;">Основной бот</div><div style="color:#888;font-size:10px;">Полный функционал проекта</div></div></a>
-            <a href="https://t.me/quest_hatelavka_bot" target="_blank" onclick="${openTg('https://t.me/quest_hatelavka_bot')}" style="display:flex;align-items:center;gap:10px;background:rgba(145,70,255,0.1);padding:10px;border-radius:10px;text-decoration:none;color:#fff;border:1px solid rgba(145,70,255,0.2);"><i class="fa-solid fa-user-ninja" style="color:#9146ff;width:24px;text-align:center;font-size:16px;"></i><div><div style="font-size:13px;font-weight:700;">Альтернативный бот</div><div style="color:#888;font-size:10px;">Только важные уведомления</div></div></a>
-            <a href="https://t.me/hatelove_ttv" target="_blank" onclick="${openTg('https://t.me/hatelove_ttv')}" style="display:flex;align-items:center;gap:10px;background:rgba(255,215,0,0.05);padding:10px;border-radius:10px;text-decoration:none;color:#fff;border:1px solid rgba(255,215,0,0.1);"><i class="fa-solid fa-bullhorn" style="color:#ffd700;width:24px;text-align:center;font-size:16px;"></i><div><div style="font-size:13px;font-weight:700;">Наш канал</div><div style="color:#888;font-size:10px;">@hatelove_ttv</div></div></a>
-            <a href="https://t.me/hatelovettv" target="_blank" onclick="${openTg('https://t.me/hatelovettv')}" style="display:flex;align-items:center;gap:10px;background:rgba(52,199,89,0.05);padding:10px;border-radius:10px;text-decoration:none;color:#fff;border:1px solid rgba(52,199,89,0.1);"><i class="fa-solid fa-comments" style="color:#34c759;width:24px;text-align:center;font-size:16px;"></i><div><div style="font-size:13px;font-weight:700;">Наш чат</div><div style="color:#888;font-size:10px;">@hatelovettv</div></div></a>
+            <a href="https://t.me/HATElavka_bot" target="_blank" onclick="${openTg('https://t.me/HATElavka_bot')}" style="display:flex;align-items:center;gap:10px;background:rgba(42,171,238,0.1);padding:10px;border-radius:10px;text-decoration:none;color:#fff;border:1px solid rgba(42,171,238,0.2);"><i class="fa-solid fa-robot" style="color:#2AABEE;width:24px;text-align:center;font-size:16px;"></i><div><div style="font-size:13px;font-weight:700;">Основной бот</div><div style="color:#888;font-size:10px;margin-top:2px;">Полный функционал проекта</div></div></a>
+            <a href="https://t.me/quest_hatelavka_bot" target="_blank" onclick="${openTg('https://t.me/quest_hatelavka_bot')}" style="display:flex;align-items:center;gap:10px;background:rgba(145,70,255,0.1);padding:10px;border-radius:10px;text-decoration:none;color:#fff;border:1px solid rgba(145,70,255,0.2);"><i class="fa-solid fa-user-ninja" style="color:#9146ff;width:24px;text-align:center;font-size:16px;"></i><div><div style="font-size:13px;font-weight:700;">Альтернативный бот</div><div style="color:#888;font-size:10px;margin-top:2px;line-height:1.2;">Никакой рекламы, только важные уведомления (можно выключить в профиле)</div></div></a>
+            <div style="width:100%;height:1px;background:rgba(255,255,255,0.05);margin:4px 0;"></div>
+            <a href="https://t.me/hatelove_ttv" target="_blank" onclick="${openTg('https://t.me/hatelove_ttv')}" style="display:flex;align-items:center;gap:10px;background:rgba(255,215,0,0.05);padding:10px;border-radius:10px;text-decoration:none;color:#fff;border:1px solid rgba(255,215,0,0.1);"><i class="fa-solid fa-bullhorn" style="color:#ffd700;width:24px;text-align:center;font-size:16px;"></i><div><div style="font-size:13px;font-weight:700;">Наш канал</div><div style="color:#888;font-size:10px;margin-top:2px;">@hatelove_ttv</div></div></a>
+            <a href="https://t.me/hatelovettv" target="_blank" onclick="${openTg('https://t.me/hatelovettv')}" style="display:flex;align-items:center;gap:10px;background:rgba(52,199,89,0.05);padding:10px;border-radius:10px;text-decoration:none;color:#fff;border:1px solid rgba(52,199,89,0.1);"><i class="fa-solid fa-comments" style="color:#34c759;width:24px;text-align:center;font-size:16px;"></i><div><div style="font-size:13px;font-weight:700;">Наш чат</div><div style="color:#888;font-size:10px;margin-top:2px;">@hatelovettv</div></div></a>
         </div>
         <button id="close-bot-auth-btn" style="width:100%;background:#333;color:#fff;border:none;border-radius:10px;padding:14px;font-size:13px;font-weight:600;cursor:pointer;">Я все понял, закрыть</button>
     </div>`;
