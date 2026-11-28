@@ -430,7 +430,7 @@ function collectAllBootImages(bootstrapData, shopData) {
         shopData.forEach(item => {
             const nameLow = String(item?.name || '').trim().toLowerCase();
             if (item?.is_secret && !activeCases.includes(nameLow) && nameLow !== upgTag) return;
-            const url = item?.replaced_image_url || item?.image_url;
+            const url = item?.image_url;
             if (url) urls.add(url);
         });
     }
@@ -438,39 +438,147 @@ function collectAllBootImages(bootstrapData, shopData) {
     return Array.from(urls).filter(Boolean);
 }
 
-function preloadImages(urls, { timeoutMs = 6000, referrerPolicy = '', onProgress = null } = {}) {
+const BootProfiler = (() => {
+    const jsStartMs = performance.now();
+    const marks = [];
+    const imageStats = [];
+    let reported = false;
+
+    const fmt = (ms) => `${Math.round(ms)} мс`;
+    const badge = (ms) => (ms >= 1500 ? '🔴' : ms >= 500 ? '🟡' : '🟢');
+
+    function record(step, startMs, endMs, extra = '') {
+        const dur = Math.max(0, endMs - startMs);
+        marks.push({
+            'Статус': badge(dur),
+            'Этап': step,
+            'Время': fmt(dur),
+            'От старта': fmt(endMs),
+            'Детали': extra,
+            _dur: dur
+        });
+        return dur;
+    }
+
+    async function track(step, promiseOrFn, getExtra = null) {
+        const start = performance.now();
+        try {
+            const res = typeof promiseOrFn === 'function' ? await promiseOrFn() : await promiseOrFn;
+            const extra = typeof getExtra === 'function' ? getExtra(res) : (getExtra || '');
+            record(step, start, performance.now(), extra);
+            return res;
+        } catch (err) {
+            record(step, start, performance.now(), `❌ ${err?.message || 'error'}`);
+            throw err;
+        }
+    }
+
+    function addImageStat(url, ms, status) {
+        imageStats.push({ url, ms: Math.round(ms), status });
+    }
+
+    function report(mode = 'cold') {
+        if (reported) return;
+        reported = true;
+
+        const totalMs = performance.now();
+        const rows = [
+            {
+                'Статус': badge(jsStartMs),
+                'Этап': '0. До старта menu.js (HTML + TG SDK + CSS/JS)',
+                'Время': fmt(jsStartMs),
+                'От старта': fmt(jsStartMs),
+                'Детали': 'Загрузка ресурсов до запуска скрипта'
+            },
+            ...marks.map(({ _dur, ...row }) => row)
+        ];
+
+        const slowest = [...marks].sort((a, b) => b._dur - a._dur)[0];
+
+        console.group(`⏱ [BOOT PROFILER] ${mode.toUpperCase()} | Всего: ${fmt(totalMs)}`);
+        console.table(rows);
+
+        if (slowest) {
+            console.log(
+                `%c🐌 Главный тормоз: ${slowest['Этап']} — ${slowest['Время']}${slowest['Детали'] ? ' (' + slowest['Детали'] + ')' : ''}`,
+                'color:#fbbf24;font-weight:bold;font-size:12px;'
+            );
+        }
+
+        if (imageStats.length) {
+            const badCount = imageStats.filter(i => i.status !== 'ok').length;
+            const topSlow = [...imageStats]
+                .sort((a, b) => b.ms - a.ms)
+                .slice(0, 7)
+                .map(i => ({
+                    'Статус': i.status === 'ok' ? badge(i.ms) : `❌ ${i.status}`,
+                    'Время': fmt(i.ms),
+                    'Картинка': i.url.length > 75 ? '...' + i.url.slice(-72) : i.url
+                }));
+            console.log(`🖼️ Картинки (${imageStats.length} шт., ошибок/таймаутов: ${badCount}) — ТОП долгих:`);
+            console.table(topSlow);
+        }
+
+        console.groupEnd();
+        window.__bootReport = { mode, totalMs: Math.round(totalMs), jsStartMs: Math.round(jsStartMs), marks, imageStats };
+    }
+
+    return { record, track, addImageStat, report };
+})();
+
+function preloadImages(urls, { timeoutMs = 6000, referrerPolicy = '', onProgress = null, onItemDone = null } = {}) {
     const list = (urls || []).filter(Boolean);
-    if (!list.length) return Promise.resolve();
+    if (!list.length) return Promise.resolve({ done: 0, total: 0, timedOut: [] });
 
     let done = 0;
+    let timedOutFlag = false;
     const total = list.length;
+    const pending = new Map();
 
     const loadOne = (url) => new Promise(resolve => {
+        const start = performance.now();
+        pending.set(url, start);
+
         const img = new Image();
         if (referrerPolicy) img.referrerPolicy = referrerPolicy;
         img.decoding = 'async';
 
         let finished = false;
-        const finish = () => {
+        const finish = (status = 'ok') => {
             if (finished) return;
             finished = true;
+            pending.delete(url);
             done++;
-            onProgress?.(done, total);
+            if (!timedOutFlag) {
+                onItemDone?.(url, performance.now() - start, status);
+                onProgress?.(done, total);
+            }
             resolve();
         };
 
         img.onload = () => {
-            if (typeof img.decode === 'function') img.decode().then(finish).catch(finish);
-            else finish();
+            if (typeof img.decode === 'function') img.decode().then(() => finish('ok')).catch(() => finish('ok'));
+            else finish('ok');
         };
-        img.onerror = finish;
+        img.onerror = () => finish('error');
         img.src = url;
-        if (img.complete && img.naturalWidth > 0) finish();
+        if (img.complete && img.naturalWidth > 0) finish('ok');
     });
 
-    const allPromise = Promise.all(list.map(loadOne));
+    const allPromise = Promise.all(list.map(loadOne)).then(() => ({ done, total, timedOut: [] }));
     if (!timeoutMs) return allPromise;
-    return Promise.race([allPromise, new Promise(r => setTimeout(r, timeoutMs))]);
+
+    return Promise.race([
+        allPromise,
+        new Promise(r => setTimeout(() => {
+            timedOutFlag = true;
+            const timedOut = Array.from(pending.keys());
+            timedOut.forEach(url => {
+                onItemDone?.(url, performance.now() - pending.get(url), 'timeout');
+            });
+            r({ done, total, timedOut });
+        }, timeoutMs))
+    ]);
 }
 
 function getMyUserIdStr() {
@@ -1092,7 +1200,10 @@ async function syncBootstrapInBackground(fullRender = false) {
                 return;
             }
             AppCache.setBootstrap(freshBoot);
-            if (freshBoot.user) applyBalanceSnapshot(freshBoot.user);
+            if (freshBoot.user) {
+            userData = freshBoot.user;
+            applyBalanceSnapshot(freshBoot.user);
+            }
             if (freshBoot.unread_notifications !== undefined) updateNotificationBadgeUI(freshBoot.unread_notifications);
             if (freshBoot.raffles) initDynamicRaffleSlider(freshBoot.raffles);
             if (freshBoot.auctions) initDynamicAuction(freshBoot.auctions);
@@ -1128,27 +1239,37 @@ async function syncBootstrapInBackground(fullRender = false) {
 
 async function main() {
     console.log("🚀 [MAIN] Старт инициализации");
-    if (window.isVk && !window.vkParams) await fetchVkParamsFromBridge();
+    if (window.isVk && !window.vkParams) {
+        await BootProfiler.track('VK Bridge config', fetchVkParamsFromBridge);
+    }
 
     let env = detectEnvironmentSync();
-    const statusPromise = checkSystemStatusFast();
+    const statusPromise = BootProfiler.track(
+        'GET /api/v1/status',
+        checkSystemStatusFast,
+        (s) => s ? `ver=${s.app_version || '-'}, maint=${Boolean(s.maintenance)}` : 'timeout/null'
+    );
 
     if (!env.isVkApp && typeof window.Telegram === 'undefined' && env.isTelegramApp) {
-        await new Promise(resolve => {
+        await BootProfiler.track('Резервная подгрузка Telegram SDK', () => new Promise(resolve => {
             const s = document.createElement('script');
             s.src = 'https://telegram.org/js/telegram-web-app.js';
             s.onload = s.onerror = resolve;
             document.head.appendChild(s);
             setTimeout(resolve, 2500);
-        });
+        }));
     }
 
     if (!env.isVkApp && window.Telegram?.WebApp && !window.Telegram.WebApp.initData && !env.savedInitData) {
+        const sdkStart = performance.now();
         try { window.Telegram.WebApp.ready(); } catch {}
         const maxAttempts = (window.Telegram.WebApp.platform && window.Telegram.WebApp.platform !== 'unknown') ? 25 : 4;
+        let tries = 0;
         for (let i = 0; i < maxAttempts && !window.Telegram.WebApp.initData; i++) {
+            tries++;
             await new Promise(r => setTimeout(r, 100));
         }
+        BootProfiler.record('Ожидание TG initData', sdkStart, performance.now(), `попыток: ${tries}/${maxAttempts}`);
     }
 
     env = detectEnvironmentSync();
@@ -1164,6 +1285,7 @@ async function main() {
 
     if (env.isVkApp && !window.vkParams) {
         dom.loaderOverlay?.classList.add('hidden');
+        BootProfiler.report('vk-no-params');
         return;
     }
 
@@ -1176,6 +1298,7 @@ async function main() {
         const hasWebToken = Boolean(isBrowserMode && AppCache.getRaw('tg_web_auth_token'));
         if (fastStatus?.maintenance && !hasWebToken) {
             showMaintenanceScreen();
+            BootProfiler.report('maintenance');
             return;
         }
         if (fastStatus?.app_version) {
@@ -1195,6 +1318,7 @@ async function main() {
         let isCached = false;
 
         if (cachedBootstrap && !cachedBootstrap.maintenance && cachedShop) {
+            const cacheRenderStart = performance.now();
             hideMaintenanceScreen();
             if (dom.loaderOverlay) {
                 dom.loaderOverlay.style.opacity = '0';
@@ -1211,7 +1335,10 @@ async function main() {
             isCached = true;
 
             const cacheAge = Date.now() - (cachedBootstrap._ts || 0);
+            BootProfiler.record('Рендер из кэша', cacheRenderStart, performance.now(), `возраст кэша: ${Math.round(cacheAge / 1000)}с`);
+
             if (cachedBootstrap._ts > 0 && cacheAge < CACHE_TTL_MS) {
+                BootProfiler.report('warm-cache');
                 loadGlobalStats();
                 checkAutoOpenShop();
                 syncBootstrapInBackground(false);
@@ -1226,15 +1353,20 @@ async function main() {
             updateLoading(10, 'Загрузка профиля...');
         }
 
-        // 3. Полная загрузка данных с сервера
+        // 3. Полная загрузка данных с сервера (каждый запрос замеряем отдельно)
         const [bootstrapData, shopData, statsData] = await Promise.all([
-            makeApiRequest('/api/v1/bootstrap', {}, 'POST', true),
-            makeApiRequest('/api/v1/shop/goods?category_id=2716312', {}, 'GET', true).catch(() => null),
-            makeApiRequest('/api/v1/stats/general', {}, 'GET', true).catch(() => null)
+            BootProfiler.track('POST /api/v1/bootstrap', () => makeApiRequest('/api/v1/bootstrap', {}, 'POST', true)),
+            BootProfiler.track(
+                'GET /api/v1/shop/goods',
+                () => makeApiRequest('/api/v1/shop/goods?category_id=2716312', {}, 'GET', true).catch(() => null),
+                (items) => Array.isArray(items) ? `товаров: ${items.length}` : 'null'
+            ),
+            BootProfiler.track('GET /api/v1/stats/general', () => makeApiRequest('/api/v1/stats/general', {}, 'GET', true).catch(() => null))
         ]);
 
         if (bootstrapData?.maintenance) {
             showMaintenanceScreen();
+            BootProfiler.report('maintenance');
             return;
         }
 
@@ -1244,25 +1376,28 @@ async function main() {
             const allImages = collectAllBootImages(bootstrapData, shopData);
 
             const fontsReady = document.fonts?.ready
-                ? Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 1500))])
+                ? BootProfiler.track('Шрифты (FontAwesome / UI)', () => Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 1500))]))
                 : Promise.resolve();
 
-            await Promise.all([
-                fontsReady,
-                preloadImages(allImages, {
+            const imagesReady = BootProfiler.track(
+                'Предзагрузка всех картинок',
+                () => preloadImages(allImages, {
                     timeoutMs: 8000,
+                    onItemDone: BootProfiler.addImageStat,
                     onProgress: (done, total) => {
                         const pct = 35 + Math.round((done / Math.max(1, total)) * 57);
                         updateLoading(pct, `Загрузка (${done}/${total}) ·`);
                     }
-                })
-            ]);
+                }),
+                (res) => `готово ${res?.done ?? 0}/${res?.total ?? allImages.length}` + (res?.timedOut?.length ? `, таймаут: ${res.timedOut.length}` : '')
+            );
 
+            await Promise.all([fontsReady, imagesReady]);
             updateLoading(95, 'Подготовка меню...');
         }
 
         // 5. Рендерим весь интерфейс целиком за закрытой шторкой
-        await applyBootstrapData(bootstrapData, shopData);
+        await BootProfiler.track('applyBootstrapData (рендер DOM)', () => applyBootstrapData(bootstrapData, shopData));
 
         if (statsData) {
             animateCounter('stat-cases-opened', statsData.total_cases || 0);
@@ -1281,8 +1416,11 @@ async function main() {
                 setTimeout(() => dom.loaderOverlay.classList.add('hidden'), 350);
             }
         }
+
+        BootProfiler.report(isCached ? 'stale-cache-refresh' : 'cold-start');
     } catch (e) {
         console.error("❌ [MAIN] КРИТИЧЕСКАЯ ОШИБКА:", e);
+        BootProfiler.report('error');
         if (dom.loaderOverlay) {
             dom.loaderOverlay.style.opacity = '0';
             setTimeout(() => dom.loaderOverlay.classList.add('hidden'), 300);
@@ -3292,7 +3430,7 @@ function renderItems(items) {
         }
 
         if (item.is_folder) {
-            el.innerHTML = `<div style="${innerWrapStyle}"><div class="item-title" style="position:absolute;top:-7px;left:50%;transform:translateX(-50%);width:max-content;font-size:13px;font-weight:800;color:#fff;text-align:center;white-space:nowrap;z-index:10;">${escapeHTML(cleanName)}</div><div class="item-image-wrapper" onclick="openFolder(${item.id})" style="width:100%;padding-top:100%;position:relative;background:transparent;cursor:pointer;"><img src="${safeImg}" class="item-image" onload="this.classList.add('loaded')" style="position:absolute;top:10%;left:10%;width:80%;height:80%;object-fit:contain;opacity:0;transition:opacity 0.3s;"></div><div class="item-info" style="padding:10px;display:flex;flex-direction:column;flex-grow:1;gap:4px;text-align:center;z-index:8;"><button class="action-btn btn-folder" onclick="openFolder(${item.id})" style="background:rgba(255,255,255,0.1);color:#fff;width:100%;height:34px;min-height:34px;margin-top:auto;border:none;border-radius:8px;font-weight:600;font-size:11px;">Открыть <i class="fa-solid fa-chevron-right" style="font-size:10px;margin-left:3px;"></i></button></div></div>`;
+            el.innerHTML = `<div style="${innerWrapStyle}"><div class="item-title" style="position:absolute;top:-7px;left:50%;transform:translateX(-50%);width:max-content;font-size:13px;font-weight:800;color:#fff;text-align:center;white-space:nowrap;z-index:10;">${escapeHTML(cleanName)}</div><div class="item-image-wrapper" onclick="openFolder(${item.id})" style="width:100%;padding-top:100%;position:relative;background:transparent;cursor:pointer;"><img src="${safeImg}" class="item-image loaded" style="position:absolute;top:10%;left:10%;width:80%;height:80%;object-fit:contain;transition:opacity 0.3s;"></div><div class="item-info" style="padding:10px;display:flex;flex-direction:column;flex-grow:1;gap:4px;text-align:center;z-index:8;"><button class="action-btn btn-folder" onclick="openFolder(${item.id})" style="background:rgba(255,255,255,0.1);color:#fff;width:100%;height:34px;min-height:34px;margin-top:auto;border:none;border-radius:8px;font-weight:600;font-size:11px;">Открыть <i class="fa-solid fa-chevron-right" style="font-size:10px;margin-left:3px;"></i></button></div></div>`;
         } else if (isCase) {
             let topBadgeHtml = '';
             let buttonHtml = '';
@@ -3328,7 +3466,7 @@ function renderItems(items) {
             }
 
             const contentsPrice = origPrice === 9999 ? 'null' : displayPrice;
-            el.innerHTML = `${topBadgeHtml}<div style="${innerWrapStyle}"><div class="item-title case-top-title" style="position:absolute;top:4px;left:50%;transform:translateX(-50%);z-index:1;white-space:nowrap;pointer-events:none;width:auto!important;max-width:95%!important;padding:2px 8px!important;font-weight:800;color:#fff;text-align:center;text-transform:uppercase;background:transparent!important;">${formatItemName(cleanName)}</div><div class="item-image-wrapper case-img-wrap" onclick="openCaseContents(event,'${safeName}',${contentsPrice})" style="background:transparent;padding-top:100%;"><div class="case-info-overlay" style="top:56%;padding-top:24px;background:linear-gradient(to bottom,rgba(0,0,0,0) 0px,rgba(0,0,0,0.65) 24px,rgba(0,0,0,0.9) 100%);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);-webkit-mask-image:linear-gradient(to bottom,transparent 0px,black 26px);mask-image:linear-gradient(to bottom,transparent 0px,black 26px);"><span>Посмотреть дроп</span></div><img src="${safeImg}" class="item-image case-zoom" onload="this.classList.add('loaded')" style="transform:scale(1.0) translateY(-23px) translateZ(0)!important;transform-origin:top center;border-radius:0!important;"></div><div class="item-info" style="padding:0 10px 10px 10px;flex-grow:1;position:relative;z-index:8;">${buttonHtml}</div></div>`;
+            el.innerHTML = `${topBadgeHtml}<div style="${innerWrapStyle}"><div class="item-title case-top-title" style="position:absolute;top:4px;left:50%;transform:translateX(-50%);z-index:1;white-space:nowrap;pointer-events:none;width:auto!important;max-width:95%!important;padding:2px 8px!important;font-weight:800;color:#fff;text-align:center;text-transform:uppercase;background:transparent!important;">${formatItemName(cleanName)}</div><div class="item-image-wrapper case-img-wrap" onclick="openCaseContents(event,'${safeName}',${contentsPrice})" style="background:transparent;padding-top:100%;"><div class="case-info-overlay" style="top:56%;padding-top:24px;background:linear-gradient(to bottom,rgba(0,0,0,0) 0px,rgba(0,0,0,0.65) 24px,rgba(0,0,0,0.9) 100%);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);-webkit-mask-image:linear-gradient(to bottom,transparent 0px,black 26px);mask-image:linear-gradient(to bottom,transparent 0px,black 26px);"><span>Посмотреть дроп</span></div><img src="${safeImg}" class="item-image case-zoom loaded" style="transform:scale(1.0) translateY(-23px) translateZ(0)!important;transform-origin:top center;border-radius:0!important;"></div><div class="item-info" style="padding:0 10px 10px 10px;flex-grow:1;position:relative;z-index:8;">${buttonHtml}</div></div>`;
         } else {
             const stockText = item.count === null ? '∞ шт.' : `${item.count} шт.`;
             let btnHtml = '';
@@ -3336,7 +3474,7 @@ function renderItems(items) {
             else if (!window.coinsPurchasesEnabled) btnHtml = `<button class="action-btn btn-disabled" onclick="customAlert('Покупки за монеты временно отключены 🛠')" style="background:rgba(255,255,255,0.05);color:rgba(255,255,255,0.3);width:100%;height:32px;margin-top:auto;border:none;border-radius:8px;font-weight:800;font-size:9px;display:flex;align-items:center;justify-content:center;gap:4px;"><i class="fa-solid fa-lock" style="font-size:9px;"></i> ОТКЛЮЧЕНО</button>`;
             else btnHtml = `<button class="action-btn btn-buy" onclick="buyItem(${item.id},${origPrice},'${safeName}','${safeImg}')" style="background:linear-gradient(135deg,#ffd700 0%,#ffaa00 100%);color:#000;box-shadow:0 2px 10px rgba(255,204,0,0.2);width:100%;height:32px;margin-top:auto;border:none;border-radius:8px;display:flex;align-items:center;justify-content:center;gap:2px;"><span style="font-size:13px;font-weight:900;margin-top:1px;">${displayPrice}</span><i class="fa-solid fa-coins" style="font-size:11px;color:#000!important;"></i></button>`;
 
-            el.innerHTML = `<div style="${innerWrapStyle}"><div class="item-title" style="position:absolute;top:4px;left:50%;transform:translateX(-50%);width:max-content;font-size:11px;font-weight:600;color:#fff;text-align:center;white-space:nowrap;z-index:10;">${formatItemName(cleanName)}</div><div class="item-image-wrapper" onclick="openCaseContents(event,'${safeName}')" style="width:100%;padding-top:100%;position:relative;background:transparent;cursor:pointer;"><img src="${safeImg}" class="item-image" onload="this.classList.add('loaded')" style="position:absolute;top:10%;left:10%;width:80%;height:80%;object-fit:contain;opacity:0;transition:opacity 0.3s;"></div><div class="item-info" style="padding:10px;display:flex;flex-direction:column;flex-grow:1;gap:4px;text-align:center;z-index:8;"><div class="item-meta" style="display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;margin-bottom:6px;"><div class="item-stock" style="color:#8E8E93;">${stockText}</div></div>${btnHtml}</div></div>`;
+            el.innerHTML = `<div style="${innerWrapStyle}"><div class="item-title" style="position:absolute;top:4px;left:50%;transform:translateX(-50%);width:max-content;font-size:11px;font-weight:600;color:#fff;text-align:center;white-space:nowrap;z-index:10;">${formatItemName(cleanName)}</div><div class="item-image-wrapper" onclick="openCaseContents(event,'${safeName}')" style="width:100%;padding-top:100%;position:relative;background:transparent;cursor:pointer;"><img src="${safeImg}" class="item-image loaded" style="position:absolute;top:10%;left:10%;width:80%;height:80%;object-fit:contain;transition:opacity 0.3s;"></div><div class="item-info" style="padding:10px;display:flex;flex-direction:column;flex-grow:1;gap:4px;text-align:center;z-index:8;"><div class="item-meta" style="display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;margin-bottom:6px;"><div class="item-stock" style="color:#8E8E93;">${stockText}</div></div>${btnHtml}</div></div>`;
         }
         fragment.appendChild(el);
     });
@@ -3371,7 +3509,7 @@ window.toggleSmartFilter = () => {
 async function validateUserTradeLink() {
     if (userData?.trade_link?.includes('partner=') && userData.trade_link.includes('token=')) return true;
     const loader = document.getElementById('purchase-loader');
-    if (loader) { loader.querySelector('.loader-text').innerText = 'Проверка профиля...'; loader.classList.add('active'); }
+    if (loader) { loader.querySelector('.loader-text').innerText = 'Проверка страницы...'; loader.classList.add('active'); }
     try {
         const res = await makeApiRequest('/api/v1/user/me', {}, 'POST', true);
         const tLink = res?.trade_link || '';
