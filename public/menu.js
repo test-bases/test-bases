@@ -1,7 +1,7 @@
 // ================================================================
 // ЧАСТЬ 1: ЯДРО (КЭШ, СРЕДА, API, ТЕХРЕЖИМ, HEARTBEAT, MAIN)
 // ================================================================
-const LOCAL_JS_VERSION = '2026.11.30-v2';
+const LOCAL_JS_VERSION = '2026.11.30-v3';
 const CACHE_TTL_MS = 120000;
 
 const AppCache = (() => {
@@ -4054,68 +4054,96 @@ window.openCaseIntroModal = function(caseName, casePriceCoins, forceOpen = false
 
     const cleanName = String(caseName || '').replace(/^(Кейс|Case)\s*\|\s*/i, '').trim();
     const titleText = intro.title || cleanName;
+    const showKicker = Boolean(intro.title && intro.title.trim().toLowerCase() !== cleanName.toLowerCase());
     const caseImg = meta?.replaced_image_url || meta?.image_url || '';
     const formattedBody = escapeHTML(intro.text).replace(/\n/g, '<br>');
     const totalSec = forceOpen ? 0 : Math.max(0, Number(intro.auto_close_sec) || 0);
 
-    const rawLink = String(intro.link_url || '').trim();
+    let rawLink = String(intro.link_url || '').trim();
+    if (rawLink && !/^https?:\/\//i.test(rawLink)) {
+        if (rawLink.startsWith('@')) rawLink = 'https://t.me/' + rawLink.slice(1);
+        else if (rawLink.includes('.') && !rawLink.includes(' ')) rawLink = 'https://' + rawLink;
+    }
     const hasLink = /^https?:\/\//i.test(rawLink);
+
     let linkBtnHtml = '';
     if (hasLink) {
         const low = rawLink.toLowerCase();
-        let icon = 'fa-solid fa-arrow-up-right-from-square', fallbackLabel = 'Перейти по ссылке', bg = 'rgba(255,255,255,0.08)', border = 'rgba(255,255,255,0.18)', color = '#fff';
+        let icon = 'fa-solid fa-link', fallbackLabel = 'Перейти', accent = '#e4e4e7', bg = 'rgba(255,255,255,0.07)', border = 'rgba(255,255,255,0.16)';
         if (low.includes('twitch.tv')) {
-            icon = 'fa-brands fa-twitch'; fallbackLabel = 'Открыть Twitch'; bg = 'rgba(145,70,255,0.22)'; border = 'rgba(145,70,255,0.55)'; color = '#d8b4fe';
+            icon = 'fa-brands fa-twitch'; fallbackLabel = 'Twitch'; accent = '#c084fc'; bg = 'rgba(145,70,255,0.16)'; border = 'rgba(168,85,247,0.42)';
         } else if (low.includes('t.me/') || low.includes('telegram.me/')) {
-            icon = 'fa-brands fa-telegram'; fallbackLabel = 'Открыть Telegram'; bg = 'rgba(42,171,238,0.2)'; border = 'rgba(42,171,238,0.5)'; color = '#7dd3fc';
+            icon = 'fa-brands fa-telegram'; fallbackLabel = 'Telegram'; accent = '#38bdf8'; bg = 'rgba(42,171,238,0.15)'; border = 'rgba(56,189,248,0.42)';
         } else if (low.includes('youtube.com') || low.includes('youtu.be')) {
-            icon = 'fa-brands fa-youtube'; fallbackLabel = 'Открыть YouTube'; bg = 'rgba(255,0,0,0.18)'; border = 'rgba(255,69,58,0.5)'; color = '#fca5a5';
+            icon = 'fa-brands fa-youtube'; fallbackLabel = 'YouTube'; accent = '#f87171'; bg = 'rgba(239,68,68,0.15)'; border = 'rgba(248,113,113,0.42)';
         } else if (low.includes('vk.com')) {
-            icon = 'fa-brands fa-vk'; fallbackLabel = 'Открыть VK'; bg = 'rgba(0,119,255,0.2)'; border = 'rgba(59,130,246,0.5)'; color = '#93c5fd';
+            icon = 'fa-brands fa-vk'; fallbackLabel = 'VK'; accent = '#60a5fa'; bg = 'rgba(59,130,246,0.15)'; border = 'rgba(96,165,250,0.42)';
         } else if (low.includes('steamcommunity.com')) {
-            icon = 'fa-brands fa-steam'; fallbackLabel = 'Профиль Steam'; bg = 'rgba(102,192,244,0.16)'; border = 'rgba(102,192,244,0.45)'; color = '#bae6fd';
+            icon = 'fa-brands fa-steam'; fallbackLabel = 'Steam'; accent = '#7dd3fc'; bg = 'rgba(56,189,248,0.14)'; border = 'rgba(125,211,252,0.4)';
         } else if (low.includes('tiktok.com')) {
-            icon = 'fa-brands fa-tiktok'; fallbackLabel = 'Открыть TikTok'; bg = 'rgba(255,255,255,0.1)'; border = 'rgba(255,255,255,0.28)'; color = '#fff';
+            icon = 'fa-brands fa-tiktok'; fallbackLabel = 'TikTok'; accent = '#f4f4f5'; bg = 'rgba(255,255,255,0.09)'; border = 'rgba(255,255,255,0.24)';
         }
         const label = intro.link_label || fallbackLabel;
-        linkBtnHtml = `<button type="button" id="ci-link-btn" class="ci-link-btn" style="background:${bg};border:1px solid ${border};color:${color};"><i class="${icon}"></i><span>${escapeHTML(label)}</span><i class="fa-solid fa-arrow-up-right-from-square" style="font-size:9px;opacity:0.75;"></i></button>`;
+        linkBtnHtml = `<button type="button" id="ci-link-btn" class="ci-link-pill" style="background:${bg};border:1px solid ${border};color:${accent};">
+            <i class="${icon}" style="font-size:12px;"></i>
+            <span style="color:#fff;">${escapeHTML(label)}</span>
+            <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:8.5px;opacity:0.65;"></i>
+        </button>`;
     }
 
     const overlay = document.createElement('div');
     overlay.id = 'case-intro-modal';
-    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(4,4,7,0.88);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);z-index:2147483645;display:flex;align-items:center;justify-content:center;padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px));box-sizing:border-box;opacity:0;transition:opacity 0.2s ease;';
+    overlay.className = 'ci-overlay';
 
     overlay.innerHTML = `<style>
-        @keyframes ciPop{0%{opacity:0;transform:scale(0.93) translateY(8px)}100%{opacity:1;transform:scale(1) translateY(0)}}
-        .ci-box{width:100%;max-width:330px;max-height:100%;display:flex;flex-direction:column;align-items:center;text-align:center;animation:ciPop 0.24s cubic-bezier(0.16,1,0.3,1) forwards;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;}
-        .ci-img{width:116px;height:116px;object-fit:contain;margin-bottom:8px;filter:drop-shadow(0 8px 20px rgba(0,0,0,0.65));flex-shrink:0;}
-        .ci-kicker{font-size:9px;font-weight:800;letter-spacing:0.8px;text-transform:uppercase;color:#fbbf24;margin-bottom:4px;flex-shrink:0;}
-        .ci-title{font-size:17px;font-weight:900;color:#fff;text-transform:uppercase;margin:0 0 12px;line-height:1.2;flex-shrink:0;}
-        .ci-text-card{width:100%;max-height:38vh;overflow-y:auto;-webkit-overflow-scrolling:touch;background:rgba(255,255,255,0.045);border:1px solid rgba(255,255,255,0.1);border-radius:14px;padding:13px 14px;margin-bottom:10px;font-size:12.5px;line-height:1.5;color:#e4e4e7;text-align:left;box-sizing:border-box;word-break:break-word;}
-        .ci-link-btn{width:100%;padding:10px 14px;border-radius:11px;margin-bottom:10px;font-size:11.5px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;flex-shrink:0;transition:transform 0.15s;}
-        .ci-link-btn:active{transform:scale(0.97);}
-        .ci-continue-btn{position:relative;overflow:hidden;width:100%;padding:12px 16px;border-radius:12px;background:linear-gradient(135deg,rgba(139,92,246,0.68) 0%,rgba(109,40,217,0.52) 100%);border:1px solid rgba(216,180,254,0.55);box-shadow:0 4px 18px rgba(124,58,237,0.38);color:#fff;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.4px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;flex-shrink:0;}
-        .ci-progress-bar{position:absolute;left:0;bottom:0;height:3px;width:100%;background:linear-gradient(90deg,#fbbf24,#d8b4fe);transform-origin:left center;transition:transform 0.1s linear;}
-        .ci-timer-pill{font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,0.32);color:#fbbf24;min-width:24px;text-align:center;}
-        .ci-pause-hint{font-size:9.5px;color:#71717a;margin-top:6px;min-height:13px;}
-        .ci-close-btn{background:transparent;border:none;color:#a1a1aa;font-size:11px;font-weight:600;padding:8px 16px;margin-top:2px;cursor:pointer;flex-shrink:0;}
+        @keyframes ciBgIn{0%{opacity:0}100%{opacity:1}}
+        @keyframes ciHeroIn{0%{opacity:0;transform:scale(0.76) translateY(22px);filter:blur(8px)}100%{opacity:1;transform:scale(1) translateY(0);filter:blur(0)}}
+        @keyframes ciFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+        @keyframes ciAuraPulse{0%,100%{opacity:0.48;transform:translate(-50%,-50%) scale(0.95)}50%{opacity:0.82;transform:translate(-50%,-50%) scale(1.08)}}
+        @keyframes ciFadeUp{0%{opacity:0;transform:translateY(14px)}100%{opacity:1;transform:translateY(0)}}
+        .ci-overlay{position:fixed;inset:0;z-index:2147483645;display:flex;align-items:center;justify-content:center;padding:calc(18px + env(safe-area-inset-top,0px)) 18px calc(18px + env(safe-area-inset-bottom,0px));box-sizing:border-box;background:radial-gradient(circle at 50% 24%,rgba(251,191,36,0.14) 0%,rgba(12,12,18,0.92) 52%,rgba(4,4,7,0.97) 100%);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);animation:ciBgIn 0.28s ease-out forwards;transition:opacity 0.22s ease;}
+        .ci-overlay.is-closing{opacity:0;}
+        .ci-overlay.is-closing .ci-box{transform:scale(0.95) translateY(8px);opacity:0;transition:all 0.2s ease;}
+        .ci-box{width:100%;max-width:340px;max-height:100%;display:flex;flex-direction:column;align-items:center;text-align:center;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;}
+        .ci-hero{position:relative;display:flex;align-items:center;justify-content:center;margin-bottom:6px;flex-shrink:0;}
+        .ci-aura{position:absolute;top:52%;left:50%;width:190px;height:190px;border-radius:50%;background:radial-gradient(circle,rgba(251,191,36,0.34) 0%,rgba(168,85,247,0.16) 45%,transparent 72%);filter:blur(20px);pointer-events:none;animation:ciAuraPulse 4.2s ease-in-out infinite;}
+        .ci-img{position:relative;z-index:2;width:clamp(170px,52vw,220px);height:clamp(170px,52vw,220px);max-height:30vh;object-fit:contain;filter:drop-shadow(0 16px 28px rgba(0,0,0,0.78));opacity:0;animation:ciHeroIn 0.58s cubic-bezier(0.16,1,0.3,1) 0.04s forwards,ciFloat 4.6s ease-in-out 0.65s infinite;}
+        .ci-kicker{font-size:9px;font-weight:800;letter-spacing:1.3px;text-transform:uppercase;color:#fbbf24;background:rgba(251,191,36,0.09);border:1px solid rgba(251,191,36,0.26);padding:3px 10px;border-radius:999px;margin-bottom:6px;flex-shrink:0;opacity:0;animation:ciFadeUp 0.42s cubic-bezier(0.16,1,0.3,1) 0.14s forwards;}
+        .ci-title{font-size:20px;font-weight:900;letter-spacing:-0.2px;margin:0 0 12px;line-height:1.15;flex-shrink:0;background:linear-gradient(180deg,#ffffff 0%,#d4d4d8 100%);-webkit-background-clip:text;color:transparent;opacity:0;animation:ciFadeUp 0.44s cubic-bezier(0.16,1,0.3,1) 0.2s forwards;}
+        .ci-text-card{width:100%;max-height:30vh;overflow-y:auto;-webkit-overflow-scrolling:touch;background:linear-gradient(180deg,rgba(255,255,255,0.055) 0%,rgba(255,255,255,0.02) 100%);border:1px solid rgba(255,255,255,0.09);border-top-color:rgba(255,255,255,0.16);border-radius:16px;padding:13px 15px;margin-bottom:14px;font-size:12.5px;line-height:1.58;color:#e4e4e7;text-align:left;box-sizing:border-box;word-break:break-word;box-shadow:0 12px 30px rgba(0,0,0,0.38);opacity:0;animation:ciFadeUp 0.46s cubic-bezier(0.16,1,0.3,1) 0.27s forwards;}
+        .ci-text-card::-webkit-scrollbar{width:3px;}
+        .ci-text-card::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.18);border-radius:3px;}
+        .ci-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;width:100%;flex-shrink:0;opacity:0;animation:ciFadeUp 0.46s cubic-bezier(0.16,1,0.3,1) 0.35s forwards;}
+        .ci-link-pill{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:8px 14px;border-radius:999px;font-size:11px;font-weight:700;cursor:pointer;transition:transform 0.15s ease,filter 0.15s ease;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}
+        .ci-link-pill:active{transform:scale(0.95);}
+        .ci-continue-pill{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:8px 18px;border-radius:999px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);color:#fff;font-size:11px;font-weight:700;letter-spacing:0.2px;cursor:pointer;transition:transform 0.15s ease,background 0.15s ease;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}
+        .ci-continue-pill:active{transform:scale(0.95);}
+        .ci-continue-fill{position:absolute;inset:0;background:linear-gradient(90deg,rgba(251,191,36,0.22) 0%,rgba(168,85,247,0.28) 100%);transform-origin:left center;transition:transform 0.1s linear;pointer-events:none;}
+        .ci-continue-inner{position:relative;z-index:2;display:inline-flex;align-items:center;gap:6px;}
+        .ci-timer-val{font-size:10px;font-weight:800;font-variant-numeric:tabular-nums;color:#fbbf24;opacity:0.95;}
+        .ci-pause-hint{font-size:9px;color:#71717a;margin-top:8px;min-height:12px;opacity:0;animation:ciFadeUp 0.46s ease 0.42s forwards;}
+        .ci-close-btn{background:transparent;border:none;color:#71717a;font-size:10.5px;font-weight:600;padding:6px 14px;margin-top:2px;cursor:pointer;flex-shrink:0;opacity:0;animation:ciFadeUp 0.46s ease 0.45s forwards;}
     </style>
     <div class="ci-box">
-        ${caseImg ? `<img src="${escapeHTML(caseImg)}" class="ci-img" alt="">` : ''}
-        <div class="ci-kicker">${escapeHTML(cleanName)}</div>
+        ${caseImg ? `<div class="ci-hero"><div class="ci-aura"></div><img src="${escapeHTML(caseImg)}" class="ci-img" alt=""></div>` : ''}
+        ${showKicker ? `<div class="ci-kicker">${escapeHTML(cleanName)}</div>` : ''}
         <div class="ci-title">${escapeHTML(titleText)}</div>
         <div class="ci-text-card" id="ci-text-card">${formattedBody}</div>
-        ${linkBtnHtml}
-        <button type="button" id="ci-continue-btn" class="ci-continue-btn">
-            <span>${forceOpen ? 'Вернуться к дропу' : 'Продолжить'}</span>
-            ${totalSec > 0 ? `<span class="ci-timer-pill" id="ci-timer-pill">${totalSec}с</span><div class="ci-progress-bar" id="ci-progress-bar"></div>` : '<i class="fa-solid fa-arrow-right" style="font-size:11px;"></i>'}
-        </button>
-        <div class="ci-pause-hint" id="ci-pause-hint">${totalSec > 0 ? 'Нажми на текст, чтобы поставить таймер на паузу' : ''}</div>
+        <div class="ci-actions">
+            ${linkBtnHtml}
+            <button type="button" id="ci-continue-btn" class="ci-continue-pill">
+                ${totalSec > 0 ? '<div class="ci-continue-fill" id="ci-progress-bar"></div>' : ''}
+                <span class="ci-continue-inner">
+                    <span>${forceOpen ? 'Вернуться к дропу' : 'Продолжить'}</span>
+                    ${totalSec > 0 ? `<span class="ci-timer-val" id="ci-timer-pill">${totalSec}с</span>` : '<i class="fa-solid fa-chevron-right" style="font-size:9px;opacity:0.75;"></i>'}
+                </span>
+            </button>
+        </div>
+        <div class="ci-pause-hint" id="ci-pause-hint">${totalSec > 0 ? 'Тапни по тексту для паузы' : ''}</div>
         <button type="button" id="ci-close-btn" class="ci-close-btn">Закрыть</button>
     </div>`;
 
     document.body.appendChild(overlay);
-    requestAnimationFrame(() => { overlay.style.opacity = '1'; });
 
     let timerId = null;
     let remainingMs = totalSec * 1000;
@@ -4127,9 +4155,9 @@ window.openCaseIntroModal = function(caseName, casePriceCoins, forceOpen = false
         if (isClosed) return;
         isClosed = true;
         if (timerId) clearInterval(timerId);
-        overlay.style.opacity = '0';
+        overlay.classList.add('is-closing');
         unlockAppScroll();
-        setTimeout(() => overlay.remove(), 180);
+        setTimeout(() => overlay.remove(), 220);
     };
 
     const proceedToDrop = () => {
@@ -4150,7 +4178,7 @@ window.openCaseIntroModal = function(caseName, casePriceCoins, forceOpen = false
         if (totalSec <= 0 || isPaused) return;
         isPaused = true;
         const hint = overlay.querySelector('#ci-pause-hint');
-        if (hint) hint.textContent = 'Таймер на паузе — нажми «Продолжить», когда дочитаешь';
+        if (hint) hint.textContent = 'Таймер на паузе';
         const pill = overlay.querySelector('#ci-timer-pill');
         if (pill) pill.innerHTML = '<i class="fa-solid fa-pause" style="font-size:8px;"></i>';
     };
