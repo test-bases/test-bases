@@ -2948,7 +2948,10 @@
             syncBodyScrollLock();
         }
 
-        const text = forceClear ? '' : (document.getElementById('intro-text-inp').value || '').trim();
+        async function saveCaseIntro(forceClear = false) {
+            if (!editingIntroCaseTag) return;
+            const targetTag = editingIntroCaseTag;
+            const text = forceClear ? '' : (document.getElementById('intro-text-inp').value || '').trim();
             const title = forceClear ? '' : (document.getElementById('intro-title-inp').value || '').trim();
             const linkUrl = forceClear ? '' : (document.getElementById('intro-link-url-inp').value || '').trim();
             const linkLabel = forceClear ? '' : (document.getElementById('intro-link-label-inp').value || '').trim();
