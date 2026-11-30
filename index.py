@@ -24095,15 +24095,15 @@ class ShopCategoryRequest(BaseModel):
 # 🔥 ИЗМЕНЕНО: @app.post заменен на @app.get
 @app.get("/api/v1/shop/goods")
 async def get_bott_goods_proxy(
-    response: Response,             
-    category_id: int = Query(...),  
+    response: Response,
+    category_id: int = Query(...),
     supabase: httpx.AsyncClient = Depends(get_supabase_client)
 ):
-    # 🔥 МАГИЯ VERCEL: Включаем Edge-кэш на 60 секунд. 
+    # 🔥 МАГИЯ VERCEL: Включаем Edge-кэш на 60 секунд.
     response.headers["Cache-Control"] = "public, s-maxage=60, stale-while-revalidate=120"
 
     current_time = time.time()
-    
+
     # 1. Читаем из ОЗУ
     if category_id in RAM_SHOP_CACHE:
         cache_entry = RAM_SHOP_CACHE[category_id]
@@ -24122,8 +24122,25 @@ async def get_bott_goods_proxy(
 
     if db_data:
         row = db_data[0]
-        # Отдаем вообще ВСЕ товары. Фронтенд сам скроет то, что is_secret == True
         cached_goods = row.get("data") or []
+        if isinstance(cached_goods, str):
+            cached_goods = json.loads(cached_goods)
+
+    # 2.5. Подмешиваем категории и порядок из settings для витрины кейсов
+    if cached_goods and category_id == CASES_CATEGORY_ID:
+        cfg = await _load_case_categories_async(supabase)
+        enriched = []
+        for item in cached_goods:
+            if not isinstance(item, dict) or item.get("is_folder"):
+                enriched.append(item)
+                continue
+            cat = _resolve_case_category(item.get("name", ""), item.get("price", 0), cfg)
+            new_item = dict(item)
+            new_item["ui_category_id"] = int(cat["id"])
+            new_item["ui_category_name"] = cat["name"]
+            new_item["ui_category_order"] = int(cat.get("sort_order", 100))
+            enriched.append(new_item)
+        cached_goods = enriched
 
     # 3. Сохраняем в ОЗУ для следующих быстрых запросов
     if cached_goods:
@@ -24136,6 +24153,111 @@ async def get_bott_goods_proxy(
     
 RAM_SHOP_CACHE = {}
 RAM_CACHE_TTL = 600  # 10 минут
+
+CASE_CATEGORIES_SETTING_KEY = "case_categories_config"
+
+DEFAULT_CASE_CATEGORIES_CONFIG = {
+    "categories": [
+        {"id": 1, "name": "Основные кейсы", "sort_order": 10, "system_key": "regular"},
+        {"id": 2, "name": "Купонные кейсы", "sort_order": 20, "system_key": "coupon"},
+    ],
+    "links": {}
+}
+
+
+def _normalize_categories_config(raw) -> dict:
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except Exception:
+            raw = None
+
+    if not isinstance(raw, dict) or not raw.get("categories"):
+        return {
+            "categories": [dict(c) for c in DEFAULT_CASE_CATEGORIES_CONFIG["categories"]],
+            "links": {}
+        }
+
+    cats = sorted(
+        [dict(c) for c in raw.get("categories", []) if isinstance(c, dict) and c.get("id") is not None],
+        key=lambda c: (int(c.get("sort_order", 100)), int(c.get("id", 0)))
+    )
+    if not cats:
+        cats = [dict(c) for c in DEFAULT_CASE_CATEGORIES_CONFIG["categories"]]
+
+    raw_links = raw.get("links") if isinstance(raw.get("links"), dict) else {}
+    links = {}
+    for k, v in raw_links.items():
+        try:
+            links[str(k)] = int(v)
+        except (TypeError, ValueError):
+            continue
+
+    return {"categories": cats, "links": links}
+
+
+def _load_case_categories_sync() -> dict:
+    try:
+        res = supabase.table("settings").select("value").eq("key", CASE_CATEGORIES_SETTING_KEY).execute()
+        if res.data:
+            return _normalize_categories_config(res.data[0].get("value"))
+    except Exception as e:
+        logging.error(f"[CASE_CATS] Ошибка чтения settings: {e}")
+    return _normalize_categories_config(None)
+
+
+def _save_case_categories_sync(cfg: dict) -> dict:
+    clean_cfg = _normalize_categories_config(cfg)
+    supabase.table("settings").upsert(
+        {"key": CASE_CATEGORIES_SETTING_KEY, "value": clean_cfg},
+        on_conflict="key"
+    ).execute()
+    RAM_SHOP_CACHE.pop(CASES_CATEGORY_ID, None)
+    return clean_cfg
+
+
+async def _load_case_categories_async(sb: httpx.AsyncClient) -> dict:
+    try:
+        resp = await sb.get(
+            "/settings",
+            params={"key": f"eq.{CASE_CATEGORIES_SETTING_KEY}", "select": "value"}
+        )
+        rows = resp.json() if resp.status_code == 200 else []
+        if rows:
+            return _normalize_categories_config(rows[0].get("value"))
+    except Exception as e:
+        logging.error(f"[CASE_CATS] Ошибка async-чтения settings: {e}")
+    return _normalize_categories_config(None)
+
+
+def _resolve_case_category(case_name: str, price, cfg: dict) -> dict:
+    categories = cfg.get("categories") or []
+    links_map = cfg.get("links") or {}
+    key = _norm_case_name(case_name or "")
+    cat_by_id = {int(c["id"]): c for c in categories}
+
+    linked_id = links_map.get(key)
+    if linked_id is not None and int(linked_id) in cat_by_id:
+        return cat_by_id[int(linked_id)]
+
+    try:
+        is_coupon_price = float(price or 0) == 9999
+    except (TypeError, ValueError):
+        is_coupon_price = False
+
+    target_sys = "coupon" if is_coupon_price else "regular"
+    for c in categories:
+        if c.get("system_key") == target_sys:
+            return c
+
+    if categories:
+        return categories[-1] if is_coupon_price else categories[0]
+
+    return {
+        "id": -2 if is_coupon_price else -1,
+        "name": "Купонные кейсы" if is_coupon_price else "Основные кейсы",
+        "sort_order": 9999 if is_coupon_price else 9998
+    }
 
 
 CASES_CATEGORY_ID = 2716312
@@ -36350,9 +36472,12 @@ async def admin_get_case_tags(request: Request):
             if tag:
                 tags[tag] = tags.get(tag, 0) + 1
 
-        cache_res = supabase.table("shop_cache").select("data").eq("category_id", 2716312).execute()
+        cache_res = supabase.table("shop_cache").select("data").eq("category_id", CASES_CATEGORY_ID).execute()
+        cfg = _load_case_categories_sync()
+
         secret_keys = set()
         image_map = {}
+        price_map = {}
 
         if cache_res.data:
             shop_data = cache_res.data[0].get("data", [])
@@ -36367,19 +36492,141 @@ async def admin_get_case_tags(request: Request):
                     secret_keys.add(key)
                 if item.get("image_url"):
                     image_map[key] = item["image_url"]
+                price_map[key] = item.get("price", 0)
 
-        result = [
-            {
+        result = []
+        for k, v in tags.items():
+            norm_k = _norm_case_name(k)
+            price_val = price_map.get(norm_k, 0)
+            cat = _resolve_case_category(k, price_val, cfg)
+            result.append({
                 "name": k,
                 "count": v,
-                "is_secret": _norm_case_name(k) in secret_keys,
-                "image_url": image_map.get(_norm_case_name(k), "")
-            }
-            for k, v in tags.items()
-        ]
+                "is_secret": norm_k in secret_keys,
+                "image_url": image_map.get(norm_k, ""),
+                "price": price_val,
+                "category_id": int(cat["id"]),
+                "category_name": cat["name"]
+            })
         return result
     except Exception as e:
         print(f"List Tags Error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/v1/admin/cases/categories/list")
+async def admin_list_case_categories(request: Request):
+    try:
+        cfg = _load_case_categories_sync()
+        return cfg["categories"]
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/v1/admin/cases/categories/save")
+async def admin_save_case_category(request: Request):
+    try:
+        data = await request.json()
+        cat_id = data.get("id")
+        name = (data.get("name") or "").strip()
+        if not name:
+            raise HTTPException(status_code=400, detail="Название категории не может быть пустым")
+
+        cfg = _load_case_categories_sync()
+        cats = cfg["categories"]
+        saved_cat = None
+
+        if cat_id is not None:
+            target_id = int(cat_id)
+            for c in cats:
+                if int(c["id"]) == target_id:
+                    c["name"] = name
+                    saved_cat = c
+                    break
+            if not saved_cat:
+                raise HTTPException(status_code=404, detail="Категория не найдена")
+        else:
+            next_id = max((int(c["id"]) for c in cats), default=0) + 1
+            max_order = max((int(c.get("sort_order", 0)) for c in cats), default=0)
+            saved_cat = {"id": next_id, "name": name, "sort_order": max_order + 10}
+            cats.append(saved_cat)
+
+        _save_case_categories_sync(cfg)
+        return {"status": "ok", "category": saved_cat}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/v1/admin/cases/categories/reorder")
+async def admin_reorder_case_categories(request: Request):
+    try:
+        data = await request.json()
+        ordered_ids = [int(cid) for cid in (data.get("ordered_ids") or [])]
+
+        cfg = _load_case_categories_sync()
+        by_id = {int(c["id"]): c for c in cfg["categories"]}
+
+        reordered = []
+        for cid in ordered_ids:
+            if cid in by_id:
+                reordered.append(by_id.pop(cid))
+        reordered.extend(by_id.values())
+
+        for idx, c in enumerate(reordered):
+            c["sort_order"] = (idx + 1) * 10
+
+        cfg["categories"] = reordered
+        _save_case_categories_sync(cfg)
+        return {"status": "ok"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/v1/admin/cases/categories/delete")
+async def admin_delete_case_category(request: Request):
+    try:
+        data = await request.json()
+        cat_id = int(data.get("id"))
+
+        cfg = _load_case_categories_sync()
+        if len(cfg["categories"]) <= 1:
+            raise HTTPException(status_code=400, detail="Нельзя удалить последнюю категорию")
+
+        cfg["categories"] = [c for c in cfg["categories"] if int(c["id"]) != cat_id]
+        cfg["links"] = {k: v for k, v in cfg["links"].items() if int(v) != cat_id}
+
+        _save_case_categories_sync(cfg)
+        return {"status": "ok"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/v1/admin/cases/set_category")
+async def admin_set_case_category(request: Request):
+    try:
+        data = await request.json()
+        case_name = (data.get("case_name") or "").strip()
+        category_id = data.get("category_id")
+        if not case_name or category_id is None:
+            raise HTTPException(status_code=400, detail="Не указан кейс или категория")
+
+        cfg = _load_case_categories_sync()
+        valid_ids = {int(c["id"]) for c in cfg["categories"]}
+        target_cat_id = int(category_id)
+        if target_cat_id not in valid_ids:
+            raise HTTPException(status_code=404, detail="Категория не найдена")
+
+        case_key = _norm_case_name(case_name)
+        cfg["links"][case_key] = target_cat_id
+
+        _save_case_categories_sync(cfg)
+        return {"status": "ok", "case_key": case_key, "category_id": target_cat_id}
+    except HTTPException:
+        raise
+    except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 
