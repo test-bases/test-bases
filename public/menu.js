@@ -1,7 +1,7 @@
 // ================================================================
 // ЧАСТЬ 1: ЯДРО (КЭШ, СРЕДА, API, ТЕХРЕЖИМ, HEARTBEAT, MAIN)
 // ================================================================
-const LOCAL_JS_VERSION = '2026.11.30-v6';
+const LOCAL_JS_VERSION = '2026.11.30-v7';
 const CACHE_TTL_MS = 120000;
 
 const AppCache = (() => {
@@ -3549,7 +3549,7 @@ function renderItems(items) {
         fragment.appendChild(h);
     };
 
-    const innerWrapStyle = 'position:relative;width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden;border-radius:12px;padding-top:40px;flex-grow:1;';
+    const innerWrapStyle = 'position:relative;width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden;border-radius:12px;padding-top:24px;flex-grow:1;';
 
     items.forEach(item => {
         const el = document.createElement('div');
@@ -3576,7 +3576,7 @@ function renderItems(items) {
         if (!item.is_folder) {
             if (isTopGroup) {
                 if (!freeHdr) {
-                    appendSectionHeader('Бесплатное открытие', '20px 0 25px 0', true);
+                    appendSectionHeader('Бесплатное открытие', '18px 0 16px 0', true);
                     freeHdr = true;
                 }
             } else {
@@ -3584,7 +3584,7 @@ function renderItems(items) {
                 const catKey = String(item.ui_category_id ?? catName);
                 if (catKey !== lastCatKey) {
                     const isFirstHeader = !toggleAdded;
-                    appendSectionHeader(escapeHTML(catName), isFirstHeader ? '25px 0 15px 0' : '20px 0 15px 0', isFirstHeader);
+                    appendSectionHeader(escapeHTML(catName), isFirstHeader ? '22px 0 4px 0' : '14px 0 4px 0', isFirstHeader);
                     lastCatKey = catKey;
                 }
             }
@@ -3627,7 +3627,7 @@ function renderItems(items) {
             }
 
             const contentsPrice = origPrice === 9999 ? 'null' : displayPrice;
-            el.innerHTML = `${topBadgeHtml}<div style="${innerWrapStyle}"><div class="item-title case-top-title" style="position:absolute;top:4px;left:50%;transform:translateX(-50%);z-index:1;white-space:nowrap;pointer-events:none;width:auto!important;max-width:95%!important;padding:2px 8px!important;font-weight:800;color:#fff;text-align:center;text-transform:uppercase;background:transparent!important;">${formatItemName(cleanName)}</div><div class="item-image-wrapper case-img-wrap" onclick="openCaseContents(event,'${safeName}',${contentsPrice})" style="background:transparent;padding-top:100%;"><div class="case-info-overlay" style="top:56%;padding-top:24px;background:linear-gradient(to bottom,rgba(0,0,0,0) 0px,rgba(0,0,0,0.65) 24px,rgba(0,0,0,0.9) 100%);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);-webkit-mask-image:linear-gradient(to bottom,transparent 0px,black 26px);mask-image:linear-gradient(to bottom,transparent 0px,black 26px);"><span>Посмотреть дроп</span></div><img src="${safeImg}" class="item-image case-zoom loaded" style="transform:scale(1.0) translateY(-23px) translateZ(0)!important;transform-origin:top center;border-radius:0!important;"></div><div class="item-info" style="padding:0 10px 10px 10px;flex-grow:1;position:relative;z-index:8;">${buttonHtml}</div></div>`;
+            el.innerHTML = `${topBadgeHtml}<div style="${innerWrapStyle}"><div class="item-title case-top-title" style="position:absolute;top:4px;left:50%;transform:translateX(-50%);z-index:1;white-space:nowrap;pointer-events:none;width:auto!important;max-width:95%!important;padding:2px 8px!important;font-weight:800;color:#fff;text-align:center;text-transform:uppercase;background:transparent!important;">${formatItemName(cleanName)}</div><div class="item-image-wrapper case-img-wrap" onclick="openCaseContents(event,'${safeName}',${contentsPrice})" style="background:transparent;padding-top:100%;"><div class="case-info-overlay" style="top:56%;padding-top:24px;background:linear-gradient(to bottom,rgba(0,0,0,0) 0px,rgba(0,0,0,0.65) 24px,rgba(0,0,0,0.9) 100%);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);-webkit-mask-image:linear-gradient(to bottom,transparent 0px,black 26px);mask-image:linear-gradient(to bottom,transparent 0px,black 26px);"><span>Посмотреть дроп</span></div><img src="${safeImg}" class="item-image case-zoom loaded" style="transform:scale(1.0) translateY(-12px) translateZ(0)!important;transform-origin:top center;border-radius:0!important;"></div><div class="item-info" style="padding:0 10px 10px 10px;flex-grow:1;position:relative;z-index:8;">${buttonHtml}</div></div>`;
         } else {
             const stockText = item.count === null ? '∞ шт.' : `${item.count} шт.`;
             let btnHtml = '';
