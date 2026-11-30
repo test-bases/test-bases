@@ -2948,13 +2948,12 @@ function checkMatrixEvent(matrixData, welcomeConfig) {
 
     const overlay = document.createElement('div');
     overlay.id = 'matrix-event-modal';
-    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(4,4,7,0.88);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);z-index:2147483646;display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box;animation:wlOverlayFade 0.16s ease-out forwards;';
-    overlay.innerHTML = `<style>
+        overlay.style.cssText = 'position:fixed;inset:0;background:rgba(4,4,7,0.88);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);z-index:2147483646;display:flex;align-items:center;justify-content:center;padding:calc(10px + env(safe-area-inset-top, 0px)) 12px calc(10px + env(safe-area-inset-bottom, 0px));box-sizing:border-box;animation:wlOverlayFade 0.16s ease-out forwards;';    overlay.innerHTML = `<style>
         @keyframes wlOverlayFade{0%{opacity:0}100%{opacity:1}}
         @keyframes wlModalPop{0%{opacity:0;transform:scale3d(0.92,0.92,1) translate3d(0,8px,0)}100%{opacity:1;transform:scale3d(1,1,1) translate3d(0,0,0)}}
         @keyframes wlCardPop{0%{opacity:0;transform:translateY(8px)}100%{opacity:1;transform:translateY(0)}}
         @keyframes wlCaseUpgrade{0%{transform:scale(0.8);opacity:0.3}60%{transform:scale(1.08);opacity:1}100%{transform:scale(1);opacity:1}}
-        .wl-modal-box{width:92%;max-width:320px;text-align:center;display:flex;flex-direction:column;align-items:center;max-height:88vh;overflow:hidden;animation:wlModalPop 0.22s cubic-bezier(0.16,1,0.3,1) forwards;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;}
+        .wl-modal-box{width:92%;max-width:320px;text-align:center;display:flex;flex-direction:column;align-items:center;max-height:100%;overflow:hidden;animation:wlModalPop 0.22s cubic-bezier(0.16,1,0.3,1) forwards;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;}
         .wl-admin-pill{flex-shrink:0;display:inline-flex;align-items:center;padding:2.5px 9px;border-radius:999px;font-size:8.5px;font-weight:800;letter-spacing:0.6px;color:#fbbf24;background:rgba(251,191,36,0.1);border:1px solid rgba(251,191,36,0.38);margin-bottom:6px;text-transform:uppercase;}
         .wl-head{flex-shrink:0;font-size:14.5px;font-weight:900;letter-spacing:-0.2px;color:#fff;margin:0 0 6px;line-height:1.15;text-transform:uppercase;text-shadow:0 2px 8px rgba(0,0,0,0.9);}
         .wl-case-showcase{flex-shrink:0;display:flex;flex-direction:column;align-items:center;justify-content:center;margin-bottom:8px;}
@@ -2963,7 +2962,10 @@ function checkMatrixEvent(matrixData, welcomeConfig) {
         .wl-case-img.pop{animation:wlCaseUpgrade 0.4s cubic-bezier(0.16,1,0.3,1);}
         .wl-case-name-pill{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:rgba(251,191,36,0.08);border:1px solid rgba(251,191,36,0.28);font-size:8.5px;font-weight:700;color:#fbbf24;}
         .wl-subtitle{flex-shrink:0;font-size:9.5px;font-weight:600;color:#a1a1aa;margin:0 0 10px;line-height:1.35;}
-        #wl-tasks-list{flex:1 1 auto;min-height:0;width:100%;display:flex;flex-direction:column;gap:6px;overflow-y:auto;padding:0 1px 6px;-webkit-overflow-scrolling:touch;}
+        #wl-tasks-list{flex:1 1 auto;min-height:0;width:100%;display:flex;flex-direction:column;gap:6px;overflow-y:auto;padding:0 4px 12px 1px;box-sizing:border-box;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,0.18) transparent;}
+        #wl-tasks-list::-webkit-scrollbar{width:3px;}
+        #wl-tasks-list::-webkit-scrollbar-track{background:transparent;}
+        #wl-tasks-list::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.18);border-radius:3px;}
         .wl-section-head{display:flex;align-items:center;justify-content:space-between;padding:3px 2px 1px;}
         .wl-section-title{display:inline-flex;align-items:center;gap:5px;font-size:8.5px;font-weight:800;text-transform:uppercase;letter-spacing:0.55px;color:#a1a1aa;}
         .wl-section-tag{font-size:8px;font-weight:700;color:#a1a1aa;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.08);padding:1.5px 6px;border-radius:5px;}
@@ -2992,7 +2994,7 @@ function checkMatrixEvent(matrixData, welcomeConfig) {
         .wl-pill-btn.is-extra-btn{background:linear-gradient(135deg,rgba(251,191,36,0.28) 0%,rgba(217,119,6,0.18) 100%);border-color:rgba(251,191,36,0.45);color:#fde68a;}
         .wl-pill-btn.step-verify{background:linear-gradient(135deg,rgba(139,92,246,0.72) 0%,rgba(109,40,217,0.55) 100%);border-color:rgba(216,180,254,0.68);color:#fff;}
         .wl-pill-btn.step-done{background:linear-gradient(135deg,rgba(52,199,89,0.28) 0%,rgba(16,185,129,0.16) 100%);border-color:rgba(74,222,128,0.48);color:#4ade80;cursor:default;}
-        .wl-footer-actions{flex-shrink:0;width:100%;margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.08);display:flex;flex-direction:column;align-items:center;gap:6px;}
+        .wl-footer-actions{flex-shrink:0;width:100%;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.08);display:flex;flex-direction:column;align-items:center;gap:6px;}
         .wl-btn-claim{width:100%;padding:10.5px 14px;border-radius:10px;background:linear-gradient(135deg,rgba(139,92,246,0.58) 0%,rgba(109,40,217,0.42) 100%);border:1px solid rgba(216,180,254,0.58);box-shadow:0 4px 16px rgba(124,58,237,0.38);color:#fff;font-size:11px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;}
         .wl-btn-claim.is-locked{opacity:0.38;filter:grayscale(70%);box-shadow:none;}
         .wl-btn-close{background:transparent;border:none;color:#a1a1aa;font-size:10.5px;font-weight:600;padding:6px 14px;cursor:pointer;}
