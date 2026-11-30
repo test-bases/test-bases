@@ -24167,6 +24167,18 @@ DEFAULT_CASE_CATEGORIES_CONFIG = {
     "intros": {}
 }
 
+def _sanitize_intro_url(raw_url: str) -> str:
+    url = str(raw_url or "").strip()[:300]
+    if not url:
+        return ""
+    if not url.lower().startswith(("http://", "https://")):
+        if "." in url and " " not in url and not url.lower().startswith("javascript:"):
+            url = "https://" + url
+        else:
+            return ""
+    return url
+
+
 def _get_case_intro(case_name: str, cfg: dict):
     intros = cfg.get("intros") if isinstance(cfg, dict) else None
     if not isinstance(intros, dict):
@@ -24180,10 +24192,11 @@ def _get_case_intro(case_name: str, cfg: dict):
     return {
         "title": str(raw.get("title") or "").strip(),
         "text": text,
+        "link_url": _sanitize_intro_url(raw.get("link_url") or ""),
+        "link_label": str(raw.get("link_label") or "").strip()[:60],
         "auto_close_sec": max(0, min(120, int(raw.get("auto_close_sec") or 0))),
         "once_per_session": bool(raw.get("once_per_session", True))
     }
-
 
 def _normalize_categories_config(raw) -> dict:
     if isinstance(raw, str):
@@ -40114,3 +40127,4 @@ async def serve_spa_and_static(full_path: str):
 
     # 4. Если ничего не нашли — отдаем главную
     return FileResponse(TEMPLATES_DIR / "index.html")
+
