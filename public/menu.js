@@ -3611,8 +3611,7 @@ function renderItems(items) {
                     const bypassTag = bypassCount > 0
                         ? `<div style="font-size:7px;font-weight:800;color:#FFD700;text-transform:uppercase;background:rgba(20,20,20,0.95);padding:2px 5px;border-radius:4px;border:1px solid rgba(255,215,0,0.4);line-height:1;display:flex;align-items:center;gap:3px;box-shadow:0 2px 6px rgba(0,0,0,0.7);"><i class="fa-solid fa-bolt" style="font-size:6px;"></i> ${bypassCount === ownedCount ? 'БЕЗ УСЛОВИЙ' : `${bypassCount} БЕЗ УСЛОВИЙ`}</div>`
                         : '';
-                    topBadgeHtml = `<div style="position:relative;z-index:10;display:flex;flex-direction:column;align-items:center;gap:3px;margin-bottom:4px;white-space:nowrap;"><div style="font-size:8px;font-weight:900;color:#34c759;text-transform:uppercase;text-shadow:0 1px 4px #000,0 0 8px rgba(0,0,0,0.9);">Доступно: ${ownedCount} шт</div>${bypassTag}</div>`;
-                }
+topBadgeHtml = `<div style="position:relative;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-height:30px;gap:3px;margin-bottom:4px;white-space:nowrap;"><div style="font-size:8px;font-weight:900;color:#34c759;text-transform:uppercase;text-shadow:0 1px 4px #000,0 0 8px rgba(0,0,0,0.9);">Доступно: ${ownedCount} шт</div>${bypassTag}</div>`;                }
 
                 if (isFreeItem) {
                     buttonHtml = `<div class="case-buttons-container" style="display:flex;width:100%;align-items:center;justify-content:center;"><button class="action-btn rfl-free-btn" onclick="openCase(${item.id},${origPrice},'${safeName}','${safeImg}','coins')"><i class="fa-solid fa-bolt rfl-free-bolt"></i><span class="rfl-free-col" style="display:flex;flex-direction:column;gap:3px;transform:translateY(-1.5px);"><span class="rfl-free-top">Открыть</span><span class="rfl-free-main">Бесплатно</span></span></button></div>`;
