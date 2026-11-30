@@ -3677,33 +3677,34 @@ function ensureShopScrollHintStyles() {
     style.textContent = `
         @keyframes hlHintBounce {
             0%, 100% { transform: translateY(0); }
-            50% { transform: translateY(3px); }
+            50% { transform: translateY(2px); }
         }
         #shop-scroll-hint {
             position: fixed;
-            right: 14px;
-            bottom: calc(env(safe-area-inset-bottom, 16px) + 88px);
+            right: 12px;
+            bottom: calc(env(safe-area-inset-bottom, 16px) + 84px);
             z-index: 9000;
             display: inline-flex;
             align-items: center;
-            gap: 6px;
-            padding: 7px 12px;
+            gap: 4px;
+            padding: 4px 8px;
             border-radius: 999px;
-            background: rgba(18, 18, 24, 0.86);
-            border: 1px solid rgba(251, 191, 36, 0.38);
-            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
+            background: rgba(18, 18, 24, 0.84);
+            border: 1px solid rgba(251, 191, 36, 0.35);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
             color: #f4f4f5;
-            font-size: 10px;
+            font-size: 8px;
+            line-height: 1;
             font-weight: 800;
-            letter-spacing: 0.35px;
+            letter-spacing: 0.3px;
             text-transform: uppercase;
             cursor: pointer;
             opacity: 0;
-            transform: translateY(14px) scale(0.95);
+            transform: translateY(10px) scale(0.95);
             pointer-events: none;
-            transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+            transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
             user-select: none;
             -webkit-tap-highlight-color: transparent;
         }
@@ -3717,7 +3718,7 @@ function ensureShopScrollHintStyles() {
         }
         #shop-scroll-hint .hl-hint-ico {
             color: #fbbf24;
-            font-size: 10px;
+            font-size: 7.5px;
             animation: hlHintBounce 1.6s ease-in-out infinite;
         }
     `;
