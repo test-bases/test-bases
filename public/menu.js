@@ -1,7 +1,7 @@
 // ================================================================
 // ЧАСТЬ 1: ЯДРО (КЭШ, СРЕДА, API, ТЕХРЕЖИМ, HEARTBEAT, MAIN)
 // ================================================================
-const LOCAL_JS_VERSION = '2026.11.30-v1';
+const LOCAL_JS_VERSION = '2026.11.30-v2';
 const CACHE_TTL_MS = 120000;
 
 const AppCache = (() => {
@@ -1656,7 +1656,7 @@ function updateShopTile(status) {
 }
 
 document.body.addEventListener('touchmove', (e) => {
-    const isScrollable = e.target.closest('.main-content-scrollable, .modal-content, .case-contents-grid, .custom-confirm-box, #wl-tasks-list, .rfl-upg-box');
+    const isScrollable = e.target.closest('.main-content-scrollable, .modal-content, .case-contents-grid, .custom-confirm-box, #wl-tasks-list, .rfl-upg-box, .ci-text-card');
     if (!isScrollable && e.cancelable) e.preventDefault();
 }, { passive: false });
 
@@ -3238,23 +3238,31 @@ function checkMatrixEvent(matrixData, welcomeConfig) {
         const remaining = Math.max(1, nextTier.min_extra - completedExtra.size);
         const remWord = declOfNum(remaining, ['задание', 'задания', 'заданий']);
         const nextImg = getCaseImageUrl(nextTier);
+        const curClean = String(curTier.case_name || '').replace(/^(Кейс|Case)\s*\|\s*/i, '').trim();
+        const nextClean = String(nextTier.case_name || '').replace(/^(Кейс|Case)\s*\|\s*/i, '').trim();
 
         const visualHtml = nextImg
-            ? `<img src="${escapeHTML(nextImg)}" style="max-height:86px;max-width:145px;object-fit:contain;margin-bottom:8px;filter:drop-shadow(0 6px 16px rgba(251,191,36,0.35));" alt="">`
-            : `<div style="font-size:28px;margin-bottom:8px;line-height:1;"><i class="fa-solid fa-arrow-trend-up" style="color:#fbbf24;filter:drop-shadow(0 0 10px rgba(251,191,36,0.5));"></i></div>`;
+            ? `<img src="${escapeHTML(nextImg)}" style="max-height:138px;max-width:210px;object-fit:contain;margin-bottom:10px;filter:drop-shadow(0 8px 22px rgba(251,191,36,0.38));" alt="">`
+            : `<div style="font-size:36px;margin-bottom:10px;line-height:1;"><i class="fa-solid fa-arrow-trend-up" style="color:#fbbf24;filter:drop-shadow(0 0 10px rgba(251,191,36,0.5));"></i></div>`;
 
         const dlg = document.createElement('div');
         dlg.id = 'wl-skip-warn-overlay';
         dlg.style.cssText = 'position:fixed;inset:0;background:rgba(4,4,7,0.88);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box;animation:wlOverlayFade 0.16s ease-out forwards;';
-        dlg.innerHTML = `<div style="width:88%;max-width:295px;text-align:center;animation:wlModalPop 0.22s cubic-bezier(0.16,1,0.3,1) forwards;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;">
+        dlg.innerHTML = `<div style="width:90%;max-width:310px;text-align:center;animation:wlModalPop 0.22s cubic-bezier(0.16,1,0.3,1) forwards;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;">
             ${visualHtml}
-            <div style="font-size:14.5px;font-weight:800;color:#fff;margin-bottom:6px;">Погоди, кейс можно улучшить!</div>
-            <div style="font-size:11px;color:#f4f4f5;line-height:1.45;margin-bottom:16px;">Ты пропустил бонусные задания! Выполни ещё <b style="color:#fbbf24;">${remaining} ${remWord}</b> — и вместо «${escapeHTML(curTier.case_name)}» заберёшь <b style="color:#fbbf24;">${escapeHTML(nextTier.case_name)}</b>.</div>
-            <button id="wl-go-extra-btn" style="width:100%;padding:10px 14px;border-radius:10px;background:linear-gradient(135deg,rgba(251,191,36,0.94) 0%,rgba(245,158,11,0.9) 100%);border:1px solid rgba(254,240,138,0.65);color:#000;font-size:11px;font-weight:800;cursor:pointer;margin-bottom:8px;display:inline-flex;align-items:center;justify-content:center;gap:6px;">
+            <div style="font-size:16px;font-weight:900;color:#fff;margin-bottom:8px;line-height:1.2;">Погоди, кейс можно улучшить!</div>
+            <div style="font-size:11.5px;color:#e4e4e7;line-height:1.45;margin-bottom:18px;">
+                <div style="margin-bottom:8px;">Ты пропустил бонусные задания!</div>
+                <div>
+                    Выполни ещё <b style="color:#fbbf24;white-space:nowrap;">${remaining}&nbsp;${remWord}</b> и вместо<br>
+                    <span style="color:#fff;font-weight:700;white-space:nowrap;">«${escapeHTML(curClean)}»</span> заберёшь кейс <b style="color:#fbbf24;white-space:nowrap;">«${escapeHTML(nextClean)}»</b>.
+                </div>
+            </div>
+            <button id="wl-go-extra-btn" style="width:100%;padding:11px 14px;border-radius:11px;background:linear-gradient(135deg,rgba(251,191,36,0.94) 0%,rgba(245,158,11,0.9) 100%);border:1px solid rgba(254,240,138,0.65);color:#000;font-size:11.5px;font-weight:800;cursor:pointer;margin-bottom:8px;display:inline-flex;align-items:center;justify-content:center;gap:6px;">
                 <i class="fa-solid fa-bolt"></i> Выполнить и улучшить кейс
             </button>
-            <button id="wl-force-claim-btn" style="width:100%;padding:9px 14px;border-radius:10px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#a1a1aa;font-size:10.5px;font-weight:600;cursor:pointer;">
-                Забрать «${escapeHTML(curTier.case_name)}» без улучшений
+            <button id="wl-force-claim-btn" style="width:100%;padding:9.5px 14px;border-radius:11px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#a1a1aa;font-size:10.5px;font-weight:600;cursor:pointer;">
+                Забрать «${escapeHTML(curClean)}» без улучшений
             </button>
         </div>`;
 
@@ -3995,9 +4003,213 @@ window.sellForTickets = function(itemId, price) {
 };
 
 window._caseContentsReqId = 0;
+window._caseContentsPrefetch = null;
 
-window.openCaseContents = async function(event, caseName, casePriceCoins) {
+function findShopCaseMeta(caseName) {
+    const target = String(caseName || '').trim().toLowerCase();
+    if (!target) return null;
+    const sources = [
+        ...(itemsCache[window.currentCategoryId || 2716312] || []),
+        ...Object.values(AppCache.getShopAll()).flat()
+    ];
+    return sources.find(it => String(it?.name || '').trim().toLowerCase() === target) || null;
+}
+
+function getIntroSeenKey(caseName) {
+    return 'hl_case_intro_seen_' + String(caseName || '').trim().toLowerCase();
+}
+
+function prefetchCaseContentsData(caseName) {
+    const key = String(caseName || '').trim().toLowerCase();
+    if (window._caseContentsPrefetch?.key === key && (Date.now() - window._caseContentsPrefetch.ts) < 60000) {
+        return window._caseContentsPrefetch.promise;
+    }
+    const promise = (async () => {
+        const data = await makeApiRequest(`/api/v1/shop/case_contents?case_name=${encodeURIComponent(caseName)}`, {}, 'GET', true);
+        if (!Array.isArray(data)) return [];
+        data.sort((a, b) => (parseFloat(b.price_rub) || 0) - (parseFloat(a.price_rub) || 0));
+        const imgUrls = data.map(item => formatInspectImgUrl(item.image_url)).filter(Boolean);
+        await preloadImages(imgUrls, { timeoutMs: 5000, referrerPolicy: 'no-referrer' });
+        return data;
+    })();
+    window._caseContentsPrefetch = { key, ts: Date.now(), promise };
+    promise.catch(() => {
+        if (window._caseContentsPrefetch?.key === key) window._caseContentsPrefetch = null;
+    });
+    return promise;
+}
+
+window.openCaseIntroModal = function(caseName, casePriceCoins, forceOpen = false) {
+    const meta = findShopCaseMeta(caseName);
+    const intro = meta?.ui_intro;
+    if (!intro || !intro.text) {
+        if (!forceOpen) window.openCaseContents(null, caseName, casePriceCoins, true);
+        return;
+    }
+
+    document.getElementById('case-intro-modal')?.remove();
+    lockAppScroll();
+
+    if (!forceOpen) prefetchCaseContentsData(caseName);
+
+    const cleanName = String(caseName || '').replace(/^(Кейс|Case)\s*\|\s*/i, '').trim();
+    const titleText = intro.title || cleanName;
+    const caseImg = meta?.replaced_image_url || meta?.image_url || '';
+    const formattedBody = escapeHTML(intro.text).replace(/\n/g, '<br>');
+    const totalSec = forceOpen ? 0 : Math.max(0, Number(intro.auto_close_sec) || 0);
+
+    const rawLink = String(intro.link_url || '').trim();
+    const hasLink = /^https?:\/\//i.test(rawLink);
+    let linkBtnHtml = '';
+    if (hasLink) {
+        const low = rawLink.toLowerCase();
+        let icon = 'fa-solid fa-arrow-up-right-from-square', fallbackLabel = 'Перейти по ссылке', bg = 'rgba(255,255,255,0.08)', border = 'rgba(255,255,255,0.18)', color = '#fff';
+        if (low.includes('twitch.tv')) {
+            icon = 'fa-brands fa-twitch'; fallbackLabel = 'Открыть Twitch'; bg = 'rgba(145,70,255,0.22)'; border = 'rgba(145,70,255,0.55)'; color = '#d8b4fe';
+        } else if (low.includes('t.me/') || low.includes('telegram.me/')) {
+            icon = 'fa-brands fa-telegram'; fallbackLabel = 'Открыть Telegram'; bg = 'rgba(42,171,238,0.2)'; border = 'rgba(42,171,238,0.5)'; color = '#7dd3fc';
+        } else if (low.includes('youtube.com') || low.includes('youtu.be')) {
+            icon = 'fa-brands fa-youtube'; fallbackLabel = 'Открыть YouTube'; bg = 'rgba(255,0,0,0.18)'; border = 'rgba(255,69,58,0.5)'; color = '#fca5a5';
+        } else if (low.includes('vk.com')) {
+            icon = 'fa-brands fa-vk'; fallbackLabel = 'Открыть VK'; bg = 'rgba(0,119,255,0.2)'; border = 'rgba(59,130,246,0.5)'; color = '#93c5fd';
+        } else if (low.includes('steamcommunity.com')) {
+            icon = 'fa-brands fa-steam'; fallbackLabel = 'Профиль Steam'; bg = 'rgba(102,192,244,0.16)'; border = 'rgba(102,192,244,0.45)'; color = '#bae6fd';
+        } else if (low.includes('tiktok.com')) {
+            icon = 'fa-brands fa-tiktok'; fallbackLabel = 'Открыть TikTok'; bg = 'rgba(255,255,255,0.1)'; border = 'rgba(255,255,255,0.28)'; color = '#fff';
+        }
+        const label = intro.link_label || fallbackLabel;
+        linkBtnHtml = `<button type="button" id="ci-link-btn" class="ci-link-btn" style="background:${bg};border:1px solid ${border};color:${color};"><i class="${icon}"></i><span>${escapeHTML(label)}</span><i class="fa-solid fa-arrow-up-right-from-square" style="font-size:9px;opacity:0.75;"></i></button>`;
+    }
+
+    const overlay = document.createElement('div');
+    overlay.id = 'case-intro-modal';
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(4,4,7,0.88);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);z-index:2147483645;display:flex;align-items:center;justify-content:center;padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px));box-sizing:border-box;opacity:0;transition:opacity 0.2s ease;';
+
+    overlay.innerHTML = `<style>
+        @keyframes ciPop{0%{opacity:0;transform:scale(0.93) translateY(8px)}100%{opacity:1;transform:scale(1) translateY(0)}}
+        .ci-box{width:100%;max-width:330px;max-height:100%;display:flex;flex-direction:column;align-items:center;text-align:center;animation:ciPop 0.24s cubic-bezier(0.16,1,0.3,1) forwards;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;}
+        .ci-img{width:116px;height:116px;object-fit:contain;margin-bottom:8px;filter:drop-shadow(0 8px 20px rgba(0,0,0,0.65));flex-shrink:0;}
+        .ci-kicker{font-size:9px;font-weight:800;letter-spacing:0.8px;text-transform:uppercase;color:#fbbf24;margin-bottom:4px;flex-shrink:0;}
+        .ci-title{font-size:17px;font-weight:900;color:#fff;text-transform:uppercase;margin:0 0 12px;line-height:1.2;flex-shrink:0;}
+        .ci-text-card{width:100%;max-height:38vh;overflow-y:auto;-webkit-overflow-scrolling:touch;background:rgba(255,255,255,0.045);border:1px solid rgba(255,255,255,0.1);border-radius:14px;padding:13px 14px;margin-bottom:10px;font-size:12.5px;line-height:1.5;color:#e4e4e7;text-align:left;box-sizing:border-box;word-break:break-word;}
+        .ci-link-btn{width:100%;padding:10px 14px;border-radius:11px;margin-bottom:10px;font-size:11.5px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;flex-shrink:0;transition:transform 0.15s;}
+        .ci-link-btn:active{transform:scale(0.97);}
+        .ci-continue-btn{position:relative;overflow:hidden;width:100%;padding:12px 16px;border-radius:12px;background:linear-gradient(135deg,rgba(139,92,246,0.68) 0%,rgba(109,40,217,0.52) 100%);border:1px solid rgba(216,180,254,0.55);box-shadow:0 4px 18px rgba(124,58,237,0.38);color:#fff;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.4px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;flex-shrink:0;}
+        .ci-progress-bar{position:absolute;left:0;bottom:0;height:3px;width:100%;background:linear-gradient(90deg,#fbbf24,#d8b4fe);transform-origin:left center;transition:transform 0.1s linear;}
+        .ci-timer-pill{font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,0.32);color:#fbbf24;min-width:24px;text-align:center;}
+        .ci-pause-hint{font-size:9.5px;color:#71717a;margin-top:6px;min-height:13px;}
+        .ci-close-btn{background:transparent;border:none;color:#a1a1aa;font-size:11px;font-weight:600;padding:8px 16px;margin-top:2px;cursor:pointer;flex-shrink:0;}
+    </style>
+    <div class="ci-box">
+        ${caseImg ? `<img src="${escapeHTML(caseImg)}" class="ci-img" alt="">` : ''}
+        <div class="ci-kicker">${escapeHTML(cleanName)}</div>
+        <div class="ci-title">${escapeHTML(titleText)}</div>
+        <div class="ci-text-card" id="ci-text-card">${formattedBody}</div>
+        ${linkBtnHtml}
+        <button type="button" id="ci-continue-btn" class="ci-continue-btn">
+            <span>${forceOpen ? 'Вернуться к дропу' : 'Продолжить'}</span>
+            ${totalSec > 0 ? `<span class="ci-timer-pill" id="ci-timer-pill">${totalSec}с</span><div class="ci-progress-bar" id="ci-progress-bar"></div>` : '<i class="fa-solid fa-arrow-right" style="font-size:11px;"></i>'}
+        </button>
+        <div class="ci-pause-hint" id="ci-pause-hint">${totalSec > 0 ? 'Нажми на текст, чтобы поставить таймер на паузу' : ''}</div>
+        <button type="button" id="ci-close-btn" class="ci-close-btn">Закрыть</button>
+    </div>`;
+
+    document.body.appendChild(overlay);
+    requestAnimationFrame(() => { overlay.style.opacity = '1'; });
+
+    let timerId = null;
+    let remainingMs = totalSec * 1000;
+    let lastTick = performance.now();
+    let isPaused = false;
+    let isClosed = false;
+
+    const cleanup = () => {
+        if (isClosed) return;
+        isClosed = true;
+        if (timerId) clearInterval(timerId);
+        overlay.style.opacity = '0';
+        unlockAppScroll();
+        setTimeout(() => overlay.remove(), 180);
+    };
+
+    const proceedToDrop = () => {
+        if (isClosed) return;
+        if (forceOpen) {
+            cleanup();
+            return;
+        }
+        if (intro.once_per_session) {
+            AppCache.setRaw(getIntroSeenKey(caseName), 'true', 'session');
+        }
+        cleanup();
+        window.Telegram?.WebApp?.HapticFeedback?.impactOccurred?.('light');
+        window.openCaseContents(null, caseName, casePriceCoins, true);
+    };
+
+    const pauseTimer = () => {
+        if (totalSec <= 0 || isPaused) return;
+        isPaused = true;
+        const hint = overlay.querySelector('#ci-pause-hint');
+        if (hint) hint.textContent = 'Таймер на паузе — нажми «Продолжить», когда дочитаешь';
+        const pill = overlay.querySelector('#ci-timer-pill');
+        if (pill) pill.innerHTML = '<i class="fa-solid fa-pause" style="font-size:8px;"></i>';
+    };
+
+    const textCard = overlay.querySelector('#ci-text-card');
+    textCard?.addEventListener('click', pauseTimer);
+    textCard?.addEventListener('scroll', pauseTimer, { passive: true });
+
+    overlay.querySelector('#ci-link-btn')?.addEventListener('click', () => {
+        pauseTimer();
+        window.Telegram?.WebApp?.HapticFeedback?.impactOccurred?.('light');
+        if ((rawLink.toLowerCase().includes('t.me/') || rawLink.toLowerCase().includes('telegram.me/')) && window.Telegram?.WebApp?.openTelegramLink) {
+            Telegram.WebApp.openTelegramLink(rawLink);
+        } else if (window.Telegram?.WebApp?.openLink) {
+            Telegram.WebApp.openLink(rawLink);
+        } else {
+            window.open(rawLink, '_blank');
+        }
+    });
+
+    overlay.querySelector('#ci-continue-btn').onclick = proceedToDrop;
+    overlay.querySelector('#ci-close-btn').onclick = cleanup;
+    overlay.onclick = (e) => { if (e.target === overlay) cleanup(); };
+
+    if (totalSec > 0) {
+        const pill = overlay.querySelector('#ci-timer-pill');
+        const bar = overlay.querySelector('#ci-progress-bar');
+        timerId = setInterval(() => {
+            if (isPaused || isClosed) {
+                lastTick = performance.now();
+                return;
+            }
+            const now = performance.now();
+            remainingMs -= (now - lastTick);
+            lastTick = now;
+
+            if (remainingMs <= 0) {
+                proceedToDrop();
+                return;
+            }
+            if (pill) pill.textContent = Math.ceil(remainingMs / 1000) + 'с';
+            if (bar) bar.style.transform = `scaleX(${Math.max(0, remainingMs / (totalSec * 1000))})`;
+        }, 100);
+    }
+};
+
+window.openCaseContents = async function(event, caseName, casePriceCoins, skipIntro = false) {
     event?.stopPropagation();
+
+    const meta = findShopCaseMeta(caseName);
+    const intro = meta?.ui_intro;
+    if (!skipIntro && intro && intro.text) {
+        const alreadySeen = intro.once_per_session && AppCache.getRaw(getIntroSeenKey(caseName), 'session') === 'true';
+        if (!alreadySeen) {
+            window.openCaseIntroModal(caseName, casePriceCoins, false);
+            return;
+        }
+    }
+
     const modal = document.getElementById('case-contents-modal');
     const list = document.getElementById('case-items-list');
     const loader = document.getElementById('contents-loader');
@@ -4018,22 +4230,26 @@ window.openCaseContents = async function(event, caseName, casePriceCoins) {
     if (statsBlock) { statsBlock.innerHTML = ''; statsBlock.style.display = 'none'; }
 
     try {
-        const data = await makeApiRequest(`/api/v1/shop/case_contents?case_name=${encodeURIComponent(caseName)}`, {}, 'GET', true);
-        if (reqId !== window._caseContentsReqId || modal?.classList.contains('hidden')) return;
-
-        data.sort((a, b) => (parseFloat(b.price_rub) || 0) - (parseFloat(a.price_rub) || 0));
-
-        // Предзагружаем и декодируем все картинки до показа сетки (с таймаутом 5с на случай лага Steam CDN)
-        const imgUrls = data.map(item => formatInspectImgUrl(item.image_url)).filter(Boolean);
-        await preloadImages(imgUrls, {
-            timeoutMs: 5000,
-            referrerPolicy: 'no-referrer',
-            onProgress: (loaded, total) => {
-                if (reqId === window._caseContentsReqId && loaderText && total > 0) {
-                    loaderText.textContent = `Загрузка скинов (${loaded}/${total})...`;
+        const key = String(caseName || '').trim().toLowerCase();
+        let data;
+        if (window._caseContentsPrefetch?.key === key && (Date.now() - window._caseContentsPrefetch.ts) < 60000) {
+            data = await window._caseContentsPrefetch.promise;
+        } else {
+            data = await makeApiRequest(`/api/v1/shop/case_contents?case_name=${encodeURIComponent(caseName)}`, {}, 'GET', true);
+            if (reqId !== window._caseContentsReqId || modal?.classList.contains('hidden')) return;
+            if (!Array.isArray(data)) data = [];
+            data.sort((a, b) => (parseFloat(b.price_rub) || 0) - (parseFloat(a.price_rub) || 0));
+            const imgUrls = data.map(item => formatInspectImgUrl(item.image_url)).filter(Boolean);
+            await preloadImages(imgUrls, {
+                timeoutMs: 5000,
+                referrerPolicy: 'no-referrer',
+                onProgress: (loaded, total) => {
+                    if (reqId === window._caseContentsReqId && loaderText && total > 0) {
+                        loaderText.textContent = `Загрузка скинов (${loaded}/${total})...`;
+                    }
                 }
-            }
-        });
+            });
+        }
 
         if (reqId !== window._caseContentsReqId || modal?.classList.contains('hidden')) return;
 
@@ -4052,12 +4268,19 @@ window.openCaseContents = async function(event, caseName, casePriceCoins) {
             ? `<div class="rfl-stat-val" style="color:${profitChance > 15 ? '#4ade80' : '#fbbf24'};">${profitChance}%</div>`
             : `<div class="rfl-stat-val" style="color:#a1a1aa;">--</div>`;
 
+        const safeCaseJs = String(caseName || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        const safePriceArg = casePriceCoins ? casePriceCoins : 'null';
+        const introReopenBtn = (intro && intro.text)
+            ? `<button type="button" onclick="openCaseIntroModal('${safeCaseJs}',${safePriceArg},true)" style="width:100%;margin-top:8px;padding:7px 10px;border-radius:9px;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.35);color:#7dd3fc;font-size:10.5px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;"><i class="fa-solid fa-quote-left" style="font-size:9.5px;"></i> О кейсе</button>`
+            : '';
+
         statsBlock.innerHTML = `<div class="rfl-stats-card">
             <div class="rfl-stats-row">
                 <div class="rfl-stat-col"><div class="rfl-stat-lbl">Шанс на хороший скин</div>${chanceHtml}</div>
                 <div class="rfl-stat-divider"></div>
                 <div class="rfl-stat-col"><div class="rfl-stat-lbl">Цена кейса</div><div class="rfl-stat-val" style="color:#fff;">${priceHtml}</div></div>
             </div>
+            ${introReopenBtn}
             <div class="rfl-faq-box">
                 <div class="rfl-faq-head" onclick="toggleCaseFaq()"><span><i class="fa-solid fa-circle-info" style="color:#d8b4fe;margin-right:5px;"></i>Важно знать</span><i id="case-faq-icon" class="fa-solid fa-chevron-down" style="color:#a1a1aa;font-size:9px;transition:transform 0.2s;"></i></div>
                 <div id="case-faq-content" class="rfl-faq-body" style="display:none;">
