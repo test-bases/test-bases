@@ -3665,6 +3665,9 @@ window.openCase = async function(id, price, name, imageUrl, currency = 'coins', 
 
             const pool = (Array.isArray(contentsResp) && contentsResp.length) ? contentsResp : [{ name: 'Mystery Item', image_url: imageUrl, rarity: 'common' }];
             const winner = resData.winner || { name: 'Ошибка', image_url: imageUrl, rarity: 'common' };
+
+            await preloadRouletteSkins(pool, winner, loader?.querySelector('.loader-text'));
+
             const strip = Array.from({ length: 80 }, () => pool[Math.floor(Math.random() * pool.length)]);
             strip[60] = winner;
 
@@ -3698,6 +3701,23 @@ window.openCase = async function(id, price, name, imageUrl, currency = 'coins', 
         }
     };
 };
+
+async function preloadRouletteSkins(pool, winner, loaderTextEl) {
+    const urls = Array.from(new Set(
+        [...(pool || []), winner]
+            .map(i => formatInspectImgUrl(i?.image_url))
+            .filter(Boolean)
+    ));
+    if (!urls.length) return;
+    if (loaderTextEl) loaderTextEl.innerText = `Загрузка скинов (0/${urls.length})...`;
+    await preloadImages(urls, {
+        timeoutMs: 4000,
+        referrerPolicy: 'no-referrer',
+        onProgress: (done, total) => {
+            if (loaderTextEl) loaderTextEl.innerText = `Загрузка скинов (${done}/${total})...`;
+        }
+    });
+}
 
 function launchRoulette(items, winner, extraMessages, lacky, rawCaseName, maxLacky = 5, isFreeOpen = false, oldLacky = 0) {
     const modal = document.getElementById('r-modal');
@@ -3737,7 +3757,7 @@ function launchRoulette(items, winner, extraMessages, lacky, rawCaseName, maxLac
     track.innerHTML = items.map(item => {
         const r = (item.rarity || 'common').toLowerCase();
         const rClass = r.includes('gold') ? 'r-gold' : r.includes('red') || r.includes('ancient') ? 'r-red' : r.includes('pink') || r.includes('legendary') ? 'r-pink' : r.includes('purple') || r.includes('mythical') ? 'r-purple' : r.includes('blue') || r.includes('rare') ? 'r-blue' : 'r-common';
-        return `<div class="r-card ${rClass}"><img src="${item.image_url}"><div class="r-card-name">${escapeHTML((item.name || '').split('|').pop().trim())}</div></div>`;
+        return `<div class="r-card ${rClass}"><img src="${formatInspectImgUrl(item.image_url)}" referrerpolicy="no-referrer"><div class="r-card-name">${escapeHTML((item.name || '').split('|').pop().trim())}</div></div>`;
     }).join('');
 
     setTimeout(() => {
@@ -3765,8 +3785,7 @@ function launchRoulette(items, winner, extraMessages, lacky, rawCaseName, maxLac
             const condHtml = isNoCond ? '' : `<div style="font-size:11px;color:#8e8e93;margin-bottom:2px;text-align:center;">${escapeHTML(formatCaseSkinWearRu(winner.condition || 'FN', winner.name))}</div>`;
             const winPrice = winner.price_rub || winner.price || 0;
 
-            winScreen.innerHTML = `<h2 style="color:#ffcc00;margin-bottom:10px;text-transform:uppercase;text-shadow:0 0 20px rgba(255,215,0,0.5);">ВЫПАЛО!</h2><img src="${winner.image_url}" class="win-img"><h3 style="color:#fff;margin-top:15px;margin-bottom:2px;font-weight:700;">${escapeHTML((winner.name || '').split('|').pop().trim())}</h3>${condHtml}<div style="font-size:12px;color:#cbd5e0;font-weight:500;margin-bottom:20px;text-align:center;">${winPrice} <i class="fa-solid fa-coins" style="color:#ffd700;font-size:10px;"></i></div><button class="action-btn btn-buy" style="width:220px;height:48px;font-size:14px;margin-bottom:10px;" onclick="claimItem(${winner.id})">ЗАБРАТЬ В STEAM</button><button class="action-btn" style="background:linear-gradient(135deg,#6a11cb,#2575fc);color:#fff;width:220px;height:44px;margin-bottom:15px;" onclick="sellForTickets(${winner.id},${winner.price || 0})">ПРОДАТЬ ЗА ${winner.price || 0} 🎟️</button><button class="action-btn btn-secondary-action" style="width:220px;" onclick="closeRoulette()">Закрыть</button>`;
-            winScreen.style.display = 'flex';
+winScreen.innerHTML = `<h2 style="color:#ffcc00;margin-bottom:10px;text-transform:uppercase;text-shadow:0 0 20px rgba(255,215,0,0.5);">ВЫПАЛО!</h2><img src="${formatInspectImgUrl(winner.image_url)}" class="win-img" referrerpolicy="no-referrer"><h3 style="color:#fff;margin-top:15px;margin-bottom:2px;font-weight:700;">${escapeHTML((winner.name || '').split('|').pop().trim())}</h3>${condHtml}<div style="font-size:12px;color:#cbd5e0;font-weight:500;margin-bottom:20px;text-align:center;">${winPrice} <i class="fa-solid fa-coins" style="color:#ffd700;font-size:10px;"></i></div><button class="action-btn btn-buy" style="width:220px;height:48px;font-size:14px;margin-bottom:10px;" onclick="claimItem(${winner.id})">ЗАБРАТЬ В STEAM</button><button class="action-btn" style="background:linear-gradient(135deg,#6a11cb,#2575fc);color:#fff;width:220px;height:44px;margin-bottom:15px;" onclick="sellForTickets(${winner.id},${winner.price || 0})">ПРОДАТЬ ЗА ${winner.price || 0} 🎟️</button><button class="action-btn btn-secondary-action" style="width:220px;" onclick="closeRoulette()">Закрыть</button>`;            winScreen.style.display = 'flex';
         }, ANIM_MS);
     }, 100);
 }
@@ -4127,15 +4146,30 @@ window.activateCouponSubmit = async () => {
     try {
         const res = await makeApiRequest('/api/cs/check_code', { code }, 'POST');
         if (res?.valid) {
-            customAlert('✅ ' + res.message);
             closeCouponModal();
-            if (res.target_case_name && !window.activeFreeCases.includes(res.target_case_name)) {
-                window.activeFreeCases.push(res.target_case_name);
+
+            // Мгновенно добавляем кейс локально (без блокировки дублей)
+            if (res.target_case_name) {
+                window.activeFreeCases.push({
+                    code,
+                    target_case_name: res.target_case_name,
+                    bypass_lock: Boolean(res.bypass_lock),
+                    assigned_to: getMyUserIdStr(),
+                    activated_by_ids: [getMyUserIdStr()],
+                    used_by_ids: []
+                });
             }
+
+            // Сразу тянем точный список купонов с сервера
+            await syncMyPromos();
             resetCasesCache();
+
             document.querySelector('.toggle-option[data-target="view-shop"]')?.click();
-            if (window.currentCategoryId && itemsCache[window.currentCategoryId]) renderItems(itemsCache[window.currentCategoryId]);
+            if (window.currentCategoryId && itemsCache[window.currentCategoryId]) {
+                renderItems(itemsCache[window.currentCategoryId]);
+            }
             loadCategory(window.currentCategoryId || 2716312);
+            customAlert('✅ ' + res.message);
         } else {
             customAlert('❌ ' + (res?.message || 'Неверный код'));
         }
@@ -4476,6 +4510,9 @@ window.openCurrentUpgradingCase = async function(skipConfirm = false) {
 
             const pool = (Array.isArray(contentsResp) && contentsResp.length) ? contentsResp : [{ name: 'Mystery Item', image_url: '', rarity: 'common' }];
             const winner = resData.winner || { name: 'Ошибка', image_url: '', rarity: 'common' };
+
+            await preloadRouletteSkins(pool, winner, loader?.querySelector('.loader-text'));
+
             const strip = Array.from({ length: 80 }, () => pool[Math.floor(Math.random() * pool.length)]);
             strip[60] = winner;
             launchRoulette(strip, winner, resData.messages || [], resData.lacky || 0, caseTag, resData.max_lacky || 5, paidCurrency === 'coupon', 0);
@@ -4928,20 +4965,24 @@ window.showAmnestyRedPillAlert = function() {
 };
 
 window.handleAmnestyClick = function(dailyMsgs, needed, tookRedPill) {
-    document.querySelector('.custom-confirm-overlay')?.remove();
+    const overlay = document.querySelector('.custom-confirm-overlay');
+    if (overlay) {
+        overlay.classList.remove('visible');
+        if (!overlay.id) overlay.remove();
+    }
     setTimeout(() => {
         if (tookRedPill) showAmnestyRedPillAlert();
         else if (dailyMsgs < needed) showAmnestyLockAlert(needed - dailyMsgs);
         else claimTrustAmnesty();
-    }, 50);
+    }, 80);
 };
 
 window.openTrustModal = () => {
     const score = userData.trust_score !== undefined ? parseFloat(userData.trust_score) : 30.0;
     const pct = Math.max(0, Math.min(100, score));
     const [levelText, levelColor, multText] = score < 30
-        ? ['Пониженный', '#ff3b30', 'Цены x3 💸']
-        : (score >= 70 ? ['Повышенный', '#34c759', 'Цены x1 💎'] : ['Базовый', '#8e8e93', 'Цены x2 🪙']);
+        ? ['Пониженный', '#ff3b30', 'Цены x3']
+        : (score >= 70 ? ['Повышенный', '#34c759', 'Цены x1'] : ['Базовый', '#a1a1aa', 'Цены x2']);
 
     const twMsgs = userData.monthly_message_count || 0;
     const twMins = userData.monthly_uptime_minutes || 0;
@@ -4951,11 +4992,12 @@ window.openTrustModal = () => {
     const tookRedPill = AppCache.getBootstrap()?.matrix_quest?.selected_pill === 'red';
 
     const statCard = (ico, col, title, val, norm, formula, pts, maxTxt) =>
-        `<div style="background:rgba(0,0,0,0.2);border-radius:8px;border:1px solid rgba(255,255,255,0.05);padding:10px;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><div style="font-size:12px;font-weight:800;color:#fff;display:flex;align-items:center;"><i class="${ico}" style="color:${col};width:16px;text-align:center;margin-right:6px;"></i> ${title}</div><div style="font-size:12px;font-weight:800;font-family:'SF Mono',monospace;color:#fff;">${val} <span style="color:#666;font-size:9px;">${norm}</span></div></div><div style="font-size:10px;color:#aaa;line-height:1.3;"><span style="color:#888;">${formula}</span><div style="margin-top:5px;padding-top:5px;border-top:1px solid rgba(255,255,255,0.05);display:flex;justify-content:space-between;"><span style="color:#FFD700;font-weight:700;">Заработано: ${pts}</span><span style="color:#666;font-weight:600;">${maxTxt}</span></div></div></div>`;
+        `<div style="background:rgba(18,18,24,0.82);border-radius:11px;border:1px solid rgba(255,255,255,0.08);padding:10px;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><div style="font-size:12px;font-weight:800;color:#fff;display:flex;align-items:center;"><i class="${ico}" style="color:${col};width:16px;text-align:center;margin-right:6px;"></i> ${title}</div><div style="font-size:12px;font-weight:800;font-family:'SF Mono',monospace;color:#fff;">${val} <span style="color:#71717a;font-size:9px;">${norm}</span></div></div><div style="font-size:10px;color:#a1a1aa;line-height:1.35;"><span style="color:#888;">${formula}</span><div style="margin-top:6px;padding-top:6px;border-top:1px solid rgba(255,255,255,0.06);display:flex;justify-content:space-between;"><span style="color:#fbbf24;font-weight:700;">Заработано: ${pts}</span><span style="color:#71717a;font-weight:600;">${maxTxt}</span></div></div></div>`;
 
-    window.trustTooltipContent = `<div style="width:100%;text-align:left;display:flex;flex-direction:column;gap:8px;max-height:65vh;overflow-y:auto;padding-right:5px;">
-        <div style="font-size:16px;font-weight:900;color:#fff;text-transform:uppercase;text-align:center;margin-bottom:5px;">ПРАВИЛА</div>
-<div style="font-size:11px;color:#aaa;margin-bottom:10px;line-height:1.4;">Система поощряет активных зрителей. Ваш уровень Траста напрямую влияет на цены в магазине.<br><br><b>Как заработать баллы:</b><br>- Twitch (сообщения + просмотр) — макс. 80 баллов.<br>- Telegram (общение в чате) — макс. 80 баллов.<br>- Ежедневный Гринд (стрик) — +0.5 балла/день.<br><br><span style="color:#ff3b30;font-weight:600;">* Для «Пониженного» статуса нормы активности снижены в 2 раза, чтобы быстрее вернуться в Базовый.</span><br><br><b style="color:#fff;">АМНИСТИЯ:</b><br>Если ваш Траст упал в красную зону (ниже 35), вы можете восстановить его до 35 баллов (Базовый статус). Доступно 1 раз в месяц.<br><span style="color:#ff9500;font-weight:600;">Условие:</span> Нужно написать 100 сообщений на Твиче за активную сессию. Данные сбрасываются каждый день, пишите во время активного стрима.<br><span style="color:#ff3b30;font-weight:600;">Внимание:</span> Те, кто выбрал Красную Таблетку, не могут запрашивать амнистию!</div>        <div style="font-size:16px;font-weight:900;color:#fff;text-transform:uppercase;text-align:center;margin:10px 0 5px;">СТАТИСТИКА</div>
+    window.trustTooltipContent = `<div style="width:100%;text-align:left;white-space:normal;display:flex;flex-direction:column;gap:8px;max-height:65vh;overflow-y:auto;padding-right:4px;">
+        <div style="font-size:14px;font-weight:900;color:#fff;text-transform:uppercase;text-align:center;margin-bottom:4px;">Правила</div>
+        <div style="font-size:11px;color:#d4d4d8;background:rgba(18,18,24,0.82);border:1px solid rgba(255,255,255,0.08);border-radius:11px;padding:10px;line-height:1.45;">Система поощряет активных зрителей. Ваш уровень Траста напрямую влияет на цены в магазине.<br><br><b style="color:#fff;">Как заработать баллы:</b><br>• Twitch (сообщения + просмотр) — макс. 80 баллов.<br>• Telegram (общение в чате) — макс. 80 баллов.<br>• Ежедневный Гринд (стрик) — +0.5 балла/день.<br><br><span style="color:#ff453a;font-weight:600;">* Для «Пониженного» статуса нормы активности снижены в 2 раза.</span><br><br><b style="color:#fff;">Амнистия:</b><br>Если Траст ниже 35, его можно восстановить до 35 баллов (1 раз в месяц).<br><span style="color:#fbbf24;font-weight:600;">Условие:</span> 100 сообщений на Твиче за активную сессию.<br><span style="color:#ff453a;font-weight:600;">Внимание:</span> выбравшие Красную Таблетку не могут запрашивать амнистию.</div>
+        <div style="font-size:14px;font-weight:900;color:#fff;text-transform:uppercase;text-align:center;margin:6px 0 2px;">Статистика</div>
         ${statCard('fa-brands fa-twitch', '#9146ff', 'Сообщения (Twitch)', twMsgs, '/ 1500', 'Формула: (Сообщения / 1500) * 40.', Math.min((twMsgs / 1500) * 40, 40).toFixed(1), 'Макс: 40')}
         ${statCard('fa-solid fa-clock', '#9146ff', 'Просмотр (Twitch)', twMins + 'м', '/ 2400м', 'Формула: (Минуты / 2400) * 40.', Math.min((twMins / 2400) * 40, 40).toFixed(1), 'Макс: 40')}
         ${statCard('fa-brands fa-telegram', '#2AABEE', 'Сообщения (TG)', tgMsgs, '/ 3500', 'Формула: (Сообщения / 3500) * 80.', Math.min((tgMsgs / 3500) * 80, 80).toFixed(1), 'Макс: 80')}
@@ -4963,23 +5005,50 @@ window.openTrustModal = () => {
     </div>`;
 
     const amnestyBtn = score < 35
-        ? `<div onclick="handleAmnestyClick(${dailyTwitch},100,${tookRedPill})" id="amnesty-trust-btn" style="flex:1;background:linear-gradient(135deg,rgba(255,59,48,0.15) 0%,rgba(255,149,0,0.15) 100%);border:1px solid rgba(255,149,0,0.4);border-radius:12px;padding:12px 5px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;"><i class="fa-solid fa-handshake-angle" style="color:#ff9500;font-size:20px;"></i><div style="font-size:10px;font-weight:800;color:#fff;text-transform:uppercase;">Амнистия</div></div>`
+        ? `<div onclick="handleAmnestyClick(${dailyTwitch},100,${tookRedPill})" id="amnesty-trust-btn" style="flex:1;background:linear-gradient(135deg,rgba(255,59,48,0.18) 0%,rgba(255,149,0,0.14) 100%);border:1px solid rgba(255,149,0,0.45);border-radius:11px;padding:11px 6px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;"><i class="fa-solid fa-handshake-angle" style="color:#fbbf24;font-size:17px;"></i><div style="font-size:10px;font-weight:800;color:#fff;text-transform:uppercase;">Амнистия</div></div>`
         : '';
 
     showShopModal({
-        title: `<div style="display:flex;justify-content:space-between;align-items:center;width:100%;font-size:15px;font-weight:900;color:#fff;line-height:1;">ТРАСТ-ФАКТОР<i class="fa-solid fa-xmark" style="color:#8e8e93;font-size:16px;cursor:pointer;padding:0 5px;" onclick="document.querySelector('.custom-confirm-overlay')?.remove();"></i></div>`,
-        subtitle: `<div style="max-height:60vh;overflow-y:auto;overflow-x:hidden;padding:0 5px;text-align:center;color:#ddd;display:flex;flex-direction:column;align-items:center;gap:4px;width:100%;box-sizing:border-box;">
-            <div style="font-size:11px;color:#888;line-height:1.3;">Система поощряет активных зрителей.<br>Ваш уровень траста напрямую влияет на цены в магазине.</div>
-            <div style="display:flex;justify-content:center;align-items:center;gap:6px;font-size:10px;line-height:1;"><span style="color:#777;font-weight:600;">СТАТУС:</span><span style="color:${levelColor};font-weight:800;text-transform:uppercase;background:${levelColor}15;padding:3px 6px;border-radius:4px;border:1px solid ${levelColor}40;">${levelText}</span><span style="color:#555;">•</span><span style="color:#aaa;font-weight:600;">${multText}</span></div>
-            <div style="display:flex;align-items:flex-end;justify-content:center;line-height:0.8;"><span style="font-size:34px;font-weight:900;color:${levelColor};font-family:'SF Mono',Consolas,monospace;text-shadow:0 0 12px ${levelColor}40;">${score.toFixed(1)}</span><span style="font-size:11px;color:#666;font-weight:700;margin-left:3px;margin-bottom:3px;">/ 100</span></div>
-            <div style="position:relative;width:85%;margin-top:-20px;"><div style="position:absolute;top:45px;left:${pct}%;transform:translateX(-50%);color:#fff;font-size:16px;z-index:2;transition:left 0.4s ease;"><i class="fa-solid fa-caret-down"></i></div><div style="width:100%;height:6px;border-radius:3px;background:linear-gradient(to right,#ff3b30 0%,#3a3a3c 30%,#3a3a3c 70%,#34c759 100%);box-shadow:0 0 10px ${levelColor}40;"></div><div style="position:relative;width:100%;height:10px;margin-top:-35px;"><span style="position:absolute;top:0;left:0%;transform:translateX(-50%);color:#666;font-size:10px;font-weight:800;">0</span><span style="position:absolute;top:0;left:30%;transform:translateX(-50%);color:#8e8e93;font-size:10px;font-weight:800;">30</span><span style="position:absolute;top:0;left:70%;transform:translateX(-50%);color:#34c759;font-size:10px;font-weight:800;">80</span><span style="position:absolute;top:0;left:100%;transform:translateX(-50%);color:#666;font-size:10px;font-weight:800;">100</span></div></div>
-            <div style="display:flex;gap:10px;width:100%;margin:15px 0 5px;"><div onclick="showTrustTooltip('Статистика и Правила',window.trustTooltipContent)" style="flex:1;background:rgba(255,255,255,0.05);border-radius:12px;border:1px solid rgba(255,255,255,0.1);padding:12px 5px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;"><i class="fa-solid fa-circle-question" style="color:#FFD700;font-size:20px;"></i><div style="font-size:10px;font-weight:800;color:#fff;text-transform:uppercase;">Правила</div></div>${amnestyBtn}</div>
+        title: `<div style="display:flex;flex-direction:column;align-items:center;gap:4px;"><i class="fa-solid fa-shield-halved" style="font-size:20px;color:${levelColor};filter:drop-shadow(0 0 10px ${levelColor}70);"></i><span>ТРАСТ-ФАКТОР</span></div>`,
+        subtitle: `<div style="white-space:normal;text-align:center;color:#d4d4d8;display:flex;flex-direction:column;align-items:center;gap:10px;width:100%;box-sizing:border-box;">
+            <div style="font-size:10.5px;color:#a1a1aa;line-height:1.35;">Уровень доверия напрямую влияет на цены в магазине и доступность гаранта.</div>
+            <div class="rfl-stats-card" style="width:100%;padding:14px 12px 12px;display:flex;flex-direction:column;align-items:center;gap:10px;">
+                <div style="display:flex;justify-content:center;align-items:center;gap:6px;font-size:10px;line-height:1;">
+                    <span style="color:${levelColor};font-weight:800;text-transform:uppercase;background:${levelColor}18;padding:3px 8px;border-radius:6px;border:1px solid ${levelColor}45;">${levelText}</span>
+                    <span style="color:#52525b;">•</span>
+                    <span style="color:#e4e4e7;font-weight:700;">${multText}</span>
+                </div>
+                <div style="display:flex;align-items:baseline;justify-content:center;gap:4px;line-height:1;">
+                    <span style="font-size:34px;font-weight:900;color:${levelColor};font-family:'SF Mono',Consolas,monospace;text-shadow:0 0 14px ${levelColor}45;letter-spacing:-1px;">${score.toFixed(1)}</span>
+                    <span style="font-size:11px;color:#71717a;font-weight:700;">/ 100</span>
+                </div>
+                <div style="width:100%;padding:0 4px;box-sizing:border-box;">
+                    <div style="position:relative;width:100%;height:14px;margin-bottom:2px;">
+                        <div style="position:absolute;top:0;left:${pct}%;transform:translateX(-50%);color:#fff;font-size:14px;line-height:1;transition:left 0.4s ease;"><i class="fa-solid fa-caret-down"></i></div>
+                    </div>
+                    <div style="width:100%;height:6px;border-radius:999px;background:linear-gradient(to right,#ff3b30 0%,#3a3a3c 30%,#3a3a3c 70%,#34c759 100%);box-shadow:0 0 10px ${levelColor}40;"></div>
+                    <div style="position:relative;width:100%;height:12px;margin-top:6px;">
+                        <span style="position:absolute;top:0;left:0%;color:#71717a;font-size:9.5px;font-weight:800;line-height:1;">0</span>
+                        <span style="position:absolute;top:0;left:30%;transform:translateX(-50%);color:#a1a1aa;font-size:9.5px;font-weight:800;line-height:1;">30</span>
+                        <span style="position:absolute;top:0;left:70%;transform:translateX(-50%);color:#4ade80;font-size:9.5px;font-weight:800;line-height:1;">70</span>
+                        <span style="position:absolute;top:0;right:0%;color:#71717a;font-size:9.5px;font-weight:800;line-height:1;">100</span>
+                    </div>
+                </div>
+            </div>
+            <div style="display:flex;gap:8px;width:100%;">
+                <div onclick="showTrustTooltip('Статистика и Правила',window.trustTooltipContent)" style="flex:1;background:rgba(18,18,24,0.82);border-radius:11px;border:1px solid rgba(255,255,255,0.1);padding:11px 6px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;">
+                    <i class="fa-solid fa-circle-question" style="color:#d8b4fe;font-size:17px;"></i>
+                    <div style="font-size:10px;font-weight:800;color:#fff;text-transform:uppercase;">Правила и статистика</div>
+                </div>
+                ${amnestyBtn}
+            </div>
         </div>`,
-        confirmText: 'ЗАКРЫТЬ', confirmClass: 'btn-cancel-modal', showCancel: false,
+        confirmText: 'ЗАКРЫТЬ',
+        confirmClass: 'btn-cancel-modal',
+        showCancel: false,
         onConfirm: (close) => close()
     });
 };
-
 window.claimTrustAmnesty = async function() {
     customConfirm('Использовать Амнистию?\n\nТвои штрафы сгорят, а траст станет равен 35 (Базовый).\n\nЭту кнопку можно использовать только 1 раз в месяц!', async (ok) => {
         if (!ok) { setTimeout(openTrustModal, 100); return; }
