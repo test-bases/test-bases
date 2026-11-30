@@ -24195,7 +24195,8 @@ def _normalize_categories_config(raw) -> dict:
     if not isinstance(raw, dict) or not raw.get("categories"):
         return {
             "categories": [dict(c) for c in DEFAULT_CASE_CATEGORIES_CONFIG["categories"]],
-            "links": {}
+            "links": {},
+            "intros": {}
         }
 
     cats = sorted(
@@ -24213,7 +24214,28 @@ def _normalize_categories_config(raw) -> dict:
         except (TypeError, ValueError):
             continue
 
-    return {"categories": cats, "links": links}
+    raw_intros = raw.get("intros") if isinstance(raw.get("intros"), dict) else {}
+    intros = {}
+    for k, v in raw_intros.items():
+        if not isinstance(v, dict):
+            continue
+        text = str(v.get("text") or "").strip()[:2000]
+        if not text:
+            continue
+        try:
+            sec = max(0, min(120, int(v.get("auto_close_sec") or 0)))
+        except (TypeError, ValueError):
+            sec = 20
+        intros[_norm_case_name(str(k))] = {
+            "title": str(v.get("title") or "").strip()[:100],
+            "text": text,
+            "link_url": _sanitize_intro_url(v.get("link_url") or ""),
+            "link_label": str(v.get("link_label") or "").strip()[:60],
+            "auto_close_sec": sec,
+            "once_per_session": bool(v.get("once_per_session", True))
+        }
+
+    return {"categories": cats, "links": links, "intros": intros}
 
 
 def _load_case_categories_sync() -> dict:
@@ -40092,4 +40114,3 @@ async def serve_spa_and_static(full_path: str):
 
     # 4. Если ничего не нашли — отдаем главную
     return FileResponse(TEMPLATES_DIR / "index.html")
-
