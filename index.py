@@ -24179,6 +24179,24 @@ def _sanitize_intro_url(raw_url: str) -> str:
     return url
 
 
+def _sanitize_intro_sound(raw_sound: str) -> str:
+    s = str(raw_sound or "").strip()[:200]
+    if not s or ".." in s:
+        return ""
+    low = s.lower()
+    if low.startswith(("http://", "https://")):
+        return s
+    if low.startswith("public/sounds/"):
+        s = "/" + s[len("public/"):]
+    elif low.startswith("/public/sounds/"):
+        s = s[len("/public"):]
+    elif low.startswith("sounds/"):
+        s = "/" + s
+    elif not s.startswith("/"):
+        s = "/sounds/" + s
+    return s
+
+
 def _get_case_intro(case_name: str, cfg: dict):
     intros = cfg.get("intros") if isinstance(cfg, dict) else None
     if not isinstance(intros, dict):
@@ -24194,6 +24212,7 @@ def _get_case_intro(case_name: str, cfg: dict):
         "text": text,
         "link_url": _sanitize_intro_url(raw.get("link_url") or ""),
         "link_label": str(raw.get("link_label") or "").strip()[:60],
+        "sound_url": _sanitize_intro_sound(raw.get("sound_url") or ""),
         "auto_close_sec": max(0, min(120, int(raw.get("auto_close_sec") or 0))),
         "once_per_session": bool(raw.get("once_per_session", True))
     }
@@ -24244,6 +24263,7 @@ def _normalize_categories_config(raw) -> dict:
             "text": text,
             "link_url": _sanitize_intro_url(v.get("link_url") or ""),
             "link_label": str(v.get("link_label") or "").strip()[:60],
+            "sound_url": _sanitize_intro_sound(v.get("sound_url") or ""),
             "auto_close_sec": sec,
             "once_per_session": bool(v.get("once_per_session", True))
         }
@@ -36624,6 +36644,9 @@ async def admin_set_case_intro(request: Request):
 
         title = str(data.get("title") or "").strip()[:100]
         text = str(data.get("text") or "").strip()[:2000]
+        link_url = _sanitize_intro_url(data.get("link_url") or "")
+        link_label = str(data.get("link_label") or "").strip()[:60]
+        sound_url = _sanitize_intro_sound(data.get("sound_url") or "")
         auto_close_sec = max(0, min(120, int(data.get("auto_close_sec") or 0)))
         once_per_session = bool(data.get("once_per_session", True))
 
@@ -36636,6 +36659,9 @@ async def admin_set_case_intro(request: Request):
             cfg["intros"][case_key] = {
                 "title": title,
                 "text": text,
+                "link_url": link_url,
+                "link_label": link_label,
+                "sound_url": sound_url,
                 "auto_close_sec": auto_close_sec,
                 "once_per_session": once_per_session
             }
