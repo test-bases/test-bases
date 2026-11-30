@@ -3549,7 +3549,7 @@ function renderItems(items) {
         fragment.appendChild(h);
     };
 
-    const innerWrapStyle = 'position:relative;width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden;border-radius:12px;padding-top:24px;flex-grow:1;';
+    const innerWrapStyle = 'position:relative;width:100%;display:flex;flex-direction:column;overflow:hidden;border-radius:12px;padding-top:24px;flex-grow:1;';
 
     items.forEach(item => {
         const el = document.createElement('div');
@@ -3611,7 +3611,7 @@ function renderItems(items) {
                     const bypassTag = bypassCount > 0
                         ? `<div style="font-size:7px;font-weight:800;color:#FFD700;text-transform:uppercase;background:rgba(20,20,20,0.95);padding:2px 5px;border-radius:4px;border:1px solid rgba(255,215,0,0.4);line-height:1;display:flex;align-items:center;gap:3px;box-shadow:0 2px 6px rgba(0,0,0,0.7);"><i class="fa-solid fa-bolt" style="font-size:6px;"></i> ${bypassCount === ownedCount ? 'БЕЗ УСЛОВИЙ' : `${bypassCount} БЕЗ УСЛОВИЙ`}</div>`
                         : '';
-                    topBadgeHtml = `<div style="position:absolute;top:-2px;left:50%;transform:translate(-50%,-100%);z-index:100;display:flex;flex-direction:column;align-items:center;gap:4px;white-space:nowrap;"><div style="font-size:8px;font-weight:900;color:#34c759;text-transform:uppercase;text-shadow:0 1px 4px #000,0 0 8px rgba(0,0,0,0.9);">Доступно: ${ownedCount} шт</div>${bypassTag}</div>`;
+                    topBadgeHtml = `<div style="position:relative;z-index:10;display:flex;flex-direction:column;align-items:center;gap:3px;margin-bottom:4px;white-space:nowrap;"><div style="font-size:8px;font-weight:900;color:#34c759;text-transform:uppercase;text-shadow:0 1px 4px #000,0 0 8px rgba(0,0,0,0.9);">Доступно: ${ownedCount} шт</div>${bypassTag}</div>`;
                 }
 
                 if (isFreeItem) {
@@ -3682,8 +3682,8 @@ function ensureShopScrollHintStyles() {
         #shop-scroll-hint {
             position: fixed;
             right: 14px;
-            bottom: calc(env(safe-area-inset-bottom, 16px) + 20px);
-            z-index: 950;
+            bottom: calc(env(safe-area-inset-bottom, 16px) + 88px);
+            z-index: 1100;
             display: inline-flex;
             align-items: center;
             gap: 6px;
@@ -3745,7 +3745,7 @@ function countHiddenCasesBelow(content) {
     const grid = document.getElementById('shop-grid');
     if (!grid) return 0;
 
-    const viewportBottom = content.getBoundingClientRect().bottom;
+    const viewportBottom = Math.min(content.getBoundingClientRect().bottom, window.innerHeight) - 75;
     let hidden = 0;
 
     grid.querySelectorAll('.shop-item:not(.skeleton)').forEach((card) => {
