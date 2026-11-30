@@ -2894,15 +2894,17 @@ function checkMatrixEvent(matrixData, welcomeConfig) {
     const extraTasks = tasks.filter(t => !t.required);
     const tiers = [...(welcomeConfig.tiers || [])].sort((a, b) => a.min_extra - b.min_extra);
     const btnClaimPrefix = welcomeConfig.btn_claim_prefix || 'Забрать';
+    const EXTRA_MIN_WAIT_MS = 5000;
 
     let inChannel = false;
     let inChat = false;
-    let pendingSubCheck = null; // Защита от гонки: все клики ждут один активный промис
+    let pendingSubCheck = null;
     let returnDebounceTimer = null;
     let isFirstRender = true;
     let isExtraOpen = false;
     let lastRenderedCaseName = '';
     const visitedTasks = new Set();
+    const visitedAt = new Map();
     const completedExtra = new Set();
 
     const getCurrentTier = () => {
@@ -2910,6 +2912,8 @@ function checkMatrixEvent(matrixData, welcomeConfig) {
         for (const t of tiers) if (completedExtra.size >= t.min_extra) cur = t;
         return cur;
     };
+
+    const getNextTier = () => tiers.find(t => t.min_extra > completedExtra.size) || null;
 
     const getCaseImageUrl = (tier) => {
         if (tier?.image_url) return tier.image_url;
@@ -2975,7 +2979,7 @@ function checkMatrixEvent(matrixData, welcomeConfig) {
         .wl-spoiler-toggle.open .wl-spoiler-chevron{transform:rotate(180deg);}
         .wl-spoiler-body{display:flex;flex-direction:column;gap:6px;margin-top:2px;}
         .wl-spoiler-body.collapsed{display:none;}
-        .wl-task-card{display:flex;align-items:center;gap:9px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:11px;padding:7.5px 9px;text-align:left;box-sizing:border-box;transition:border-color 0.2s,background 0.2s;}
+        .wl-task-card{display:flex;align-items:center;gap:9px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:11px;padding:7.5px 9px;text-align:left;box-sizing:border-box;transition:border-color 0.2s,background 0.2s,box-shadow 0.2s;}
         .wl-task-card.is-extra-card{background:rgba(251,191,36,0.025);border-color:rgba(251,191,36,0.14);}
         .wl-task-card.is-done{background:linear-gradient(135deg,rgba(52,199,89,0.14) 0%,rgba(16,185,129,0.04) 100%);border-color:rgba(74,222,128,0.4);}
         .wl-task-left{display:flex;align-items:center;gap:9px;flex:1;min-width:0;cursor:pointer;}
@@ -3045,7 +3049,6 @@ function checkMatrixEvent(matrixData, welcomeConfig) {
         </div>`;
     };
 
-    // Единый in-flight промис: клик "Проверить" всегда ждёт реальный ответ сервера
     const checkTgSubs = () => {
         if (pendingSubCheck) return pendingSubCheck;
         pendingSubCheck = (async () => {
@@ -3109,7 +3112,11 @@ function checkMatrixEvent(matrixData, welcomeConfig) {
                 const task = tasks.find(x => x.id === leftEl.closest('.wl-task-card')?.dataset.id);
                 if (!task) return;
                 openTaskUrl(task.url);
-                if (!visitedTasks.has(task.id)) { visitedTasks.add(task.id); renderTasks(); }
+                if (!visitedTasks.has(task.id)) {
+                    visitedTasks.add(task.id);
+                    visitedAt.set(task.id, Date.now());
+                    renderTasks();
+                }
             };
         });
 
@@ -3124,6 +3131,7 @@ function checkMatrixEvent(matrixData, welcomeConfig) {
                 window.Telegram?.WebApp?.HapticFeedback?.impactOccurred?.('light');
                 if (!visitedTasks.has(task.id)) {
                     visitedTasks.add(task.id);
+                    visitedAt.set(task.id, Date.now());
                     openTaskUrl(task.url);
                     renderTasks();
                     return;
@@ -3150,6 +3158,18 @@ function checkMatrixEvent(matrixData, welcomeConfig) {
                         }
                     }
                 } else {
+                    const elapsed = Date.now() - (visitedAt.get(task.id) || 0);
+                    if (elapsed < EXTRA_MIN_WAIT_MS) {
+                        btn.disabled = false;
+                        renderTasks();
+                        window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('error');
+                        showWelcomeNotice(
+                            'error',
+                            'Подписка ещё не обновилась',
+                            'Перейди по ссылке, выполни задание и нажми <b>«Проверить»</b> через пару секунд.'
+                        );
+                        return;
+                    }
                     setTimeout(() => {
                         completedExtra.add(task.id);
                         window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('success');
@@ -3186,22 +3206,7 @@ function checkMatrixEvent(matrixData, welcomeConfig) {
     overlay.querySelector('#wl-close-btn').onclick = closeModal;
     overlay.onclick = (e) => { if (e.target === overlay) closeModal(); };
 
-    claimBtn.onclick = async () => {
-        if (!inChannel || !inChat) {
-            const checkRes = await checkTgSubs();
-            if (!inChannel || !inChat) {
-                window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('error');
-                showWelcomeNotice(
-                    'error',
-                    checkRes.apiError ? 'Задержка проверки' : 'Условия не выполнены',
-                    checkRes.apiError
-                        ? 'Telegram API временно не ответил. Нажми кнопку ещё раз через пару секунд.'
-                        : 'Подпишись на <b>Telegram-канал</b> и вступи в <b>чат</b>, чтобы забрать кейс.'
-                );
-                return;
-            }
-        }
-
+    const executeClaim = async () => {
         claimBtn.disabled = true;
         claimBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="font-size:9.5px;"></i> Выдаём...';
         try {
@@ -3223,6 +3228,88 @@ function checkMatrixEvent(matrixData, welcomeConfig) {
             window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('error');
             showWelcomeNotice('error', 'Ошибка', escapeHTML(e.message || 'Не удалось выдать кейс. Попробуй позже.'));
         }
+    };
+
+    const showSkipExtraDialog = (nextTier) => {
+        document.getElementById('wl-skip-warn-overlay')?.remove();
+        const curTier = getCurrentTier();
+        const remaining = Math.max(1, nextTier.min_extra - completedExtra.size);
+        const remWord = declOfNum(remaining, ['задание', 'задания', 'заданий']);
+        const nextImg = getCaseImageUrl(nextTier);
+
+        const visualHtml = nextImg
+            ? `<img src="${escapeHTML(nextImg)}" style="max-height:86px;max-width:145px;object-fit:contain;margin-bottom:8px;filter:drop-shadow(0 6px 16px rgba(251,191,36,0.35));" alt="">`
+            : `<div style="font-size:28px;margin-bottom:8px;line-height:1;"><i class="fa-solid fa-arrow-trend-up" style="color:#fbbf24;filter:drop-shadow(0 0 10px rgba(251,191,36,0.5));"></i></div>`;
+
+        const dlg = document.createElement('div');
+        dlg.id = 'wl-skip-warn-overlay';
+        dlg.style.cssText = 'position:fixed;inset:0;background:rgba(4,4,7,0.88);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box;animation:wlOverlayFade 0.16s ease-out forwards;';
+        dlg.innerHTML = `<div style="width:88%;max-width:295px;text-align:center;animation:wlModalPop 0.22s cubic-bezier(0.16,1,0.3,1) forwards;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;">
+            ${visualHtml}
+            <div style="font-size:14.5px;font-weight:800;color:#fff;margin-bottom:6px;">Погоди, кейс можно улучшить!</div>
+            <div style="font-size:11px;color:#f4f4f5;line-height:1.45;margin-bottom:16px;">Ты пропустил бонусные задания! Выполни ещё <b style="color:#fbbf24;">${remaining} ${remWord}</b> — и вместо «${escapeHTML(curTier.case_name)}» заберёшь <b style="color:#fbbf24;">${escapeHTML(nextTier.case_name)}</b>.</div>
+            <button id="wl-go-extra-btn" style="width:100%;padding:10px 14px;border-radius:10px;background:linear-gradient(135deg,rgba(251,191,36,0.94) 0%,rgba(245,158,11,0.9) 100%);border:1px solid rgba(254,240,138,0.65);color:#000;font-size:11px;font-weight:800;cursor:pointer;margin-bottom:8px;display:inline-flex;align-items:center;justify-content:center;gap:6px;">
+                <i class="fa-solid fa-bolt"></i> Выполнить и улучшить кейс
+            </button>
+            <button id="wl-force-claim-btn" style="width:100%;padding:9px 14px;border-radius:10px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#a1a1aa;font-size:10.5px;font-weight:600;cursor:pointer;">
+                Забрать «${escapeHTML(curTier.case_name)}» без улучшений
+            </button>
+        </div>`;
+
+        const closeDlg = () => {
+            dlg.style.opacity = '0';
+            dlg.style.transition = 'opacity 0.15s ease';
+            setTimeout(() => dlg.remove(), 150);
+        };
+
+        dlg.querySelector('#wl-go-extra-btn').onclick = () => {
+            closeDlg();
+            isExtraOpen = true;
+            window.Telegram?.WebApp?.HapticFeedback?.impactOccurred?.('medium');
+            renderTasks();
+            requestAnimationFrame(() => {
+                listEl.querySelector('#wl-extra-spoiler-btn')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                listEl.querySelectorAll('.wl-task-card.is-extra-card:not(.is-done)').forEach(card => {
+                    card.style.borderColor = '#fbbf24';
+                    card.style.boxShadow = '0 0 12px rgba(251,191,36,0.35)';
+                    setTimeout(() => { card.style.borderColor = ''; card.style.boxShadow = ''; }, 1800);
+                });
+            });
+        };
+
+        dlg.querySelector('#wl-force-claim-btn').onclick = () => {
+            closeDlg();
+            executeClaim();
+        };
+
+        dlg.onclick = (e) => { if (e.target === dlg) closeDlg(); };
+        document.body.appendChild(dlg);
+    };
+
+    claimBtn.onclick = async () => {
+        if (!inChannel || !inChat) {
+            const checkRes = await checkTgSubs();
+            if (!inChannel || !inChat) {
+                window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('error');
+                showWelcomeNotice(
+                    'error',
+                    checkRes.apiError ? 'Задержка проверки' : 'Условия не выполнены',
+                    checkRes.apiError
+                        ? 'Telegram API временно не ответил. Нажми кнопку ещё раз через пару секунд.'
+                        : 'Подпишись на <b>Telegram-канал</b> и вступи в <b>чат</b>, чтобы забрать кейс.'
+                );
+                return;
+            }
+        }
+
+        const nextTier = getNextTier();
+        if (extraTasks.length > 0 && nextTier) {
+            window.Telegram?.WebApp?.HapticFeedback?.impactOccurred?.('light');
+            showSkipExtraDialog(nextTier);
+            return;
+        }
+
+        executeClaim();
     };
 
     renderTasks();
@@ -3361,12 +3448,23 @@ function renderItems(items) {
         return;
     }
 
+    const getCatOrder = (it) => {
+        if (it.ui_category_order !== undefined && it.ui_category_order !== null) return Number(it.ui_category_order);
+        return (parseFloat(it.price) || 0) === 9999 ? 9999 : 9998;
+    };
+
     items.sort((a, b) => {
         if (Boolean(a.is_folder) !== Boolean(b.is_folder)) return a.is_folder ? -1 : 1;
         const ua = isItemUpgrading(a.name), ub = isItemUpgrading(b.name);
         if (ua !== ub) return ua ? -1 : 1;
         const fa = isItemFree(a.name), fb = isItemFree(b.name);
         if (fa !== fb) return fa ? -1 : 1;
+
+        const oa = getCatOrder(a), ob = getCatOrder(b);
+        if (oa !== ob) return oa - ob;
+        const ca = Number(a.ui_category_id || 0), cb = Number(b.ui_category_id || 0);
+        if (ca !== cb) return ca - cb;
+
         const pa = parseFloat(a.price) || 0, pb = parseFloat(b.price) || 0;
         if (pa === 9999 && pb !== 9999) return 1;
         if (pa !== 9999 && pb === 9999) return -1;
@@ -3374,7 +3472,7 @@ function renderItems(items) {
     });
 
     const fragment = document.createDocumentFragment();
-    let freeHdr = false, regHdr = false, coupHdr = false, toggleAdded = false;
+    let freeHdr = false, lastCatKey = null, toggleAdded = false;
 
     const getToggleHtml = () => {
         if (toggleAdded) return '';
@@ -3417,9 +3515,20 @@ function renderItems(items) {
         const bypassCount = coupons.filter(c => typeof c === 'object' && c.bypass_lock === true).length;
 
         if (!item.is_folder) {
-            if (isTopGroup && !freeHdr) { appendSectionHeader('Бесплатное открытие', '20px 0 25px 0', true); freeHdr = true; }
-            else if (!isTopGroup && origPrice !== 9999 && !regHdr) { appendSectionHeader('Основные кейсы', '25px 0 15px 0', true); regHdr = true; }
-            else if (!isTopGroup && origPrice === 9999 && !coupHdr) { appendSectionHeader('Купонные кейсы', '20px 0 15px 0', false); coupHdr = true; }
+            if (isTopGroup) {
+                if (!freeHdr) {
+                    appendSectionHeader('Бесплатное открытие', '20px 0 25px 0', true);
+                    freeHdr = true;
+                }
+            } else {
+                const catName = item.ui_category_name || (origPrice === 9999 ? 'Купонные кейсы' : 'Основные кейсы');
+                const catKey = String(item.ui_category_id ?? catName);
+                if (catKey !== lastCatKey) {
+                    const isFirstHeader = !toggleAdded;
+                    appendSectionHeader(escapeHTML(catName), isFirstHeader ? '25px 0 15px 0' : '20px 0 15px 0', isFirstHeader);
+                    lastCatKey = catKey;
+                }
+            }
         }
 
         if (item.is_folder) {
