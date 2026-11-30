@@ -1,7 +1,7 @@
 // ================================================================
 // ЧАСТЬ 1: ЯДРО (КЭШ, СРЕДА, API, ТЕХРЕЖИМ, HEARTBEAT, MAIN)
 // ================================================================
-const LOCAL_JS_VERSION = '2026.11.28-v2';
+const LOCAL_JS_VERSION = '2026.11.30-v1';
 const CACHE_TTL_MS = 120000;
 
 const AppCache = (() => {
@@ -3303,11 +3303,11 @@ function checkMatrixEvent(matrixData, welcomeConfig) {
         }
 
         const nextTier = getNextTier();
-        if (extraTasks.length > 0 && nextTier) {
-            window.Telegram?.WebApp?.HapticFeedback?.impactOccurred?.('light');
-            showSkipExtraDialog(nextTier);
-            return;
-        }
+if (extraTasks.length > 0 && completedExtra.size < extraTasks.length && nextTier) {
+    window.Telegram?.WebApp?.HapticFeedback?.impactOccurred?.('light');
+    showSkipExtraDialog(nextTier);
+    return;
+}
 
         executeClaim();
     };
