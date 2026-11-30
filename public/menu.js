@@ -1640,6 +1640,7 @@ function setupNewUI() {
                 loadCategory(2716312);
                 isShopLoaded = true;
             }
+            requestAnimationFrame(updateShopScrollHint);
         });
     });
 }
