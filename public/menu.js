@@ -3665,9 +3665,10 @@ window.toggleSmartFilter = () => {
 };
 
 // ================================================================
-// ПОДСКАЗКА «СНИЗУ ЕЩЁ КЕЙСЫ» (С КЭШИРОВАНИЕМ И АВТОСКРЫТИЕМ)
+// ПОДСКАЗКА «СНИЗУ ЕЩЁ КЕЙСЫ» (ЖИВОЙ СЧЁТЧИК + КЭШ)
 // ================================================================
-const SHOP_SCROLL_HINT_MAX_SESSIONS = 2; // сколько сессий показывать (поставь 1, если нужен строго 1 раз навсегда)
+const SHOP_SCROLL_HINT_MAX_SESSIONS = 2; // сколько сессий показывать
+const SHOP_SCROLL_HINT_DISMISS_PX = 450; // через сколько px скролла прятать (если кейсов очень много)
 
 function ensureShopScrollHintStyles() {
     if (document.getElementById('shop-scroll-hint-style')) return;
@@ -3682,14 +3683,14 @@ function ensureShopScrollHintStyles() {
             position: fixed;
             right: 14px;
             bottom: calc(env(safe-area-inset-bottom, 16px) + 88px);
-            z-index: 1100;
+            z-index: 9000;
             display: inline-flex;
             align-items: center;
             gap: 6px;
             padding: 7px 12px;
             border-radius: 999px;
-            background: rgba(18, 18, 24, 0.82);
-            border: 1px solid rgba(251, 191, 36, 0.34);
+            background: rgba(18, 18, 24, 0.86);
+            border: 1px solid rgba(251, 191, 36, 0.38);
             box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
             backdrop-filter: blur(12px);
             -webkit-backdrop-filter: blur(12px);
@@ -3724,8 +3725,8 @@ function ensureShopScrollHintStyles() {
 }
 
 function isShopScrollHintDismissed() {
-    if (AppCache.getRaw('shop_scroll_hint_session_done', 'session') === 'true') return true;
-    const seenSessions = parseInt(AppCache.getRaw('shop_scroll_hint_sessions') || '0', 10) || 0;
+    if (AppCache.getRaw('shop_scroll_hint_v3_done', 'session') === 'true') return true;
+    const seenSessions = parseInt(AppCache.getRaw('shop_scroll_hint_v3_sessions') || '0', 10) || 0;
     return seenSessions >= SHOP_SCROLL_HINT_MAX_SESSIONS;
 }
 
@@ -3733,23 +3734,33 @@ function dismissShopScrollHint(persist = true) {
     const el = document.getElementById('shop-scroll-hint');
     if (el) el.classList.remove('is-visible');
 
-    if (persist && AppCache.getRaw('shop_scroll_hint_session_done', 'session') !== 'true') {
-        AppCache.setRaw('shop_scroll_hint_session_done', 'true', 'session');
-        const prev = parseInt(AppCache.getRaw('shop_scroll_hint_sessions') || '0', 10) || 0;
-        AppCache.setRaw('shop_scroll_hint_sessions', String(prev + 1), 'local');
+    if (persist && AppCache.getRaw('shop_scroll_hint_v3_done', 'session') !== 'true') {
+        AppCache.setRaw('shop_scroll_hint_v3_done', 'true', 'session');
+        const prev = parseInt(AppCache.getRaw('shop_scroll_hint_v3_sessions') || '0', 10) || 0;
+        AppCache.setRaw('shop_scroll_hint_v3_sessions', String(prev + 1), 'local');
     }
+}
+
+function isShopCurrentlyVisible() {
+    const shopSection = document.getElementById('view-shop');
+    const isBrowserPc = document.body.classList.contains('browser-mode') && getPlatformType() === 'pc';
+    if (isBrowserPc) {
+        const dash = document.getElementById('view-dashboard');
+        return Boolean(dash && (dash.classList.contains('active') || getComputedStyle(dash).display !== 'none'));
+    }
+    return Boolean(shopSection && (shopSection.classList.contains('active') || getComputedStyle(shopSection).display !== 'none'));
 }
 
 function countHiddenCasesBelow(content) {
     const grid = document.getElementById('shop-grid');
     if (!grid) return 0;
 
-    const viewportBottom = Math.min(content.getBoundingClientRect().bottom, window.innerHeight) - 75;
+    const contentBottom = content ? content.getBoundingClientRect().bottom : window.innerHeight;
+    const viewportBottom = Math.min(contentBottom, window.innerHeight) - 75;
     let hidden = 0;
 
     grid.querySelectorAll('.shop-item:not(.skeleton)').forEach((card) => {
         const rect = card.getBoundingClientRect();
-        // Считаем кейс скрытым, если он полностью ниже экрана или видна лишь самая макушка (< 30px)
         if (rect.height > 0 && rect.top >= viewportBottom - 30) {
             hidden++;
         }
@@ -3760,17 +3771,9 @@ function countHiddenCasesBelow(content) {
 
 function updateShopScrollHint() {
     const content = document.getElementById('main-content');
-    if (!content) return;
-
-    const shopSection = document.getElementById('view-shop');
-    const isBrowserPc = document.body.classList.contains('browser-mode') && getPlatformType() === 'pc';
-    const isShopVisible = isBrowserPc
-        ? Boolean(document.getElementById('view-dashboard')?.classList.contains('active'))
-        : Boolean(shopSection?.classList.contains('active'));
-
     let el = document.getElementById('shop-scroll-hint');
 
-    if (!isShopVisible || isShopScrollHintDismissed()) {
+    if (!isShopCurrentlyVisible() || isShopScrollHintDismissed()) {
         if (el) el.classList.remove('is-visible');
         return;
     }
@@ -3789,8 +3792,11 @@ function updateShopScrollHint() {
         el.innerHTML = `<span class="hl-hint-text"></span><i class="fa-solid fa-angles-down hl-hint-ico"></i>`;
         el.onclick = () => {
             window.Telegram?.WebApp?.HapticFeedback?.impactOccurred?.('light');
-            content.scrollBy({ top: 340, behavior: 'smooth' });
-            dismissShopScrollHint(true);
+            if (content && content.scrollHeight > content.clientHeight + 10) {
+                content.scrollBy({ top: 380, behavior: 'smooth' });
+            } else {
+                window.scrollBy({ top: 380, behavior: 'smooth' });
+            }
         };
         document.body.appendChild(el);
     }
@@ -3806,22 +3812,30 @@ function updateShopScrollHint() {
 
 function initShopScrollHint() {
     const content = document.getElementById('main-content');
-    if (!content || window._shopScrollHintBound) return;
+    if (window._shopScrollHintBound) return;
     window._shopScrollHintBound = true;
 
-    content.addEventListener('scroll', () => {
-        if (isShopScrollHintDismissed()) return;
-        const shopActive = document.getElementById('view-shop')?.classList.contains('active')
-            || (document.body.classList.contains('browser-mode') && getPlatformType() === 'pc');
-        if (!shopActive) return;
+    let rafPending = false;
+    const onScroll = () => {
+        if (rafPending || isShopScrollHintDismissed() || !isShopCurrentlyVisible()) return;
+        rafPending = true;
+        requestAnimationFrame(() => {
+            rafPending = false;
+            const scrolledPx = Math.max(content?.scrollTop || 0, window.scrollY || 0);
+            const hiddenCount = countHiddenCasesBelow(content);
 
-        // Как только юзер проскроллил магазин вниз — засчитываем и мягко прячем
-        if (content.scrollTop > 90) {
-            dismissShopScrollHint(true);
-        }
-    }, { passive: true });
+            if (hiddenCount <= 0 || scrolledPx >= SHOP_SCROLL_HINT_DISMISS_PX) {
+                dismissShopScrollHint(true);
+            } else {
+                updateShopScrollHint();
+            }
+        });
+    };
+
+    content?.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', () => requestAnimationFrame(updateShopScrollHint), { passive: true });
 }
-
 // ================================================================
 // 14. ОТКРЫТИЕ КЕЙСА, ГАРАНТ И РУЛЕТКА
 // ================================================================
