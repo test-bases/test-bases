@@ -753,6 +753,12 @@
             <label class="form-label">Текст перед открытием дропа</label>
             <textarea id="intro-text-inp" class="form-input" rows="5" placeholder="Пара слов про кейс или легенду... Оставь пустым, чтобы выключить окно." style="resize: vertical; min-height: 96px; margin-bottom: 10px; line-height: 1.4; font-family: inherit;"></textarea>
 
+            <label class="form-label">Ссылка (необязательно — Twitch, TG и т.д.)</label>
+            <input type="url" id="intro-link-url-inp" class="form-input" placeholder="https://twitch.tv/..." maxlength="300" style="margin-bottom: 8px;">
+
+            <label class="form-label">Подпись кнопки (пусто = авто по ссылке)</label>
+            <input type="text" id="intro-link-label-inp" class="form-input" placeholder="Например: Twitch легенды" maxlength="60" style="margin-bottom: 10px;">
+
             <label class="form-label">Автозакрытие (секунды, 0 = выкл)</label>
             <div style="display:flex; gap:8px; align-items:center; margin-bottom: 8px;">
                 <input type="number" id="intro-timer-inp" class="form-input" value="20" min="0" max="120" step="1" inputmode="numeric" style="width: 90px; text-align:center; font-weight:800; color:var(--primary);" oninput="syncIntroTimerChips()">
@@ -1993,6 +1999,9 @@
                         <button class="case-secret-btn" onclick="toggleCaseSecret(event, '${safeTagArg}')" style="${eyeColor}" title="Скрыть/показать">
                             <i class="fa-solid ${eyeIcon}"></i>
                         </button>
+                        <button class="case-cat-btn" onclick="openMoveCaseCatModal(event, '${safeTagArg}')" title="Перенести в категорию">
+                            <i class="fa-solid fa-layer-group"></i>
+                        </button>
                         ${visualHtml}
                         <div class="folder-name">${escapeAdminHtml(displayName)}</div>
                         <div class="folder-count">${t.count} скинов</div>
@@ -2922,6 +2931,8 @@
             const existing = caseIntroMap[caseTag] || null;
             document.getElementById('intro-title-inp').value = existing?.title || '';
             document.getElementById('intro-text-inp').value = existing?.text || '';
+            document.getElementById('intro-link-url-inp').value = existing?.link_url || '';
+            document.getElementById('intro-link-label-inp').value = existing?.link_label || '';
             document.getElementById('intro-timer-inp').value = existing ? (existing.auto_close_sec ?? 20) : 20;
             document.getElementById('intro-once-session').checked = existing ? Boolean(existing.once_per_session) : true;
             document.getElementById('intro-clear-btn').style.display = existing?.text ? 'flex' : 'none';
@@ -2937,11 +2948,10 @@
             syncBodyScrollLock();
         }
 
-        async function saveCaseIntro(forceClear = false) {
-            if (!editingIntroCaseTag) return;
-            const targetTag = editingIntroCaseTag;
-            const text = forceClear ? '' : (document.getElementById('intro-text-inp').value || '').trim();
+        const text = forceClear ? '' : (document.getElementById('intro-text-inp').value || '').trim();
             const title = forceClear ? '' : (document.getElementById('intro-title-inp').value || '').trim();
+            const linkUrl = forceClear ? '' : (document.getElementById('intro-link-url-inp').value || '').trim();
+            const linkLabel = forceClear ? '' : (document.getElementById('intro-link-label-inp').value || '').trim();
             const secRaw = parseInt(document.getElementById('intro-timer-inp').value, 10);
             const autoCloseSec = isNaN(secRaw) ? 20 : Math.max(0, Math.min(120, secRaw));
             const oncePerSession = document.getElementById('intro-once-session').checked;
@@ -2960,6 +2970,8 @@
                         case_name: targetTag,
                         title,
                         text,
+                        link_url: linkUrl,
+                        link_label: linkLabel,
                         auto_close_sec: autoCloseSec,
                         once_per_session: oncePerSession
                     })
