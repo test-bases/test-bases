@@ -525,57 +525,104 @@ const BootProfiler = (() => {
     return { record, track, addImageStat, report };
 })();
 
-function preloadImages(urls, { timeoutMs = 6000, referrerPolicy = '', onProgress = null, onItemDone = null } = {}) {
-    const list = (urls || []).filter(Boolean);
+function formatInspectImgUrl(url, size = '360fx360f') {
+    if (!url) return '';
+    const clean = String(url).trim();
+    if (clean.includes('steamstatic.com') || clean.includes('akamaihd.net')) {
+        return clean
+            .replace('steamcommunity-a.akamaihd.net', 'community.cloudflare.steamstatic.com')
+            .replace('community.akamai.steamstatic.com', 'community.cloudflare.steamstatic.com')
+            .replace(/\/\d+f?x\d+f?(?=\/?$)/i, '')
+            .replace(/\/+$/, '') + `/${size}`;
+    }
+    return clean;
+}
+
+function preloadImages(
+    urls,
+    {
+        timeoutMs = 6000,
+        perImageTimeoutMs = 2500,
+        concurrency = 4,
+        referrerPolicy = '',
+        onProgress = null,
+        onItemDone = null
+    } = {}
+) {
+    const list = Array.from(new Set((urls || []).filter(Boolean)));
     if (!list.length) return Promise.resolve({ done: 0, total: 0, timedOut: [] });
 
     let done = 0;
-    let timedOutFlag = false;
+    let cursor = 0;
+    let abortedAll = false;
     const total = list.length;
-    const pending = new Map();
+    const activeImgs = new Map();
 
-    const loadOne = (url) => new Promise(resolve => {
+    const loadOne = (url) => new Promise((resolve) => {
+        if (abortedAll) return resolve();
+
         const start = performance.now();
-        pending.set(url, start);
-
         const img = new Image();
         if (referrerPolicy) img.referrerPolicy = referrerPolicy;
-        img.decoding = 'async';
+        activeImgs.set(url, { img, start });
 
         let finished = false;
+        let itemTimer = null;
+
         const finish = (status = 'ok') => {
             if (finished) return;
             finished = true;
-            pending.delete(url);
+            if (itemTimer) clearTimeout(itemTimer);
+            activeImgs.delete(url);
+
+            if (status === 'timeout') {
+                img.onload = img.onerror = null;
+                img.src = ''; // освобождаем слот соединения
+            }
+
             done++;
-            if (!timedOutFlag) {
+            if (!abortedAll) {
                 onItemDone?.(url, performance.now() - start, status);
                 onProgress?.(done, total);
             }
             resolve();
         };
 
-        img.onload = () => {
-            if (typeof img.decode === 'function') img.decode().then(() => finish('ok')).catch(() => finish('ok'));
-            else finish('ok');
-        };
+        if (perImageTimeoutMs > 0) {
+            itemTimer = setTimeout(() => finish('timeout'), perImageTimeoutMs);
+        }
+
+        img.onload = () => finish('ok');
         img.onerror = () => finish('error');
         img.src = url;
+
         if (img.complete && img.naturalWidth > 0) finish('ok');
     });
 
-    const allPromise = Promise.all(list.map(loadOne)).then(() => ({ done, total, timedOut: [] }));
+    const workersCount = Math.max(1, Math.min(concurrency, list.length));
+    const workers = Array.from({ length: workersCount }, async () => {
+        while (!abortedAll && cursor < list.length) {
+            const url = list[cursor++];
+            await loadOne(url);
+        }
+    });
+
+    const allPromise = Promise.all(workers).then(() => ({ done, total, timedOut: [] }));
     if (!timeoutMs) return allPromise;
 
     return Promise.race([
         allPromise,
-        new Promise(r => setTimeout(() => {
-            timedOutFlag = true;
-            const timedOut = Array.from(pending.keys());
-            timedOut.forEach(url => {
-                onItemDone?.(url, performance.now() - pending.get(url), 'timeout');
+        new Promise((resolve) => setTimeout(() => {
+            abortedAll = true;
+            const timedOut = [];
+            activeImgs.forEach(({ img, start }, url) => {
+                timedOut.push(url);
+                img.onload = img.onerror = null;
+                img.src = '';
+                onItemDone?.(url, performance.now() - start, 'timeout');
             });
-            r({ done, total, timedOut });
+            activeImgs.clear();
+            resolve({ done, total, timedOut });
         }, timeoutMs))
     ]);
 }
@@ -3616,6 +3663,164 @@ window.toggleSmartFilter = () => {
 };
 
 // ================================================================
+// ПОДСКАЗКА «СНИЗУ ЕЩЁ КЕЙСЫ» (С КЭШИРОВАНИЕМ И АВТОСКРЫТИЕМ)
+// ================================================================
+const SHOP_SCROLL_HINT_MAX_SESSIONS = 2; // сколько сессий показывать (поставь 1, если нужен строго 1 раз навсегда)
+
+function ensureShopScrollHintStyles() {
+    if (document.getElementById('shop-scroll-hint-style')) return;
+    const style = document.createElement('style');
+    style.id = 'shop-scroll-hint-style';
+    style.textContent = `
+        @keyframes hlHintBounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(3px); }
+        }
+        #shop-scroll-hint {
+            position: fixed;
+            right: 14px;
+            bottom: calc(env(safe-area-inset-bottom, 16px) + 20px);
+            z-index: 950;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 7px 12px;
+            border-radius: 999px;
+            background: rgba(18, 18, 24, 0.82);
+            border: 1px solid rgba(251, 191, 36, 0.34);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            color: #f4f4f5;
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 0.35px;
+            text-transform: uppercase;
+            cursor: pointer;
+            opacity: 0;
+            transform: translateY(14px) scale(0.95);
+            pointer-events: none;
+            transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        #shop-scroll-hint.is-visible {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+            pointer-events: auto;
+        }
+        #shop-scroll-hint:active {
+            transform: scale(0.94);
+        }
+        #shop-scroll-hint .hl-hint-ico {
+            color: #fbbf24;
+            font-size: 10px;
+            animation: hlHintBounce 1.6s ease-in-out infinite;
+        }
+    `;
+    document.head.appendChild(style);
+}
+
+function isShopScrollHintDismissed() {
+    if (AppCache.getRaw('shop_scroll_hint_session_done', 'session') === 'true') return true;
+    const seenSessions = parseInt(AppCache.getRaw('shop_scroll_hint_sessions') || '0', 10) || 0;
+    return seenSessions >= SHOP_SCROLL_HINT_MAX_SESSIONS;
+}
+
+function dismissShopScrollHint(persist = true) {
+    const el = document.getElementById('shop-scroll-hint');
+    if (el) el.classList.remove('is-visible');
+
+    if (persist && AppCache.getRaw('shop_scroll_hint_session_done', 'session') !== 'true') {
+        AppCache.setRaw('shop_scroll_hint_session_done', 'true', 'session');
+        const prev = parseInt(AppCache.getRaw('shop_scroll_hint_sessions') || '0', 10) || 0;
+        AppCache.setRaw('shop_scroll_hint_sessions', String(prev + 1), 'local');
+    }
+}
+
+function countHiddenCasesBelow(content) {
+    const grid = document.getElementById('shop-grid');
+    if (!grid) return 0;
+
+    const viewportBottom = content.getBoundingClientRect().bottom;
+    let hidden = 0;
+
+    grid.querySelectorAll('.shop-item:not(.skeleton)').forEach((card) => {
+        const rect = card.getBoundingClientRect();
+        // Считаем кейс скрытым, если он полностью ниже экрана или видна лишь самая макушка (< 30px)
+        if (rect.height > 0 && rect.top >= viewportBottom - 30) {
+            hidden++;
+        }
+    });
+
+    return hidden;
+}
+
+function updateShopScrollHint() {
+    const content = document.getElementById('main-content');
+    if (!content) return;
+
+    const shopSection = document.getElementById('view-shop');
+    const isBrowserPc = document.body.classList.contains('browser-mode') && getPlatformType() === 'pc';
+    const isShopVisible = isBrowserPc
+        ? Boolean(document.getElementById('view-dashboard')?.classList.contains('active'))
+        : Boolean(shopSection?.classList.contains('active'));
+
+    let el = document.getElementById('shop-scroll-hint');
+
+    if (!isShopVisible || isShopScrollHintDismissed()) {
+        if (el) el.classList.remove('is-visible');
+        return;
+    }
+
+    const hiddenCount = countHiddenCasesBelow(content);
+    if (hiddenCount <= 0) {
+        if (el) el.classList.remove('is-visible');
+        return;
+    }
+
+    ensureShopScrollHintStyles();
+    if (!el) {
+        el = document.createElement('button');
+        el.id = 'shop-scroll-hint';
+        el.type = 'button';
+        el.innerHTML = `<span class="hl-hint-text"></span><i class="fa-solid fa-angles-down hl-hint-ico"></i>`;
+        el.onclick = () => {
+            window.Telegram?.WebApp?.HapticFeedback?.impactOccurred?.('light');
+            content.scrollBy({ top: 340, behavior: 'smooth' });
+            dismissShopScrollHint(true);
+        };
+        document.body.appendChild(el);
+    }
+
+    const labelEl = el.querySelector('.hl-hint-text');
+    if (labelEl) {
+        const word = declOfNum(hiddenCount, ['кейс', 'кейса', 'кейсов']);
+        labelEl.textContent = `Ещё ${hiddenCount} ${word}`;
+    }
+
+    requestAnimationFrame(() => el.classList.add('is-visible'));
+}
+
+function initShopScrollHint() {
+    const content = document.getElementById('main-content');
+    if (!content || window._shopScrollHintBound) return;
+    window._shopScrollHintBound = true;
+
+    content.addEventListener('scroll', () => {
+        if (isShopScrollHintDismissed()) return;
+        const shopActive = document.getElementById('view-shop')?.classList.contains('active')
+            || (document.body.classList.contains('browser-mode') && getPlatformType() === 'pc');
+        if (!shopActive) return;
+
+        // Как только юзер проскроллил магазин вниз — засчитываем и мягко прячем
+        if (content.scrollTop > 90) {
+            dismissShopScrollHint(true);
+        }
+    }, { passive: true });
+}
+
+// ================================================================
 // 14. ОТКРЫТИЕ КЕЙСА, ГАРАНТ И РУЛЕТКА
 // ================================================================
 async function validateUserTradeLink() {
@@ -4028,8 +4233,16 @@ function prefetchCaseContentsData(caseName) {
         const data = await makeApiRequest(`/api/v1/shop/case_contents?case_name=${encodeURIComponent(caseName)}`, {}, 'GET', true);
         if (!Array.isArray(data)) return [];
         data.sort((a, b) => (parseFloat(b.price_rub) || 0) - (parseFloat(a.price_rub) || 0));
-        const imgUrls = data.map(item => formatInspectImgUrl(item.image_url)).filter(Boolean);
-        await preloadImages(imgUrls, { timeoutMs: 5000, referrerPolicy: 'no-referrer' });
+        const previewUrls = data
+            .slice(0, 12)
+            .map(item => formatInspectImgUrl(item.image_url, '200fx200f'))
+            .filter(Boolean);
+        await preloadImages(previewUrls, {
+            timeoutMs: 4500,
+            perImageTimeoutMs: 2200,
+            concurrency: 4,
+            referrerPolicy: 'no-referrer'
+        });
         return data;
     })();
     window._caseContentsPrefetch = { key, ts: Date.now(), promise };
@@ -4428,9 +4641,14 @@ window.openCaseContents = async function(event, caseName, casePriceCoins, skipIn
             if (reqId !== window._caseContentsReqId || modal?.classList.contains('hidden')) return;
             if (!Array.isArray(data)) data = [];
             data.sort((a, b) => (parseFloat(b.price_rub) || 0) - (parseFloat(a.price_rub) || 0));
-            const imgUrls = data.map(item => formatInspectImgUrl(item.image_url)).filter(Boolean);
-            await preloadImages(imgUrls, {
-                timeoutMs: 5000,
+            const previewUrls = data
+                .slice(0, 12)
+                .map(item => formatInspectImgUrl(item.image_url, '200fx200f'))
+                .filter(Boolean);
+            await preloadImages(previewUrls, {
+                timeoutMs: 4500,
+                perImageTimeoutMs: 2200,
+                concurrency: 4,
                 referrerPolicy: 'no-referrer',
                 onProgress: (loaded, total) => {
                     if (reqId === window._caseContentsReqId && loaderText && total > 0) {
