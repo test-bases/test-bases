@@ -24126,7 +24126,7 @@ async def get_bott_goods_proxy(
         if isinstance(cached_goods, str):
             cached_goods = json.loads(cached_goods)
 
-    # 2.5. Подмешиваем категории и порядок из settings для витрины кейсов
+    # 2.5. Подмешиваем категории, порядок и вступления из settings для витрины кейсов
     if cached_goods and category_id == CASES_CATEGORY_ID:
         cfg = await _load_case_categories_async(supabase)
         enriched = []
@@ -24135,10 +24135,12 @@ async def get_bott_goods_proxy(
                 enriched.append(item)
                 continue
             cat = _resolve_case_category(item.get("name", ""), item.get("price", 0), cfg)
+            intro = _get_case_intro(item.get("name", ""), cfg)
             new_item = dict(item)
             new_item["ui_category_id"] = int(cat["id"])
             new_item["ui_category_name"] = cat["name"]
             new_item["ui_category_order"] = int(cat.get("sort_order", 100))
+            new_item["ui_intro"] = intro
             enriched.append(new_item)
         cached_goods = enriched
 
@@ -24161,8 +24163,26 @@ DEFAULT_CASE_CATEGORIES_CONFIG = {
         {"id": 1, "name": "Основные кейсы", "sort_order": 10, "system_key": "regular"},
         {"id": 2, "name": "Купонные кейсы", "sort_order": 20, "system_key": "coupon"},
     ],
-    "links": {}
+    "links": {},
+    "intros": {}
 }
+
+def _get_case_intro(case_name: str, cfg: dict):
+    intros = cfg.get("intros") if isinstance(cfg, dict) else None
+    if not isinstance(intros, dict):
+        return None
+    raw = intros.get(_norm_case_name(case_name))
+    if not isinstance(raw, dict):
+        return None
+    text = str(raw.get("text") or "").strip()
+    if not text:
+        return None
+    return {
+        "title": str(raw.get("title") or "").strip(),
+        "text": text,
+        "auto_close_sec": max(0, min(120, int(raw.get("auto_close_sec") or 0))),
+        "once_per_session": bool(raw.get("once_per_session", True))
+    }
 
 
 def _normalize_categories_config(raw) -> dict:
@@ -36506,7 +36526,8 @@ async def admin_get_case_tags(request: Request):
                 "image_url": image_map.get(norm_k, ""),
                 "price": price_val,
                 "category_id": int(cat["id"]),
-                "category_name": cat["name"]
+                "category_name": cat["name"],
+                "intro": _get_case_intro(k, cfg)
             })
         return result
     except Exception as e:
@@ -36552,6 +36573,47 @@ async def admin_save_case_category(request: Request):
 
         _save_case_categories_sync(cfg)
         return {"status": "ok", "category": saved_cat}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/v1/admin/cases/set_intro")
+async def admin_set_case_intro(request: Request):
+    try:
+        data = await request.json()
+        case_name = (data.get("case_name") or "").strip()
+        if not case_name:
+            raise HTTPException(status_code=400, detail="Не указан кейс")
+
+        title = str(data.get("title") or "").strip()[:100]
+        text = str(data.get("text") or "").strip()[:2000]
+        auto_close_sec = max(0, min(120, int(data.get("auto_close_sec") or 0)))
+        once_per_session = bool(data.get("once_per_session", True))
+
+        cfg = _load_case_categories_sync()
+        if not isinstance(cfg.get("intros"), dict):
+            cfg["intros"] = {}
+
+        case_key = _norm_case_name(case_name)
+        if text:
+            cfg["intros"][case_key] = {
+                "title": title,
+                "text": text,
+                "auto_close_sec": auto_close_sec,
+                "once_per_session": once_per_session
+            }
+        else:
+            cfg["intros"].pop(case_key, None)
+
+        _save_case_categories_sync(cfg)
+        RAM_SHOP_CACHE.pop(CASES_CATEGORY_ID, None)
+
+        return {
+            "status": "ok",
+            "case_key": case_key,
+            "intro": cfg["intros"].get(case_key)
+        }
     except HTTPException:
         raise
     except Exception as e:
