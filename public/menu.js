@@ -1,7 +1,7 @@
 // ================================================================
 // ЧАСТЬ 1: ЯДРО (КЭШ, СРЕДА, API, ТЕХРЕЖИМ, HEARTBEAT, MAIN)
 // ================================================================
-const LOCAL_JS_VERSION = '2026.11.30-v3';
+const LOCAL_JS_VERSION = '2026.11.30-v5';
 const CACHE_TTL_MS = 120000;
 
 const AppCache = (() => {
@@ -4039,6 +4039,142 @@ function prefetchCaseContentsData(caseName) {
     return promise;
 }
 
+const DEFAULT_INTRO_SOUND = ''; // если нужен один общий трек на все вступления, укажи '/sounds/имя.mp3'
+const INTRO_AUDIO_VOLUME = 0.14; // тихо на фоне (14%)
+
+function playIntroHaptics() {
+    const haptic = window.Telegram?.WebApp?.HapticFeedback;
+    const timers = [];
+    if (haptic?.impactOccurred) {
+        const pattern = [
+            [0, 'light'],
+            [180, 'light'],
+            [380, 'medium'],
+            [620, 'medium'],
+            [880, 'heavy']
+        ];
+        pattern.forEach(([delay, style]) => {
+            timers.push(setTimeout(() => {
+                try { haptic.impactOccurred(style); } catch {}
+            }, delay));
+        });
+        if (haptic.notificationOccurred) {
+            timers.push(setTimeout(() => {
+                try { haptic.notificationOccurred('success'); } catch {}
+            }, 1150));
+        }
+    } else if (typeof navigator?.vibrate === 'function') {
+        try { navigator.vibrate([25, 130, 30, 150, 45, 170, 55, 190, 80]); } catch {}
+    }
+    return () => timers.forEach(clearTimeout);
+}
+
+function startIntroAudio(rawUrl) {
+    let url = String(rawUrl || '').trim();
+    if (!url) return null;
+    if (!url.startsWith('/') && !/^https?:\/\//i.test(url)) url = '/sounds/' + url;
+
+    if (window._activeIntroAudioStop) {
+        try { window._activeIntroAudioStop(true); } catch {}
+    }
+
+    const audio = new Audio(url);
+    audio.loop = true;
+    audio.preload = 'auto';
+    audio.playsInline = true;
+
+    let muted = false;
+    let stopped = false;
+    let fadeTimer = null;
+    let gainNode = null;
+    let sourceNode = null;
+
+    if (url.startsWith('/')) {
+        try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+                if (!window._introAudioCtx || window._introAudioCtx.state === 'closed') {
+                    window._introAudioCtx = new AudioCtx();
+                }
+                const ctx = window._introAudioCtx;
+                if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+                sourceNode = ctx.createMediaElementSource(audio);
+                gainNode = ctx.createGain();
+                gainNode.gain.setValueAtTime(0.001, ctx.currentTime);
+                sourceNode.connect(gainNode);
+                gainNode.connect(ctx.destination);
+                gainNode.gain.linearRampToValueAtTime(INTRO_AUDIO_VOLUME, ctx.currentTime + 1.2);
+            }
+        } catch {
+            gainNode = null;
+            sourceNode = null;
+        }
+    }
+
+    if (!gainNode) {
+        audio.volume = 0.01;
+        let step = 0;
+        fadeTimer = setInterval(() => {
+            if (stopped || muted) return;
+            step++;
+            audio.volume = Math.min(INTRO_AUDIO_VOLUME, (INTRO_AUDIO_VOLUME / 12) * step);
+            if (step >= 12) { clearInterval(fadeTimer); fadeTimer = null; }
+        }, 100);
+    }
+
+    audio.play().catch(() => {});
+
+    const setMuted = (nextMuted) => {
+        muted = Boolean(nextMuted);
+        if (gainNode && window._introAudioCtx) {
+            const now = window._introAudioCtx.currentTime;
+            gainNode.gain.cancelScheduledValues(now);
+            gainNode.gain.setValueAtTime(gainNode.gain.value, now);
+            gainNode.gain.linearRampToValueAtTime(muted ? 0.0001 : INTRO_AUDIO_VOLUME, now + 0.15);
+        } else {
+            audio.muted = muted;
+            if (!muted) audio.volume = INTRO_AUDIO_VOLUME;
+        }
+        return muted;
+    };
+
+    const stop = (immediate = false) => {
+        if (stopped) return;
+        stopped = true;
+        if (fadeTimer) { clearInterval(fadeTimer); fadeTimer = null; }
+        if (window._activeIntroAudioStop === stop) window._activeIntroAudioStop = null;
+
+        const finalize = () => {
+            try { audio.pause(); audio.currentTime = 0; } catch {}
+            try { sourceNode?.disconnect(); gainNode?.disconnect(); } catch {}
+        };
+
+        if (immediate || muted) {
+            finalize();
+            return;
+        }
+
+        if (gainNode && window._introAudioCtx) {
+            const now = window._introAudioCtx.currentTime;
+            gainNode.gain.cancelScheduledValues(now);
+            gainNode.gain.setValueAtTime(gainNode.gain.value, now);
+            gainNode.gain.linearRampToValueAtTime(0.0001, now + 0.25);
+            setTimeout(finalize, 270);
+        } else {
+            const startVol = audio.volume;
+            let s = 0;
+            const t = setInterval(() => {
+                s++;
+                audio.volume = Math.max(0, startVol * (1 - s / 5));
+                if (s >= 5) { clearInterval(t); finalize(); }
+            }, 45);
+        }
+    };
+
+    window._activeIntroAudioStop = stop;
+    return { stop, toggleMute: () => setMuted(!muted) };
+}
+
 window.openCaseIntroModal = function(caseName, casePriceCoins, forceOpen = false) {
     const meta = findShopCaseMeta(caseName);
     const intro = meta?.ui_intro;
@@ -4049,6 +4185,10 @@ window.openCaseIntroModal = function(caseName, casePriceCoins, forceOpen = false
 
     document.getElementById('case-intro-modal')?.remove();
     lockAppScroll();
+
+    const cancelHaptics = playIntroHaptics();
+    const soundUrl = intro.sound_url || DEFAULT_INTRO_SOUND;
+    const audioPlayer = soundUrl ? startIntroAudio(soundUrl) : null;
 
     if (!forceOpen) prefetchCaseContentsData(caseName);
 
@@ -4097,23 +4237,23 @@ window.openCaseIntroModal = function(caseName, casePriceCoins, forceOpen = false
 
     overlay.innerHTML = `<style>
         @keyframes ciBgIn{0%{opacity:0}100%{opacity:1}}
-        @keyframes ciHeroIn{0%{opacity:0;transform:scale(0.76) translateY(22px);filter:blur(8px)}100%{opacity:1;transform:scale(1) translateY(0);filter:blur(0)}}
+        @keyframes ciHeroIn{0%{opacity:0;transform:scale(0.68) translateY(30px);filter:blur(12px)}100%{opacity:1;transform:scale(1) translateY(0);filter:blur(0)}}
         @keyframes ciFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
         @keyframes ciAuraPulse{0%,100%{opacity:0.48;transform:translate(-50%,-50%) scale(0.95)}50%{opacity:0.82;transform:translate(-50%,-50%) scale(1.08)}}
-        @keyframes ciFadeUp{0%{opacity:0;transform:translateY(14px)}100%{opacity:1;transform:translateY(0)}}
-        .ci-overlay{position:fixed;inset:0;z-index:2147483645;display:flex;align-items:center;justify-content:center;padding:calc(18px + env(safe-area-inset-top,0px)) 18px calc(18px + env(safe-area-inset-bottom,0px));box-sizing:border-box;background:radial-gradient(circle at 50% 24%,rgba(251,191,36,0.14) 0%,rgba(12,12,18,0.92) 52%,rgba(4,4,7,0.97) 100%);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);animation:ciBgIn 0.28s ease-out forwards;transition:opacity 0.22s ease;}
+        @keyframes ciFadeUp{0%{opacity:0;transform:translateY(18px)}100%{opacity:1;transform:translateY(0)}}
+        .ci-overlay{position:fixed;inset:0;z-index:2147483645;display:flex;align-items:center;justify-content:center;padding:calc(18px + max(env(safe-area-inset-top,0px),var(--tg-safe-area-inset-top,0px)) + var(--tg-content-safe-area-inset-top,0px)) 18px calc(18px + env(safe-area-inset-bottom,0px));box-sizing:border-box;background:radial-gradient(circle at 50% 24%,rgba(251,191,36,0.14) 0%,rgba(12,12,18,0.92) 52%,rgba(4,4,7,0.97) 100%);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);animation:ciBgIn 0.55s ease-out forwards;transition:opacity 0.25s ease;}
         .ci-overlay.is-closing{opacity:0;}
-        .ci-overlay.is-closing .ci-box{transform:scale(0.95) translateY(8px);opacity:0;transition:all 0.2s ease;}
+        .ci-overlay.is-closing .ci-box{transform:scale(0.95) translateY(8px);opacity:0;transition:all 0.22s ease;}
         .ci-box{width:100%;max-width:340px;max-height:100%;display:flex;flex-direction:column;align-items:center;text-align:center;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;}
         .ci-hero{position:relative;display:flex;align-items:center;justify-content:center;margin-bottom:6px;flex-shrink:0;}
-        .ci-aura{position:absolute;top:52%;left:50%;width:190px;height:190px;border-radius:50%;background:radial-gradient(circle,rgba(251,191,36,0.34) 0%,rgba(168,85,247,0.16) 45%,transparent 72%);filter:blur(20px);pointer-events:none;animation:ciAuraPulse 4.2s ease-in-out infinite;}
-        .ci-img{position:relative;z-index:2;width:clamp(170px,52vw,220px);height:clamp(170px,52vw,220px);max-height:30vh;object-fit:contain;filter:drop-shadow(0 16px 28px rgba(0,0,0,0.78));opacity:0;animation:ciHeroIn 0.58s cubic-bezier(0.16,1,0.3,1) 0.04s forwards,ciFloat 4.6s ease-in-out 0.65s infinite;}
-        .ci-kicker{font-size:9px;font-weight:800;letter-spacing:1.3px;text-transform:uppercase;color:#fbbf24;background:rgba(251,191,36,0.09);border:1px solid rgba(251,191,36,0.26);padding:3px 10px;border-radius:999px;margin-bottom:6px;flex-shrink:0;opacity:0;animation:ciFadeUp 0.42s cubic-bezier(0.16,1,0.3,1) 0.14s forwards;}
-        .ci-title{font-size:20px;font-weight:900;letter-spacing:-0.2px;margin:0 0 12px;line-height:1.15;flex-shrink:0;background:linear-gradient(180deg,#ffffff 0%,#d4d4d8 100%);-webkit-background-clip:text;color:transparent;opacity:0;animation:ciFadeUp 0.44s cubic-bezier(0.16,1,0.3,1) 0.2s forwards;}
-        .ci-text-card{width:100%;max-height:30vh;overflow-y:auto;-webkit-overflow-scrolling:touch;background:linear-gradient(180deg,rgba(255,255,255,0.055) 0%,rgba(255,255,255,0.02) 100%);border:1px solid rgba(255,255,255,0.09);border-top-color:rgba(255,255,255,0.16);border-radius:16px;padding:13px 15px;margin-bottom:14px;font-size:12.5px;line-height:1.58;color:#e4e4e7;text-align:left;box-sizing:border-box;word-break:break-word;box-shadow:0 12px 30px rgba(0,0,0,0.38);opacity:0;animation:ciFadeUp 0.46s cubic-bezier(0.16,1,0.3,1) 0.27s forwards;}
+        .ci-aura{position:absolute;top:52%;left:50%;width:190px;height:190px;border-radius:50%;background:radial-gradient(circle,rgba(251,191,36,0.34) 0%,rgba(168,85,247,0.16) 45%,transparent 72%);filter:blur(20px);pointer-events:none;animation:ciAuraPulse 4.6s ease-in-out infinite;}
+        .ci-img{position:relative;z-index:2;width:clamp(170px,52vw,220px);height:clamp(170px,52vw,220px);max-height:30vh;object-fit:contain;filter:drop-shadow(0 16px 28px rgba(0,0,0,0.78));opacity:0;animation:ciHeroIn 1.15s cubic-bezier(0.16,1,0.3,1) 0.08s forwards,ciFloat 4.8s ease-in-out 1.25s infinite;}
+        .ci-kicker{font-size:9px;font-weight:800;letter-spacing:1.3px;text-transform:uppercase;color:#fbbf24;background:rgba(251,191,36,0.09);border:1px solid rgba(251,191,36,0.26);padding:3px 10px;border-radius:999px;margin-bottom:6px;flex-shrink:0;opacity:0;animation:ciFadeUp 0.72s cubic-bezier(0.16,1,0.3,1) 0.32s forwards;}
+        .ci-title{font-size:20px;font-weight:900;letter-spacing:-0.2px;margin:0 0 12px;line-height:1.15;flex-shrink:0;background:linear-gradient(180deg,#ffffff 0%,#d4d4d8 100%);-webkit-background-clip:text;color:transparent;opacity:0;animation:ciFadeUp 0.78s cubic-bezier(0.16,1,0.3,1) 0.48s forwards;}
+        .ci-text-card{width:100%;max-height:30vh;overflow-y:auto;-webkit-overflow-scrolling:touch;background:linear-gradient(180deg,rgba(255,255,255,0.055) 0%,rgba(255,255,255,0.02) 100%);border:1px solid rgba(255,255,255,0.09);border-top-color:rgba(255,255,255,0.16);border-radius:16px;padding:13px 15px;margin-bottom:14px;font-size:12.5px;line-height:1.58;color:#e4e4e7;text-align:left;box-sizing:border-box;word-break:break-word;box-shadow:0 12px 30px rgba(0,0,0,0.38);opacity:0;animation:ciFadeUp 0.85s cubic-bezier(0.16,1,0.3,1) 0.66s forwards;}
         .ci-text-card::-webkit-scrollbar{width:3px;}
         .ci-text-card::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.18);border-radius:3px;}
-        .ci-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;width:100%;flex-shrink:0;opacity:0;animation:ciFadeUp 0.46s cubic-bezier(0.16,1,0.3,1) 0.35s forwards;}
+        .ci-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;width:100%;flex-shrink:0;opacity:0;animation:ciFadeUp 0.85s cubic-bezier(0.16,1,0.3,1) 0.86s forwards;}
         .ci-link-pill{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:8px 14px;border-radius:999px;font-size:11px;font-weight:700;cursor:pointer;transition:transform 0.15s ease,filter 0.15s ease;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}
         .ci-link-pill:active{transform:scale(0.95);}
         .ci-continue-pill{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:8px 18px;border-radius:999px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);color:#fff;font-size:11px;font-weight:700;letter-spacing:0.2px;cursor:pointer;transition:transform 0.15s ease,background 0.15s ease;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}
@@ -4121,9 +4261,12 @@ window.openCaseIntroModal = function(caseName, casePriceCoins, forceOpen = false
         .ci-continue-fill{position:absolute;inset:0;background:linear-gradient(90deg,rgba(251,191,36,0.22) 0%,rgba(168,85,247,0.28) 100%);transform-origin:left center;transition:transform 0.1s linear;pointer-events:none;}
         .ci-continue-inner{position:relative;z-index:2;display:inline-flex;align-items:center;gap:6px;}
         .ci-timer-val{font-size:10px;font-weight:800;font-variant-numeric:tabular-nums;color:#fbbf24;opacity:0.95;}
-        .ci-pause-hint{font-size:9px;color:#71717a;margin-top:8px;min-height:12px;opacity:0;animation:ciFadeUp 0.46s ease 0.42s forwards;}
-        .ci-close-btn{background:transparent;border:none;color:#71717a;font-size:10.5px;font-weight:600;padding:6px 14px;margin-top:2px;cursor:pointer;flex-shrink:0;opacity:0;animation:ciFadeUp 0.46s ease 0.45s forwards;}
+        .ci-pause-hint{font-size:9.5px;color:#71717a;margin-top:8px;min-height:12px;opacity:0;animation:ciFadeUp 0.75s ease 1.02s forwards;}
+        .ci-close-btn{background:transparent;border:none;color:#71717a;font-size:10.5px;font-weight:600;padding:6px 14px;margin-top:2px;cursor:pointer;flex-shrink:0;opacity:0;animation:ciFadeUp 0.75s ease 1.1s forwards;}
+        .ci-mute-btn{position:fixed;top:calc(max(env(safe-area-inset-top,0px),var(--tg-safe-area-inset-top,0px)) + var(--tg-content-safe-area-inset-top,0px) + 72px);right:16px;z-index:10;width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,0.09);border:1px solid rgba(255,255,255,0.18);color:#e4e4e7;font-size:13px;display:flex;align-items:center;justify-content:center;cursor:pointer;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);transition:transform 0.15s,color 0.15s;opacity:0;animation:ciFadeUp 0.6s ease 0.4s forwards;}
+        .ci-mute-btn:active{transform:scale(0.9);}
     </style>
+    ${audioPlayer ? '<button type="button" id="ci-mute-btn" class="ci-mute-btn" title="Звук"><i class="fa-solid fa-volume-low"></i></button>' : ''}
     <div class="ci-box">
         ${caseImg ? `<div class="ci-hero"><div class="ci-aura"></div><img src="${escapeHTML(caseImg)}" class="ci-img" alt=""></div>` : ''}
         ${showKicker ? `<div class="ci-kicker">${escapeHTML(cleanName)}</div>` : ''}
@@ -4139,7 +4282,7 @@ window.openCaseIntroModal = function(caseName, casePriceCoins, forceOpen = false
                 </span>
             </button>
         </div>
-        <div class="ci-pause-hint" id="ci-pause-hint">${totalSec > 0 ? 'Тапни по тексту для паузы' : ''}</div>
+        <div class="ci-pause-hint" id="ci-pause-hint">${totalSec > 0 ? 'Коснитесь текста, чтобы поставить на паузу' : ''}</div>
         <button type="button" id="ci-close-btn" class="ci-close-btn">Закрыть</button>
     </div>`;
 
@@ -4151,9 +4294,17 @@ window.openCaseIntroModal = function(caseName, casePriceCoins, forceOpen = false
     let isPaused = false;
     let isClosed = false;
 
+    const onVisibilityHide = () => {
+        if (document.hidden) audioPlayer?.stop(true);
+    };
+    document.addEventListener('visibilitychange', onVisibilityHide);
+
     const cleanup = () => {
         if (isClosed) return;
         isClosed = true;
+        cancelHaptics();
+        audioPlayer?.stop(false);
+        document.removeEventListener('visibilitychange', onVisibilityHide);
         if (timerId) clearInterval(timerId);
         overlay.classList.add('is-closing');
         unlockAppScroll();
@@ -4187,8 +4338,18 @@ window.openCaseIntroModal = function(caseName, casePriceCoins, forceOpen = false
     textCard?.addEventListener('click', pauseTimer);
     textCard?.addEventListener('scroll', pauseTimer, { passive: true });
 
+    overlay.querySelector('#ci-mute-btn')?.addEventListener('click', function(e) {
+        e.stopPropagation();
+        if (!audioPlayer) return;
+        const isMuted = audioPlayer.toggleMute();
+        this.innerHTML = isMuted ? '<i class="fa-solid fa-volume-xmark"></i>' : '<i class="fa-solid fa-volume-low"></i>';
+        this.style.color = isMuted ? '#71717a' : '#d4d4d8';
+        window.Telegram?.WebApp?.HapticFeedback?.selectionChanged?.();
+    });
+
     overlay.querySelector('#ci-link-btn')?.addEventListener('click', () => {
         pauseTimer();
+        audioPlayer?.stop(false);
         window.Telegram?.WebApp?.HapticFeedback?.impactOccurred?.('light');
         if ((rawLink.toLowerCase().includes('t.me/') || rawLink.toLowerCase().includes('telegram.me/')) && window.Telegram?.WebApp?.openTelegramLink) {
             Telegram.WebApp.openTelegramLink(rawLink);
