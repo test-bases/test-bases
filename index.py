@@ -36572,11 +36572,12 @@ async def admin_save_case_category(request: Request):
             cats.append(saved_cat)
 
         _save_case_categories_sync(cfg)
-        return {"status": "ok", "category": saved_cat}
+        return {"status": "ok", "case_key": case_key, "category_id": target_cat_id}
     except HTTPException:
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
 
 @app.post("/api/v1/admin/cases/set_intro")
 async def admin_set_case_intro(request: Request):
@@ -36618,7 +36619,6 @@ async def admin_set_case_intro(request: Request):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
-
 
 @app.post("/api/v1/admin/cases/categories/reorder")
 async def admin_reorder_case_categories(request: Request):
