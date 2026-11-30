@@ -1,7 +1,7 @@
 // ================================================================
 // ЧАСТЬ 1: ЯДРО (КЭШ, СРЕДА, API, ТЕХРЕЖИМ, HEARTBEAT, MAIN)
 // ================================================================
-const LOCAL_JS_VERSION = '2026.11.30-v5';
+const LOCAL_JS_VERSION = '2026.11.30-v6';
 const CACHE_TTL_MS = 120000;
 
 const AppCache = (() => {
@@ -1186,6 +1186,7 @@ function setupBrowserLayoutIfNeeded() {
                     opt.classList.add('active');
                     const tid = opt.getAttribute('data-target');
                     views.forEach(sec => sec.classList.toggle('active', sec.id === tid));
+                    requestAnimationFrame(updateShopScrollHint); // <-- ДОБАВИТЬ
                 });
             });
         }
@@ -3643,6 +3644,7 @@ function renderItems(items) {
         let fs = 10;
         while (title.scrollWidth > title.offsetWidth && fs > 5) { fs -= 0.5; title.style.fontSize = fs + 'px'; }
     });
+    requestAnimationFrame(updateShopScrollHint); // <-- ДОБАВИТЬ
 }
 
 window.toggleSmartFilter = () => {
@@ -4710,8 +4712,8 @@ window.openCaseContents = async function(event, caseName, casePriceCoins, skipIn
                 if (pRub > casePriceCoins) { pColor = '#4ade80'; optStyle = 'border-color:rgba(74,222,128,0.32);background:linear-gradient(135deg,rgba(52,199,89,0.1) 0%,rgba(18,18,24,0.65) 100%);'; }
                 else if (pRub >= casePriceCoins * 0.5) { pColor = '#fbbf24'; optStyle = 'border-color:rgba(251,191,36,0.3);background:linear-gradient(135deg,rgba(251,191,36,0.08) 0%,rgba(18,18,24,0.65) 100%);'; }
             }
-            return `<div class="content-item rfl-drop-card ${rClass}" style="${optStyle}" onclick="openCaseSkinInspect(${idx})"><img src="${formatInspectImgUrl(item.image_url)}" decoding="async" referrerpolicy="no-referrer"><div class="content-name">${escapeHTML((item.name || '').split('|').pop().trim())}</div><div class="content-quality">${escapeHTML(item.condition || 'FN')}</div><div class="rfl-drop-price" style="color:${pColor};">${pRub} <i class="fa-solid fa-coins"></i></div></div>`;
-        }).join('');
+const thumbUrl = formatInspectImgUrl(item.image_url, '200fx200f');
+            return `<div class="content-item rfl-drop-card ${rClass}" style="${optStyle}" onclick="openCaseSkinInspect(${idx})"><img src="${thumbUrl}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="if(!this.dataset.retry){this.dataset.retry='1';setTimeout(()=>{this.src=this.src},600);}"><div class="content-name">${escapeHTML((item.name || '').split('|').pop().trim())}</div><div class="content-quality">${escapeHTML(item.condition || 'FN')}</div><div class="rfl-drop-price" style="color:${pColor};">${pRub} <i class="fa-solid fa-coins"></i></div></div>`;        }).join('');
 
         if (statsBlock) statsBlock.style.display = '';
         if (list) list.style.display = '';
@@ -4730,19 +4732,6 @@ window.closeContentsModal = () => {
     window._caseContentsReqId++;
     document.getElementById('case-contents-modal')?.classList.add('hidden');
 };
-
-function formatInspectImgUrl(url) {
-    if (!url) return '';
-    let clean = String(url).trim();
-    if (clean.includes('steamstatic.com') || clean.includes('akamaihd.net')) {
-        return clean
-            .replace('steamcommunity-a.akamaihd.net', 'community.cloudflare.steamstatic.com')
-            .replace('community.akamai.steamstatic.com', 'community.cloudflare.steamstatic.com')
-            .replace(/\/360fx360f|\/200fx200f|\/180fx180f|\/120fx120f/g, '')
-            .replace(/\/+$/, '') + '/360fx360f';
-    }
-    return clean;
-}
 
 function formatCaseSkinWearRu(cond, title = '') {
     const shortMap = { FN: 'Прямо с завода', MW: 'Немного поношенное', FT: 'После полевых испытаний', WW: 'Поношенное', BS: 'Закалённое в боях' };
@@ -5988,6 +5977,7 @@ try {
     initBottomSwipe();
     initSwipeTabs();
     initSwipeHint();
+    initShopScrollHint(); // <-- ДОБАВИТЬ
     main();
 
     clearInterval(heartbeatInterval);
