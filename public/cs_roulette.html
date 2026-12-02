@@ -9,342 +9,747 @@
     
     <style>
         :root {
-            --bg-main: #0a0a0c;
-            --bg-card: #1c1c1e;
-            --bg-input: #2c2c2e;
-            --accent: #FFD700;
-            --accent-blue: #0a84ff;
-            --text-main: #ffffff;
-            --text-muted: #8e8e93;
+            --bg: #09090b;
+            --card: rgba(18, 18, 24, 0.84);
+            --primary-purple: #7c3aed;
+            --primary-purple-light: #c084fc;
+            --text: #ffffff;
+            --text-secondary: #e4e4e7;
+            --text-muted: #a1a1aa;
+            --accent-green: #34c759;
+            --danger: #ff453a;
+            --gold: #fbbf24;
+            --orange: #ff9500;
         }
 
-        body {
-            margin: 0; padding: 0;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-            background-color: var(--bg-main);
-            color: var(--text-main);
-            height: 100vh;
-            display: flex; flex-direction: column;
+        * {
+            box-sizing: border-box;
             -webkit-font-smoothing: antialiased;
-            overflow: hidden; /* Prevent body scroll, handle inside containers */
+            -webkit-tap-highlight-color: transparent;
         }
 
-        /* --- СКРИНЫ ЗАГРУЗКИ --- */
-        #loading-screen, #access-denied {
-            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-            background: var(--bg-main); z-index: 20000;
-            display: flex; flex-direction: column; justify-content: center; align-items: center;
+        html, body {
+            margin: 0; padding: 0;
+            width: 100%; height: 100%;
+            background: var(--bg);
+            color: var(--text);
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
+            position: fixed;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
         }
-        #loading-screen { color: var(--accent); font-size: 16px; font-weight: 700; }
-        #access-denied { color: #ff3b30; font-size: 20px; font-weight: 800; text-align: center; padding: 20px; }
+
         .hidden { display: none !important; }
 
-        /* --- ШАПКА --- */
-        .ios-header {
-            padding: calc(env(safe-area-inset-top, 20px) + 10px) 15px 15px 15px;
-            background: rgba(10, 10, 12, 0.85);
-            backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
-            display: flex; align-items: center; justify-content: space-between;
-            border-bottom: 1px solid rgba(255,255,255,0.05);
-            z-index: 100; flex-shrink: 0;
+        /* Блокировка фона при открытой модалке */
+        body.modal-open #main-app {
+            pointer-events: none;
+            user-select: none;
+        }
+        body.modal-open #main-content {
+            overflow: hidden;
+        }
+
+        /* === СКРИНЫ ЗАГРУЗКИ === */
+        #loading-screen, #access-denied {
+            position: fixed; inset: 0;
+            background: var(--bg);
+            z-index: 20000;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            padding: 20px; text-align: center;
+        }
+        #loading-screen { color: var(--gold); font-size: 12px; font-weight: 800; letter-spacing: 0.5px; }
+        #access-denied { color: var(--danger); font-size: 16px; font-weight: 800; }
+
+        /* === ШАПКА === */
+        .top-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: calc(max(env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px)) + var(--tg-content-safe-area-inset-top, 0px) + 10px) 12px 8px;
+            background: rgba(9, 9, 11, 0.92);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+            z-index: 20;
+            flex-shrink: 0;
+        }
+        .top-left {
+            display: flex;
+            align-items: center;
+            gap: 8px;
         }
         .back-btn {
-            background: none; border: none; color: var(--accent-blue);
-            font-size: 16px; font-weight: 500; display: flex; align-items: center; gap: 5px;
-            cursor: pointer; padding: 0;
+            width: 30px; height: 30px;
+            border-radius: 9px;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #fff;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 12px;
+            cursor: pointer;
         }
-        .header-title { font-size: 17px; font-weight: 600; text-align: center; position: absolute; left: 50%; transform: translateX(-50%); pointer-events: none; }
+        .back-btn:active { transform: scale(0.92); }
+        .page-title {
+            font-size: 13px;
+            font-weight: 800;
+            letter-spacing: -0.2px;
+        }
+        .page-sub {
+            font-size: 9px;
+            color: var(--primary-purple-light);
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
 
-        /* --- ВКЛАДКИ --- */
-        .tabs-container { padding: 15px; flex-shrink: 0; }
-        .ios-tabs {
-            display: flex; background: var(--bg-input); border-radius: 8px; padding: 2px;
+        /* === ОСНОВНОЙ КОНТЕЙНЕР === */
+        #main-content {
+            flex: 1;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            padding: 10px 12px 85px;
         }
-        .ios-tab {
-            flex: 1; padding: 8px; text-align: center; font-size: 13px; font-weight: 600;
-            border-radius: 6px; color: var(--text-muted); cursor: pointer; transition: 0.2s;
-        }
-        .ios-tab.active { background: #636366; color: #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.2); }
+        #main-content::-webkit-scrollbar { width: 0; }
 
-        /* --- РАБОЧАЯ ОБЛАСТЬ --- */
-        .view-section {
-            flex-grow: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
-            padding: 0 15px calc(env(safe-area-inset-bottom, 20px) + 20px) 15px;
+        /* === GLASS-ТАБЫ === */
+        .tabs-bar {
+            display: flex;
+            align-items: center;
+            background: rgba(18, 18, 24, 0.78);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 11px;
+            padding: 3px;
+            margin-bottom: 10px;
+            gap: 4px;
+        }
+        .tab-btn {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            padding: 6.5px 6px;
+            border-radius: 8px;
+            font-size: 10px;
+            font-weight: 700;
+            color: var(--text-muted);
+            background: transparent;
+            border: 1px solid transparent;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .tab-btn.active {
+            background: linear-gradient(135deg, rgba(139, 92, 246, 0.4) 0%, rgba(109, 40, 217, 0.28) 100%);
+            border-color: rgba(196, 181, 253, 0.4);
+            box-shadow: 0 2px 10px rgba(124, 58, 237, 0.25), inset 0 1px 1px rgba(255, 255, 255, 0.25);
+            color: #ffffff;
+        }
+        .tab-counter {
+            background: rgba(255, 255, 255, 0.16);
+            color: #fff;
+            font-size: 8.5px;
+            padding: 1px 5px;
+            border-radius: 5px;
         }
 
-        /* --- ПОИСК И ФИЛЬТРЫ --- */
-        .search-box { position: relative; margin-bottom: 15px; }
-        .search-box i.fa-magnifying-glass { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-muted); font-size: 14px; }
+        /* === ПОИСК И ФИЛЬТРЫ === */
+        .search-box { position: relative; margin-bottom: 8px; }
+        .search-box i.fa-magnifying-glass {
+            position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
+            color: var(--text-muted); font-size: 11px;
+        }
         .search-box input {
-            width: 100%; background: var(--bg-input); border: none; border-radius: 10px;
-            padding: 10px 45px 10px 35px; color: #fff; font-size: 15px; outline: none; box-sizing: border-box;
+            width: 100%;
+            background: rgba(0, 0, 0, 0.38);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 9px;
+            padding: 8px 34px 8px 30px;
+            color: #fff;
+            font-size: 11.5px;
+            font-weight: 600;
+            outline: none;
+            font-family: inherit;
             -webkit-appearance: none;
         }
-        
+        .search-box input:focus { border-color: rgba(192, 132, 252, 0.55); }
         .sort-btn {
-            position: absolute; right: 5px; top: 50%; transform: translateY(-50%);
-            background: transparent; border: none; color: var(--accent-blue);
-            font-size: 18px; padding: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+            position: absolute; right: 3px; top: 50%; transform: translateY(-50%);
+            background: transparent; border: none; color: var(--primary-purple-light);
+            font-size: 13px; padding: 6px 8px; cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
         }
 
         .filters-scroll {
-            display: flex; gap: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch;
-            padding-bottom: 10px; margin-bottom: 5px;
+            display: flex; gap: 5px; overflow-x: auto; -webkit-overflow-scrolling: touch;
+            padding-bottom: 6px; margin-bottom: 6px;
         }
         .filters-scroll::-webkit-scrollbar { display: none; }
         .filter-chip {
-            background: var(--bg-input); color: var(--text-muted); border: none; border-radius: 16px;
-            padding: 6px 14px; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: 0.2s;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            color: var(--text-muted);
+            border-radius: 999px;
+            padding: 4.5px 10px;
+            font-size: 10px;
+            font-weight: 700;
+            white-space: nowrap;
+            cursor: pointer;
+            transition: 0.15s;
         }
-        .filter-chip.active { background: var(--accent-blue); color: #fff; }
+        .filter-chip.active {
+            background: rgba(139, 92, 246, 0.3);
+            border-color: rgba(196, 181, 253, 0.45);
+            color: #fff;
+        }
 
-        /* --- КАРТОЧКА КОДА --- */
+        /* === КАРТОЧКА КОДА === */
         .code-card {
-            background: var(--bg-card); border-radius: 12px; padding: 14px; margin-bottom: 10px;
-            border: 1px solid rgba(255,255,255,0.05); cursor: pointer; transition: 0.2s;
+            background: var(--card);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 3px 12px rgba(0, 0, 0, 0.3);
+            border-radius: 12px;
+            padding: 10px 11px;
+            margin-bottom: 7px;
+            cursor: pointer;
+            transition: transform 0.12s ease;
         }
         .code-card:active { transform: scale(0.98); }
-        .cc-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; }
-        .cc-code { color: var(--accent); font-size: 16px; font-weight: 800; font-family: 'SF Mono', Consolas, monospace; letter-spacing: 0.5px; display: flex; align-items: center; }
-        
-        .cc-status { font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 10px; text-transform: uppercase; }
-        .st-active { background: rgba(52,199,89,0.15); color: #34c759; }  /* Доступен */
-        .st-full { background: rgba(255,149,0,0.15); color: #ff9500; }     /* Разобран (оранжевый) */
-        .st-used { background: rgba(255,59,48,0.15); color: #ff3b30; }     /* Использован (красный) */
-        
-        .cc-case { font-size: 13px; font-weight: 600; color: #fff; margin-bottom: 4px; }
-        .cc-desc { font-size: 11px; color: var(--text-muted); margin-bottom: 10px; }
-        .cc-stats { display: flex; justify-content: space-between; gap: 15px; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 10px; }
-        .cc-stat-item { font-size: 11px; color: #aaa; }
+        .cc-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
+        .cc-code {
+            color: var(--gold);
+            font-size: 13px;
+            font-weight: 800;
+            font-family: 'SF Mono', Consolas, monospace;
+            letter-spacing: 0.4px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .cc-status {
+            font-size: 8.5px;
+            font-weight: 800;
+            padding: 2px 6px;
+            border-radius: 5px;
+            text-transform: uppercase;
+        }
+        .st-active { background: rgba(52, 199, 89, 0.16); color: #4ade80; }
+        .st-full { background: rgba(255, 149, 0, 0.16); color: var(--orange); }
+        .st-used { background: rgba(255, 69, 58, 0.15); color: var(--danger); }
+
+        .cc-case { font-size: 11px; font-weight: 700; color: #fff; margin-bottom: 3px; }
+        .cc-desc { font-size: 9.5px; color: var(--text-muted); margin-bottom: 6px; }
+        .cc-stats {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-top: 1px solid rgba(255, 255, 255, 0.06);
+            padding-top: 6px;
+            margin-top: 4px;
+        }
+        .cc-stat-item { font-size: 10px; color: var(--text-muted); }
         .cc-stat-item b { color: #fff; }
+        .cc-date { font-size: 8.5px; color: #71717a; }
 
-        /* --- ФОРМА СОЗДАНИЯ --- */
-        .form-group { margin-bottom: 15px; }
-        .form-label { font-size: 12px; color: var(--text-muted); font-weight: 600; margin-bottom: 6px; display: block; text-transform: uppercase; }
-        .form-input {
-            width: 100%; background: var(--bg-input); border: none; border-radius: 10px;
-            padding: 14px; color: #fff; font-size: 15px; outline: none; box-sizing: border-box;
+        /* === GLASS-КАРТОЧКИ ФОРМЫ === */
+        .glass-card {
+            background: var(--card);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            border-radius: 13px;
+            padding: 11px;
+            margin-bottom: 9px;
+        }
+        .section-lbl {
+            font-size: 8.5px;
+            font-weight: 800;
+            color: var(--primary-purple-light);
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            margin-bottom: 8px;
+        }
+
+        /* === ПОЛЯ ФОРМЫ === */
+        .field { margin-bottom: 8px; }
+        .field:last-child { margin-bottom: 0; }
+        .field-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 4px;
+        }
+        .field-lbl {
+            font-size: 9.5px;
+            font-weight: 600;
+            color: var(--text-muted);
+            display: block;
+            margin-bottom: 4px;
+        }
+        .field-head .field-lbl { margin-bottom: 0; }
+
+        .inp {
+            width: 100%;
+            background: rgba(0, 0, 0, 0.38);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 9px;
+            padding: 8px 10px;
+            color: #ffffff;
+            font-size: 11.5px;
+            font-weight: 600;
+            outline: none;
+            font-family: inherit;
             -webkit-appearance: none;
+            transition: border-color 0.15s;
         }
-        .form-row { display: flex; gap: 10px; }
+        .inp:focus { border-color: rgba(192, 132, 252, 0.55); }
+        .form-row { display: flex; gap: 6px; align-items: stretch; }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
         .btn-dice {
-            background: #3a3a3c; border: none; border-radius: 10px; padding: 0 16px;
-            color: #fff; font-size: 18px; cursor: pointer; flex-shrink: 0;
+            background: rgba(139, 92, 246, 0.2);
+            border: 1px solid rgba(196, 181, 253, 0.35);
+            color: var(--primary-purple-light);
+            border-radius: 9px;
+            padding: 0 11px;
+            font-size: 13px;
+            cursor: pointer;
+            flex-shrink: 0;
+            display: flex; align-items: center; justify-content: center;
         }
-        .btn-submit {
-            background: #34c759; color: #000; border: none; border-radius: 12px;
-            padding: 16px; font-size: 15px; font-weight: 700; width: 100%; margin-top: 10px; cursor: pointer;
-        }
-        .btn-submit:disabled { opacity: 0.6; }
-        
-        /* ЧИПЫ ДЛЯ ДЛИНЫ КОДА */
-        .len-chip {
-            background: var(--bg-input); color: var(--text-muted); border: none; border-radius: 6px;
-            padding: 4px 12px; font-size: 11px; font-weight: 700; cursor: pointer; transition: 0.2s;
-        }
-        .len-chip.active { background: var(--accent-blue); color: #fff; }
+        .btn-dice:active { transform: scale(0.92); }
 
-        /* --- ТУМБЛЕР (TOGGLE) --- */
-        .toggle-switch {
-            position: relative; width: 50px; height: 30px;
-            appearance: none; background: #3a3a3c;
-            border-radius: 15px; outline: none; cursor: pointer; transition: 0.3s;
-            flex-shrink: 0; margin: 0;
+        /* ЧИПЫ ДЛИНЫ И КОЛИЧЕСТВА */
+        .chips-row { display: flex; gap: 4px; }
+        .len-chip, .qty-chip {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            color: var(--text-muted);
+            border-radius: 6px;
+            padding: 2.5px 7px;
+            font-size: 9.5px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: 0.15s;
         }
-        .toggle-switch:checked { background: #34c759; }
-        .toggle-switch::after {
-            content: ''; position: absolute; top: 2px; left: 2px;
-            width: 26px; height: 26px; background: #fff;
-            border-radius: 50%; transition: 0.3s; box-shadow: 0 2px 4px rgba(0,0,0,0.2);
-        }
-        .toggle-switch:checked::after { transform: translateX(20px); }
-        .form-row-space {
-            display: flex; justify-content: space-between; align-items: center;
-            background: var(--bg-input); padding: 14px; border-radius: 10px;
+        .len-chip.active, .qty-chip.active {
+            background: rgba(139, 92, 246, 0.35);
+            border-color: rgba(196, 181, 253, 0.5);
+            color: #fff;
         }
 
-        /* --- КАСТОМНЫЙ SELECT (ДЛЯ КЕЙСОВ) --- */
+        .bulk-hint {
+            background: rgba(251, 191, 36, 0.08);
+            border: 1px solid rgba(251, 191, 36, 0.25);
+            border-radius: 9px;
+            padding: 8px 10px;
+            font-size: 10.5px;
+            font-weight: 600;
+            color: var(--gold);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* КАСТОМНЫЙ SELECT (КЕЙСЫ) */
         .custom-select-wrapper { position: relative; width: 100%; }
-        .custom-select-btn { 
-            display: flex; justify-content: space-between; align-items: center; 
-            cursor: pointer; user-select: none; 
+        .custom-select-btn {
+            display: flex; justify-content: space-between; align-items: center;
+            cursor: pointer; user-select: none;
         }
         .custom-select-menu {
-            position: absolute; top: calc(100% + 5px); left: 0; width: 100%;
-            background: var(--bg-card); border: 1px solid rgba(255,255,255,0.1);
-            border-radius: 10px; max-height: 200px; overflow-y: auto;
-            z-index: 1000; box-shadow: 0 10px 25px rgba(0,0,0,0.5);
-            padding: 5px 0;
+            position: absolute; top: calc(100% + 4px); left: 0; width: 100%;
+            background: #141418;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 10px;
+            max-height: 170px; overflow-y: auto;
+            z-index: 1000;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.6);
+            padding: 4px 0;
         }
         .custom-option {
-            padding: 12px 14px; font-size: 14px; color: #fff; cursor: pointer;
-            border-bottom: 1px solid rgba(255,255,255,0.05);
+            padding: 8px 10px;
+            font-size: 11.5px;
+            font-weight: 600;
+            color: #fff;
+            cursor: pointer;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
         }
         .custom-option:last-child { border-bottom: none; }
-        .custom-option:active { background: rgba(255,255,255,0.05); }
+        .custom-option:active { background: rgba(139, 92, 246, 0.2); }
 
-        /* --- МОДАЛКА ЮЗЕРОВ --- */
-        .users-modal {
-            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-            background: rgba(0,0,0,0.7); z-index: 5000; display: none;
-            align-items: center; justify-content: center;
-            backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
-            opacity: 0; transition: 0.3s; padding: 20px; box-sizing: border-box;
+        /* ПЕРЕКЛЮЧАТЕЛЬ */
+        .toggle-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding-top: 2px;
         }
-        .users-modal.active { display: flex; opacity: 1; }
+        .toggle-info { display: flex; flex-direction: column; gap: 2px; padding-right: 10px; }
+        .toggle-title { font-size: 11.5px; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 5px; }
+        .toggle-desc { font-size: 9.5px; color: var(--text-muted); line-height: 1.25; }
+
+        .switch {
+            position: relative;
+            width: 38px; height: 22px;
+            flex-shrink: 0;
+        }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider {
+            position: absolute; inset: 0;
+            background: rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 999px;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .slider:before {
+            content: "";
+            position: absolute;
+            height: 16px; width: 16px;
+            left: 2px; bottom: 2px;
+            background: #a1a1aa;
+            border-radius: 50%;
+            transition: 0.2s;
+        }
+        .switch input:checked + .slider {
+            background: rgba(52, 199, 89, 0.35);
+            border-color: rgba(74, 222, 128, 0.6);
+        }
+        .switch input:checked + .slider:before {
+            transform: translateX(16px);
+            background: #4ade80;
+            box-shadow: 0 0 8px rgba(74, 222, 128, 0.7);
+        }
+
+        /* === НИЖНЯЯ ПАНЕЛЬ === */
+        .bottom-bar {
+            position: fixed;
+            bottom: 0; left: 0; right: 0;
+            padding: 10px 12px calc(10px + max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)));
+            background: rgba(9, 9, 11, 0.94);
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            z-index: 30;
+        }
+        .btn-submit {
+            width: 100%;
+            padding: 11px;
+            border-radius: 11px;
+            background: linear-gradient(135deg, rgba(139, 92, 246, 0.72) 0%, rgba(109, 40, 217, 0.56) 100%);
+            border: 1px solid rgba(216, 180, 254, 0.58);
+            box-shadow: 0 4px 16px rgba(124, 58, 237, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.32);
+            color: #ffffff;
+            font-size: 12px;
+            font-weight: 800;
+            text-transform: uppercase;
+            cursor: pointer;
+            display: flex; align-items: center; justify-content: center; gap: 7px;
+            transition: transform 0.12s ease;
+        }
+        .btn-submit:active { transform: scale(0.97); }
+        .btn-submit:disabled { opacity: 0.6; cursor: not-allowed; }
+
+        /* === МОДАЛКИ (СТРОГО БЕЗ ЗАКРЫТИЯ ПО ФОНУ) === */
+        .users-modal {
+            position: fixed; inset: 0;
+            background: rgba(4, 4, 7, 0.88);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            z-index: 5000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: calc(max(env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px)) + 16px) 16px calc(max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)) + 16px);
+            touch-action: none;
+        }
+        .users-modal.active { display: flex; }
         .um-content {
-            background: var(--bg-card); width: 100%; max-width: 400px; border-radius: 16px;
-            max-height: 80vh; display: flex; flex-direction: column;
+            background: rgba(18, 18, 24, 0.98);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 14px;
+            width: 100%;
+            max-width: 320px;
+            max-height: 78vh;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
         }
         .um-header {
-            padding: 20px; display: flex; justify-content: space-between; align-items: center;
-            border-bottom: 1px solid rgba(255,255,255,0.05);
+            padding: 12px 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.07);
         }
+        .um-title { font-weight: 800; font-size: 13px; color: #fff; }
+        .um-close {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: #fff;
+            width: 26px; height: 26px;
+            border-radius: 7px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 11px;
+            cursor: pointer;
+        }
+        .um-close:active { transform: scale(0.92); }
         .um-list {
-            padding: 15px; overflow-y: auto; -webkit-overflow-scrolling: touch; flex-grow: 1;
-            display: flex; flex-direction: column; gap: 10px;
+            padding: 12px;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            touch-action: pan-y;
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+        }
+        .um-footer {
+            padding: 0 12px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
         }
         .u-card {
-            background: var(--bg-input); padding: 12px; border-radius: 10px;
-            display: flex; justify-content: space-between; align-items: center;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.07);
+            padding: 8px 10px;
+            border-radius: 9px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
         }
-        .u-names { display: flex; flex-direction: column; gap: 4px; }
-        .u-tg { font-size: 13px; font-weight: 600; color: #fff; }
-        .u-tw { font-size: 11px; color: #9146ff; display: flex; align-items: center; gap: 4px; }
-        .u-badge { font-size: 10px; font-weight: 700; padding: 4px 8px; border-radius: 6px; }
-        .b-activated { background: rgba(255,149,0,0.15); color: #ff9500; }
-        .b-used { background: rgba(52,199,89,0.15); color: #34c759; }
+        .u-names { display: flex; flex-direction: column; gap: 2px; }
+        .u-tg { font-size: 11.5px; font-weight: 700; color: #fff; }
+        .u-tw { font-size: 9.5px; color: var(--primary-purple-light); display: flex; align-items: center; gap: 4px; }
+        .u-badge { font-size: 8.5px; font-weight: 800; padding: 3px 6px; border-radius: 5px; }
+        .b-activated { background: rgba(255, 149, 0, 0.16); color: var(--orange); }
+        .b-used { background: rgba(52, 199, 89, 0.16); color: #4ade80; }
 
+        /* === РЕЗУЛЬТАТ МАССОВОГО СОЗДАНИЯ === */
+        .bulk-result-textarea {
+            width: 100%;
+            height: 185px;
+            background: rgba(0, 0, 0, 0.42);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 9px;
+            padding: 9px 10px;
+            color: var(--gold);
+            font-family: 'SF Mono', Consolas, monospace;
+            font-size: 12px;
+            font-weight: 700;
+            line-height: 1.55;
+            resize: none;
+            outline: none;
+        }
+        .btn-copy-all {
+            background: linear-gradient(135deg, rgba(251, 191, 36, 0.9) 0%, rgba(217, 119, 6, 0.85) 100%);
+            color: #09090b;
+            border: none;
+            border-radius: 9px;
+            padding: 10px;
+            font-size: 11.5px;
+            font-weight: 800;
+            width: 100%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+        .btn-copy-all:active { transform: scale(0.97); }
+        .btn-modal-close {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            color: var(--text-secondary);
+            border-radius: 9px;
+            padding: 9px;
+            font-size: 11px;
+            font-weight: 700;
+            width: 100%;
+            cursor: pointer;
+            text-transform: uppercase;
+        }
+        .btn-modal-close:active { transform: scale(0.97); }
     </style>
 </head>
 <body>
 
     <div id="loading-screen">
-        <i class="fa-solid fa-circle-notch fa-spin" style="font-size: 30px; margin-bottom: 15px;"></i>
+        <i class="fa-solid fa-circle-notch fa-spin" style="font-size: 22px; margin-bottom: 10px;"></i>
         <div>ПРОВЕРКА ПРАВ...</div>
     </div>
 
     <div id="access-denied" class="hidden">
-        <i class="fa-solid fa-shield-halved" style="font-size: 50px; margin-bottom: 15px;"></i>
+        <i class="fa-solid fa-shield-halved" style="font-size: 38px; margin-bottom: 10px;"></i>
         <div>Доступ закрыт</div>
-        <div style="font-size: 13px; color: #888; margin-top: 10px; font-weight: normal;">У вас нет прав администратора</div>
-        <button class="btn-submit" style="background: #3a3a3c; color: #fff; margin-top: 30px; width: auto; padding: 12px 30px;" onclick="goBack()">Вернуться</button>
+        <div style="font-size: 11px; color: var(--text-muted); margin-top: 6px; font-weight: 500;">У вас нет прав администратора</div>
+        <button class="btn-submit" style="margin-top: 20px; width: auto; padding: 9px 22px;" onclick="goBack()">Вернуться</button>
     </div>
 
     <div id="main-app" class="hidden" style="display: flex; flex-direction: column; height: 100%;">
         <!-- Шапка -->
-        <div class="ios-header">
-            <button class="back-btn" onclick="goBack()">
-                <i class="fa-solid fa-chevron-left"></i> Назад
-            </button>
-            <div class="header-title">Промокоды</div>
-            <div style="width: 60px;"></div> <!-- Spacer for center alignment -->
-        </div>
-
-        <!-- Переключатель -->
-        <div class="tabs-container">
-            <div class="ios-tabs">
-                <div class="ios-tab active" id="tab-list" onclick="switchTab('list')">Список</div>
-                <div class="ios-tab" id="tab-create" onclick="switchTab('create')">Создать</div>
+        <header class="top-bar">
+            <div class="top-left">
+                <button class="back-btn" onclick="goBack()"><i class="fa-solid fa-chevron-left"></i></button>
+                <div>
+                    <div class="page-title">Промокоды</div>
+                    <div class="page-sub">Управление купонами</div>
+                </div>
             </div>
-        </div>
+        </header>
 
-        <!-- ВКЛАДКА: СПИСОК -->
-        <div id="view-list" class="view-section">
-            <div class="search-box">
-                <i class="fa-solid fa-magnifying-glass"></i>
-                <input type="text" id="search-input" placeholder="Поиск (код, кейс, дата)..." oninput="filterCodes()">
-                <!-- Кнопка сортировки -->
-                <button class="sort-btn" onclick="toggleSort()">
-                    <i id="sort-icon" class="fa-solid fa-arrow-down-short-wide"></i>
+        <main id="main-content">
+            <!-- Табы -->
+            <div class="tabs-bar">
+                <button class="tab-btn active" id="tab-list" onclick="switchTab('list')">
+                    <i class="fa-solid fa-ticket"></i> Список <span class="tab-counter" id="cnt-codes">0</span>
+                </button>
+                <button class="tab-btn" id="tab-create" onclick="switchTab('create')">
+                    <i class="fa-solid fa-plus"></i> Создать
                 </button>
             </div>
-            
-            <div class="filters-scroll">
-                <button class="filter-chip active" onclick="setFilter('all', this)">Все</button>
-                <button class="filter-chip" onclick="setFilter('bypass', this)"><i class="fa-solid fa-bolt" style="color:var(--accent);"></i> Без лока</button>
-                <button class="filter-chip" onclick="setFilter('manual', this)">Мои коды</button>
-                <button class="filter-chip" onclick="setFilter('active', this)">Доступны</button>
-                <button class="filter-chip" onclick="setFilter('full', this)">Разобраны</button>
-                <button class="filter-chip" onclick="setFilter('used', this)">Использованы</button>
-            </div>
 
-            <div id="codes-container">
-                <!-- Карточки рендерятся тут -->
-            </div>
-        </div>
-
-        <!-- ВКЛАДКА: СОЗДАНИЕ -->
-        <div id="view-create" class="view-section hidden">
-            <div class="form-group">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                    <label class="form-label" style="margin-bottom: 0;">Код купона</label>
-                    
-                    <!-- 🔥 НОВОЕ: ЯРЛЫЧКИ ДЛЯ ДЛИНЫ КОДА 🔥 -->
-                    <div style="display: flex; gap: 5px;">
-                        <button class="len-chip" data-len="4" onclick="setPromoLength(4, this)">4</button>
-                        <button class="len-chip" data-len="6" onclick="setPromoLength(6, this)">6</button>
-                        <button class="len-chip" data-len="8" onclick="setPromoLength(8, this)">8</button>
-                    </div>
+            <!-- ВКЛАДКА: СПИСОК -->
+            <div id="view-list">
+                <div class="search-box">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input type="text" id="search-input" placeholder="Поиск (код, кейс, дата)..." oninput="filterCodes()">
+                    <button class="sort-btn" onclick="toggleSort()" title="Сортировка">
+                        <i id="sort-icon" class="fa-solid fa-arrow-down-short-wide"></i>
+                    </button>
                 </div>
                 
-                <div class="form-row">
-                    <input type="text" id="new-code" class="form-input" style="color: var(--accent); font-weight: 800; letter-spacing: 1px;" placeholder="aB3d... (8 символов)">
-                    <button class="btn-dice" onclick="generateCode()"><i class="fa-solid fa-dice"></i></button>
+                <div class="filters-scroll">
+                    <button class="filter-chip active" onclick="setFilter('all', this)">Все</button>
+                    <button class="filter-chip" onclick="setFilter('bypass', this)"><i class="fa-solid fa-bolt" style="color:var(--gold);"></i> Без лока</button>
+                    <button class="filter-chip" onclick="setFilter('manual', this)">Мои коды</button>
+                    <button class="filter-chip" onclick="setFilter('active', this)">Доступны</button>
+                    <button class="filter-chip" onclick="setFilter('full', this)">Разобраны</button>
+                    <button class="filter-chip" onclick="setFilter('used', this)">Использованы</button>
                 </div>
-            </div>
-            
-            <!-- 🔥 КАСТОМНЫЙ ВЫБОР КЕЙСА 🔥 -->
-            <div class="form-group">
-                <label class="form-label">Привязать кейс</label>
-                <div class="custom-select-wrapper" id="case-select-wrapper">
-                    <div id="custom-case-btn" class="form-input custom-select-btn" onclick="toggleCaseMenu()">
-                        <span id="custom-case-text">Загрузка кейсов...</span>
-                        <i class="fa-solid fa-chevron-down" style="color: var(--text-muted); font-size: 12px;"></i>
-                    </div>
-                    <div id="custom-case-menu" class="custom-select-menu hidden">
-                        <!-- Сюда вставятся кейсы -->
-                    </div>
-                    <!-- Скрытый инпут хранит реальное значение для функции submitCode() -->
-                    <input type="hidden" id="new-case" value="">
-                </div>
+
+                <div id="codes-container"></div>
             </div>
 
-            <div class="form-group">
-                <label class="form-label">Количество активаций (Макс. мест)</label>
-                <input type="number" id="new-max" class="form-input" value="10" min="1">
-            </div>
+            <!-- ВКЛАДКА: СОЗДАНИЕ -->
+            <div id="view-create" class="hidden">
+                <div class="glass-card">
+                    <div class="section-lbl">Генерация и количество</div>
 
-            <div class="form-group">
-                <label class="form-label">Заметка / Описание (Опционально)</label>
-                <input type="text" id="new-desc" class="form-input" placeholder="Код для стрима 01.09">
-            </div>
-
-            <div class="form-group">
-                <div class="form-row-space">
-                    <div>
-                        <div style="font-size: 14px; font-weight: 600; color: #fff; margin-bottom: 4px;">
-                            <i class="fa-solid fa-bolt" style="color: var(--accent); margin-right: 5px;"></i>Вывод без лимитов
+                    <div class="field">
+                        <div class="field-head">
+                            <label class="field-lbl">Количество купонов (1–50)</label>
+                            <div class="chips-row">
+                                <button class="qty-chip active" data-qty="1" onclick="setBulkQty(1, this)">1</button>
+                                <button class="qty-chip" data-qty="5" onclick="setBulkQty(5, this)">5</button>
+                                <button class="qty-chip" data-qty="10" onclick="setBulkQty(10, this)">10</button>
+                                <button class="qty-chip" data-qty="25" onclick="setBulkQty(25, this)">25</button>
+                                <button class="qty-chip" data-qty="50" onclick="setBulkQty(50, this)">50</button>
+                            </div>
                         </div>
-                        <div style="font-size: 11px; color: var(--text-muted);">Запишет скин как raffle (без лока)</div>
+                        <input type="number" id="new-qty" class="inp" value="1" min="1" max="50" oninput="onQtyChange()">
                     </div>
-                    <input type="checkbox" id="new-bypass-lock" class="toggle-switch">
+
+                    <div class="field">
+                        <div class="field-head">
+                            <label class="field-lbl">Код купона / Длина</label>
+                            <div class="chips-row">
+                                <button class="len-chip" data-len="4" onclick="setPromoLength(4, this)">4</button>
+                                <button class="len-chip" data-len="6" onclick="setPromoLength(6, this)">6</button>
+                                <button class="len-chip" data-len="8" onclick="setPromoLength(8, this)">8</button>
+                            </div>
+                        </div>
+                        
+                        <div id="single-code-row" class="form-row">
+                            <input type="text" id="new-code" class="inp" style="color: var(--gold); font-weight: 800; letter-spacing: 0.6px;" placeholder="aB3d... (8 симв.)">
+                            <button class="btn-dice" onclick="generateCode()" title="Сгенерировать"><i class="fa-solid fa-dice"></i></button>
+                        </div>
+
+                        <div id="bulk-code-hint" class="bulk-hint hidden">
+                            <i class="fa-solid fa-layer-group"></i>
+                            <span id="bulk-hint-text">Будет сгенерировано 10 уникальных кодов (8 симв.)</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="glass-card">
+                    <div class="section-lbl">Настройки купона</div>
+
+                    <div class="field">
+                        <label class="field-lbl">Привязать кейс</label>
+                        <div class="custom-select-wrapper" id="case-select-wrapper">
+                            <div id="custom-case-btn" class="inp custom-select-btn" onclick="toggleCaseMenu()">
+                                <span id="custom-case-text">Загрузка кейсов...</span>
+                                <i class="fa-solid fa-chevron-down" style="color: var(--text-muted); font-size: 10px;"></i>
+                            </div>
+                            <div id="custom-case-menu" class="custom-select-menu hidden"></div>
+                            <input type="hidden" id="new-case" value="">
+                        </div>
+                    </div>
+
+                    <div class="grid-2 field">
+                        <div>
+                            <label class="field-lbl">Активаций на код</label>
+                            <input type="number" id="new-max" class="inp" value="10" min="1">
+                        </div>
+                        <div>
+                            <label class="field-lbl">Заметка (опц.)</label>
+                            <input type="text" id="new-desc" class="inp" placeholder="Стрим 01.09">
+                        </div>
+                    </div>
+
+                    <div class="toggle-row" style="margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.06);">
+                        <div class="toggle-info">
+                            <span class="toggle-title"><i class="fa-solid fa-bolt" style="color: var(--gold);"></i> Вывод без лимитов</span>
+                            <span class="toggle-desc">Запишет скин как raffle (без лока)</span>
+                        </div>
+                        <label class="switch">
+                            <input type="checkbox" id="new-bypass-lock">
+                            <span class="slider"></span>
+                        </label>
+                    </div>
                 </div>
             </div>
+        </main>
 
+        <!-- НИЖНЯЯ КНОПКА СОЗДАНИЯ -->
+        <div class="bottom-bar hidden" id="create-bottom-bar">
             <button class="btn-submit" id="submit-btn" onclick="submitCode()">СОЗДАТЬ КУПОН</button>
         </div>
     </div>
 
-    <!-- МОДАЛКА ПОЛЬЗОВАТЕЛЕЙ -->
+    <!-- МОДАЛКА ПОЛЬЗОВАТЕЛЕЙ (выход только по кнопке) -->
     <div id="users-modal" class="users-modal">
         <div class="um-content">
             <div class="um-header">
-                <div style="font-weight: 700; font-size: 16px; color: #fff;">Статистика кода</div>
-                <button onclick="closeUsersModal()" style="background: rgba(255,255,255,0.1); border: none; color: #8e8e93; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer;"><i class="fa-solid fa-xmark"></i></button>
+                <div class="um-title">Статистика кода</div>
+                <button class="um-close" onclick="closeUsersModal()"><i class="fa-solid fa-xmark"></i></button>
             </div>
-            <div class="um-list" id="users-list">
-                <!-- Юзеры -->
+            <div class="um-list" id="users-list"></div>
+            <div class="um-footer">
+                <button class="btn-modal-close" onclick="closeUsersModal()">Закрыть</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- МОДАЛКА РЕЗУЛЬТАТА МАССОВОГО СОЗДАНИЯ (выход только по кнопке) -->
+    <div id="bulk-result-modal" class="users-modal">
+        <div class="um-content">
+            <div class="um-header">
+                <div>
+                    <div class="um-title">Созданные купоны</div>
+                    <div id="bulk-result-subtitle" style="font-size: 10px; color: #4ade80; margin-top: 2px;"></div>
+                </div>
+                <button class="um-close" onclick="closeBulkModal()"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="um-list">
+                <textarea id="bulk-result-text" class="bulk-result-textarea" readonly></textarea>
+            </div>
+            <div class="um-footer">
+                <button id="btn-copy-bulk" class="btn-copy-all" onclick="copyBulkCodes()">
+                    <i class="fa-regular fa-copy"></i> СКОПИРОВАТЬ ВСЕ
+                </button>
+                <button class="btn-modal-close" onclick="closeBulkModal()">Закрыть</button>
             </div>
         </div>
     </div>
@@ -357,30 +762,31 @@
         if (typeof tg.disableVerticalSwipes === 'function') tg.disableVerticalSwipes();
     }
 
-    // --- АВТОРИЗАЦИЯ ---
     function getAuthPayload() {
         let rawData = window.Telegram?.WebApp?.initData || window.location.search || window.location.hash || '';
         if (rawData.startsWith('?') || rawData.startsWith('#')) rawData = rawData.slice(1);
         return { initData: rawData, platform: 'tg' };
     }
-    const payload = getAuthPayload();
 
-    // Глобальные переменные
+    function showMsg(text) {
+        const msg = String(text);
+        if (tg && typeof tg.showAlert === 'function') tg.showAlert(msg);
+        else alert(msg);
+    }
+
+    function lockBackground(locked) {
+        document.body.classList.toggle('modal-open', locked);
+    }
+
     let allCodes = [];
     let usersMap = {};
     let currentFilter = 'all';
-    let sortOrder = 'desc'; // desc = новые сверху, asc = старые сверху
-    
-    // 🔥 ПЕРЕМЕННАЯ ДЛЯ ДЛИНЫ КОДА (По умолчанию 8, или то, что в кэше)
+    let sortOrder = 'desc';
     let currentPromoLength = parseInt(localStorage.getItem('promo_length')) || 8;
 
-    // --- НАВИГАЦИЯ ---
     function goBack() {
-        if (window.history.length > 1) {
-            window.history.back();
-        } else {
-            window.location.href = '/menu'; 
-        }
+        if (window.history.length > 1) window.history.back();
+        else window.location.href = '/menu';
     }
 
     function switchTab(tab) {
@@ -391,15 +797,16 @@
 
         document.getElementById(`tab-${tab}`).classList.add('active');
         document.getElementById(`view-${tab}`).classList.remove('hidden');
+        document.getElementById('create-bottom-bar').classList.toggle('hidden', tab !== 'create');
 
-        if (tab === 'list') filterCodes(); // Перерисовываем при возврате
+        if (tg?.HapticFeedback) tg.HapticFeedback.impactOccurred('light');
+        if (tab === 'list') filterCodes();
     }
 
-    // --- СТАРТ ПРИЛОЖЕНИЯ ---
     async function initApp() {
         try {
             const res = await fetch('/api/v1/user/me', {
-                method: 'POST', body: JSON.stringify(payload), headers: {'Content-Type': 'application/json'}
+                method: 'POST', body: JSON.stringify(getAuthPayload()), headers: {'Content-Type': 'application/json'}
             });
             const user = await res.json();
 
@@ -407,24 +814,58 @@
 
             if (!user || !user.is_admin) {
                 document.getElementById('access-denied').classList.remove('hidden');
-                if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('error');
+                if (tg?.HapticFeedback) tg.HapticFeedback.notificationOccurred('error');
                 return;
             }
 
             document.getElementById('main-app').classList.remove('hidden');
-            
-            // 🔥 Инициализируем UI выбора длины при запуске
             initPromoLengthUI();
-
+            onQtyChange();
             loadCasesForSelect();
             loadCodes();
-
         } catch (e) {
-            document.getElementById('loading-screen').innerHTML = '<div style="color:#ff3b30;">Ошибка связи с сервером.</div>';
+            document.getElementById('loading-screen').innerHTML = '<div style="color:#ff453a;">Ошибка связи с сервером.</div>';
         }
     }
 
-    // --- 🔥 ЛОГИКА КАСТОМНОГО СЕЛЕКТА 🔥 ---
+    function setBulkQty(qty, btnElement) {
+        document.getElementById('new-qty').value = qty;
+        document.querySelectorAll('.qty-chip').forEach(b => b.classList.remove('active'));
+        if (btnElement) btnElement.classList.add('active');
+        if (tg?.HapticFeedback) tg.HapticFeedback.selectionChanged();
+        onQtyChange();
+    }
+
+    function onQtyChange() {
+        const input = document.getElementById('new-qty');
+        let qty = parseInt(input.value);
+        if (isNaN(qty) || qty < 1) qty = 1;
+        if (qty > 50) {
+            qty = 50;
+            input.value = 50;
+        }
+
+        document.querySelectorAll('.qty-chip').forEach(b => {
+            b.classList.toggle('active', parseInt(b.dataset.qty) === qty);
+        });
+
+        const singleRow = document.getElementById('single-code-row');
+        const bulkHint = document.getElementById('bulk-code-hint');
+        const bulkHintText = document.getElementById('bulk-hint-text');
+        const submitBtn = document.getElementById('submit-btn');
+
+        if (qty > 1) {
+            singleRow.classList.add('hidden');
+            bulkHint.classList.remove('hidden');
+            bulkHintText.innerText = `Будет сгенерировано ${qty} уникальных кодов (${currentPromoLength} симв.)`;
+            submitBtn.innerText = `СОЗДАТЬ ${qty} КУПОНОВ`;
+        } else {
+            singleRow.classList.remove('hidden');
+            bulkHint.classList.add('hidden');
+            submitBtn.innerText = 'СОЗДАТЬ КУПОН';
+        }
+    }
+
     function toggleCaseMenu() {
         document.getElementById('custom-case-menu').classList.toggle('hidden');
     }
@@ -434,10 +875,9 @@
         document.getElementById('custom-case-text').innerText = caseName;
         document.getElementById('custom-case-text').style.color = "#fff";
         document.getElementById('custom-case-menu').classList.add('hidden');
-        if (tg && tg.HapticFeedback) tg.HapticFeedback.selectionChanged();
+        if (tg?.HapticFeedback) tg.HapticFeedback.selectionChanged();
     }
 
-    // Закрытие меню при клике в пустоту
     document.addEventListener('click', (e) => {
         const wrapper = document.getElementById('case-select-wrapper');
         if (wrapper && !wrapper.contains(e.target)) {
@@ -445,21 +885,19 @@
         }
     });
 
-    // --- ЗАГРУЗКА КЕЙСОВ ---
     async function loadCasesForSelect() {
         const menu = document.getElementById('custom-case-menu');
         const textBtn = document.getElementById('custom-case-text');
 
         try {
             const res = await fetch('/api/v1/admin/cases_list', {
-                method: 'POST', body: JSON.stringify(payload), headers: {'Content-Type': 'application/json'}
+                method: 'POST', body: JSON.stringify(getAuthPayload()), headers: {'Content-Type': 'application/json'}
             });
             const data = await res.json();
             
             if (data.cases && data.cases.length > 0) {
                 textBtn.innerText = "-- Выберите кейс --";
                 textBtn.style.color = "var(--text-muted)";
-                
                 menu.innerHTML = data.cases.map(c => {
                     const safeName = c.replace(/'/g, "\\'");
                     return `<div class="custom-option" onclick="selectCase('${safeName}')">${escapeHTML(c)}</div>`;
@@ -470,27 +908,25 @@
             }
         } catch (e) {
             textBtn.innerText = "Ошибка загрузки";
-            menu.innerHTML = '<div class="custom-option" style="color:#ff3b30; text-align:center;">Ошибка</div>';
+            menu.innerHTML = '<div class="custom-option" style="color:#ff453a; text-align:center;">Ошибка</div>';
         }
     }
 
-    // --- ЗАГРУЗКА И РЕНДЕР КОДОВ ---
     async function loadCodes() {
         const container = document.getElementById('codes-container');
-        container.innerHTML = '<div style="text-align:center; padding:30px; color:#888;"><i class="fa-solid fa-spinner fa-spin"></i></div>';
+        container.innerHTML = '<div style="text-align:center; padding:24px; color:var(--text-muted); font-size:11px;"><i class="fa-solid fa-spinner fa-spin"></i></div>';
 
         try {
             const res = await fetch('/api/v1/admin/codes/list', {
-                method: 'POST', body: JSON.stringify(payload), headers: {'Content-Type': 'application/json'}
+                method: 'POST', body: JSON.stringify(getAuthPayload()), headers: {'Content-Type': 'application/json'}
             });
             const data = await res.json();
-            
             allCodes = data.codes || [];
             usersMap = data.users_map || {};
-            
-            filterCodes(); 
+            document.getElementById('cnt-codes').innerText = allCodes.length;
+            filterCodes();
         } catch (e) {
-            container.innerHTML = '<div style="text-align:center; color:#ff3b30; padding:20px;">Ошибка загрузки кодов.</div>';
+            container.innerHTML = '<div style="text-align:center; color:#ff453a; padding:20px; font-size:11px;">Ошибка загрузки кодов.</div>';
         }
     }
 
@@ -498,8 +934,7 @@
         sortOrder = sortOrder === 'desc' ? 'asc' : 'desc';
         const icon = document.getElementById('sort-icon');
         icon.className = sortOrder === 'desc' ? 'fa-solid fa-arrow-down-short-wide' : 'fa-solid fa-arrow-up-wide-short';
-        
-        if (tg && tg.HapticFeedback) tg.HapticFeedback.selectionChanged();
+        if (tg?.HapticFeedback) tg.HapticFeedback.selectionChanged();
         filterCodes();
     }
 
@@ -507,7 +942,7 @@
         currentFilter = filter;
         document.querySelectorAll('.filter-chip').forEach(b => b.classList.remove('active'));
         btnElement.classList.add('active');
-        if (tg && tg.HapticFeedback) tg.HapticFeedback.selectionChanged();
+        if (tg?.HapticFeedback) tg.HapticFeedback.selectionChanged();
         filterCodes();
     }
 
@@ -516,31 +951,26 @@
         const container = document.getElementById('codes-container');
 
         let filtered = allCodes.filter(c => {
-            // Форматируем дату для поиска по ней
             let dateStr = '';
             if (c.assigned_at || c.created_at) {
                 const d = new Date(c.assigned_at || c.created_at);
                 dateStr = d.toLocaleDateString('ru-RU', {day: '2-digit', month: '2-digit', year: 'numeric'});
             }
 
-            // 1. Поиск
-            const matchQuery = c.code.toLowerCase().includes(query) || 
+            const matchQuery = c.code.toLowerCase().includes(query) ||
                                (c.target_case_name || "").toLowerCase().includes(query) ||
                                (c.description || "").toLowerCase().includes(query) ||
                                dateStr.includes(query);
-            
-            // 2. Лимиты и статусы (МАТЕМАТИКА)
+
             const actCount = (c.activated_by_ids || []).length;
             const usedCount = (c.used_by_ids || []).length;
             const maxUses = c.max_uses || 1;
             const totalTaken = actCount + usedCount;
-            
-            const isUsed = usedCount >= maxUses; // Полностью использован
-            const isFull = totalTaken >= maxUses && !isUsed; // Полностью забронирован, но еще не открыт
-            const isActive = totalTaken < maxUses; // Есть свободные места
 
-            // Системные коды бота всегда имеют тире (MR-..., CP-...). Твои ручные коды (Whjbcxz...) - это сплошной текст без тире.
-            const isManual = !c.code.includes('-'); 
+            const isUsed = usedCount >= maxUses;
+            const isFull = totalTaken >= maxUses && !isUsed;
+            const isActive = totalTaken < maxUses;
+            const isManual = !c.code.includes('-');
 
             let matchStatus = true;
             if (currentFilter === 'active') matchStatus = isActive && c.is_active;
@@ -552,31 +982,23 @@
             return matchQuery && matchStatus;
         });
 
-        // 3. УМНАЯ СОРТИРОВКА (Сначала по Статусу, потом по Дате)
         function getStatusCode(c) {
             const actCount = (c.activated_by_ids || []).length;
             const usedCount = (c.used_by_ids || []).length;
             const maxUses = c.max_uses || 1;
             const totalTaken = actCount + usedCount;
-            
-            if (usedCount >= maxUses) return 3; // Использован (Красный, вниз)
-            if (totalTaken >= maxUses) return 2; // Разобран (Оранжевый, середина)
-            return 1; // Доступен (Зеленый, самый верх)
+            if (usedCount >= maxUses) return 3;
+            if (totalTaken >= maxUses) return 2;
+            return 1;
         }
 
         filtered.sort((a, b) => {
             const statusA = getStatusCode(a);
             const statusB = getStatusCode(b);
-            
-            // Сначала группируем по цветам: 1 -> 2 -> 3
-            if (statusA !== statusB) {
-                return statusA - statusB;
-            }
+            if (statusA !== statusB) return statusA - statusB;
 
-            // Внутри группы сортируем по дате или ID с учетом кнопки "Вверх/Вниз"
             const timeA = new Date(a.assigned_at || a.created_at || 0).getTime();
             const timeB = new Date(b.assigned_at || b.created_at || 0).getTime();
-            
             if (timeA !== timeB && (timeA > 0 || timeB > 0)) {
                 return sortOrder === 'desc' ? timeB - timeA : timeA - timeB;
             }
@@ -584,7 +1006,7 @@
         });
 
         if (filtered.length === 0) {
-            container.innerHTML = '<div style="text-align:center; padding:30px; color:#666;">Ничего не найдено</div>';
+            container.innerHTML = '<div style="text-align:center; padding:24px; color:var(--text-muted); font-size:11px;">Ничего не найдено</div>';
             return;
         }
 
@@ -594,10 +1016,8 @@
             const maxUses = c.max_uses || 1;
             const totalTaken = actCount + usedCount;
 
-            // Логика статусов
             let stClass = 'st-active';
             let stText = 'ДОСТУПЕН';
-            
             if (usedCount >= maxUses) {
                 stClass = 'st-used';
                 stText = 'ИСПОЛЬЗОВАН';
@@ -605,7 +1025,7 @@
                 stClass = 'st-full';
                 stText = 'РАЗОБРАН';
             }
-            
+
             let dateStr = '';
             if (c.assigned_at || c.created_at) {
                 const d = new Date(c.assigned_at || c.created_at);
@@ -618,148 +1038,242 @@
                 <div class="code-card" onclick="openUsersModal('${safeCode}')">
                     <div class="cc-header">
                         <div class="cc-code">
-                            ${c.code}
-                            ${c.bypass_lock ? '<i class="fa-solid fa-bolt" style="color: #FFD700; font-size: 14px; margin-left: 8px;" title="Вывод без лимитов"></i>' : ''}
+                            ${escapeHTML(c.code)}
+                            ${c.bypass_lock ? '<i class="fa-solid fa-bolt" style="color: var(--gold); font-size: 11px;" title="Вывод без лимитов"></i>' : ''}
                         </div>
                         <div class="cc-status ${stClass}">${stText}</div>
                     </div>
-                    <div class="cc-case"><i class="fa-solid fa-box" style="color:#2AABEE; margin-right:4px;"></i> ${escapeHTML(c.target_case_name || 'Неизвестный кейс')}</div>
+                    <div class="cc-case"><i class="fa-solid fa-box" style="color:var(--primary-purple-light); margin-right:4px; font-size:10px;"></i> ${escapeHTML(c.target_case_name || 'Неизвестный кейс')}</div>
                     ${c.description ? `<div class="cc-desc">${escapeHTML(c.description)}</div>` : ''}
-                    
                     <div class="cc-stats">
-                        <div class="cc-stat-item">Взяли: <b style="color:${totalTaken >= maxUses ? '#ff9500' : '#fff'};">${actCount}/${maxUses}</b></div>
-                        <div class="cc-stat-item">Открыли: <b style="color:${usedCount >= maxUses ? '#ff3b30' : '#34c759'};">${usedCount}/${maxUses}</b></div>
+                        <div style="display:flex; gap:12px;">
+                            <div class="cc-stat-item">Взяли: <b style="color:${totalTaken >= maxUses ? 'var(--orange)' : '#fff'};">${actCount}/${maxUses}</b></div>
+                            <div class="cc-stat-item">Открыли: <b style="color:${usedCount >= maxUses ? 'var(--danger)' : '#4ade80'};">${usedCount}/${maxUses}</b></div>
+                        </div>
+                        ${dateStr ? `<div class="cc-date">${dateStr}</div>` : ''}
                     </div>
-                    ${dateStr ? `<div style="font-size: 9px; color: #555; margin-top: 8px; text-align: right;">Создан: ${dateStr}</div>` : ''}
                 </div>
             `;
         }).join('');
     }
 
-    // --- ФУНКЦИИ ВЫБОРА ДЛИНЫ КОДА И ГЕНЕРАЦИЯ ---
     function initPromoLengthUI() {
-        // Подсвечиваем нужный чип при запуске
         document.querySelectorAll('.len-chip').forEach(btn => {
-            btn.classList.remove('active');
-            if (parseInt(btn.dataset.len) === currentPromoLength) {
-                btn.classList.add('active');
-            }
+            btn.classList.toggle('active', parseInt(btn.dataset.len) === currentPromoLength);
         });
         updateCodePlaceholder();
     }
 
     function setPromoLength(len, btnElement) {
         currentPromoLength = len;
-        localStorage.setItem('promo_length', len); // Сохраняем в кэш
-        
-        // Визуал кнопок
+        localStorage.setItem('promo_length', len);
         document.querySelectorAll('.len-chip').forEach(b => b.classList.remove('active'));
         if (btnElement) btnElement.classList.add('active');
-        
         updateCodePlaceholder();
-        generateCode(); // Сразу генерим новый под нужную длину
+        onQtyChange();
+        if ((parseInt(document.getElementById('new-qty').value) || 1) === 1) generateCode();
     }
 
     function updateCodePlaceholder() {
         const input = document.getElementById('new-code');
         if (!input) return;
-        
         let example = 'aB3d';
         if (currentPromoLength === 6) example = 'aB3dEf';
         if (currentPromoLength >= 8) example = 'aB3dEfGh';
-        
         input.placeholder = `${example}... (${currentPromoLength} симв.)`;
     }
 
-    function generateCode() {
-        // 🔥 Обновленная генерация с учетом выбранной длины
+    function makeRandomCode(len) {
         const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
         let randStr = '';
-        for(let i=0; i<currentPromoLength; i++) {
+        for (let i = 0; i < len; i++) {
             randStr += chars.charAt(Math.floor(Math.random() * chars.length));
         }
-        document.getElementById('new-code').value = randStr;
-        if (tg && tg.HapticFeedback) tg.HapticFeedback.selectionChanged();
+        return randStr;
+    }
+
+    function generateUniqueBatch(count, len) {
+        const existingSet = new Set(allCodes.map(c => c.code));
+        const result = [];
+        let attempts = 0;
+        while (result.length < count && attempts < count * 20) {
+            attempts++;
+            const candidate = makeRandomCode(len);
+            if (!existingSet.has(candidate)) {
+                existingSet.add(candidate);
+                result.push(candidate);
+            }
+        }
+        return result;
+    }
+
+    function generateCode() {
+        document.getElementById('new-code').value = makeRandomCode(currentPromoLength);
+        if (tg?.HapticFeedback) tg.HapticFeedback.selectionChanged();
+    }
+
+    function resetCreateForm() {
+        document.getElementById('new-code').value = '';
+        document.getElementById('new-desc').value = '';
+        document.getElementById('new-bypass-lock').checked = false;
+        document.getElementById('new-qty').value = 1;
+        document.getElementById('new-case').value = '';
+        const caseText = document.getElementById('custom-case-text');
+        caseText.innerText = '-- Выберите кейс --';
+        caseText.style.color = 'var(--text-muted)';
+        onQtyChange();
     }
 
     async function submitCode() {
-        const code = document.getElementById('new-code').value.trim();
-        const caseName = document.getElementById('new-case').value; // Берем из нашего скрытого инпута
+        const qty = Math.min(50, Math.max(1, parseInt(document.getElementById('new-qty').value) || 1));
+        const singleCode = document.getElementById('new-code').value.trim();
+        const caseName = document.getElementById('new-case').value;
         const maxUses = parseInt(document.getElementById('new-max').value);
         const desc = document.getElementById('new-desc').value.trim();
-        const bypassLock = document.getElementById('new-bypass-lock').checked;
+        const bypassLock = Boolean(document.getElementById('new-bypass-lock').checked);
+        const auth = getAuthPayload();
 
-        if (!code) return alert("Сгенерируйте или введите код!");
-        if (!caseName) return alert("Выберите кейс из списка!");
-        if (isNaN(maxUses) || maxUses < 1) return alert("Укажите корректное количество мест!");
+        if (qty === 1 && !singleCode) return showMsg("Сгенерируйте или введите код!");
+        if (!caseName) return showMsg("Выберите кейс из списка!");
+        if (isNaN(maxUses) || maxUses < 1) return showMsg("Укажите корректное количество мест!");
 
         const btn = document.getElementById('submit-btn');
         btn.disabled = true;
-        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> СОЗДАНИЕ...';
+
+        // --- ОДИНОЧНОЕ СОЗДАНИЕ ---
+        if (qty === 1) {
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> СОЗДАНИЕ...';
+            try {
+                const res = await fetch('/api/v1/admin/codes/create', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        ...auth,
+                        code: singleCode,
+                        target_case_name: caseName,
+                        max_uses: maxUses,
+                        description: desc,
+                        bypass_lock: bypassLock
+                    }),
+                    headers: {'Content-Type': 'application/json'}
+                });
+                const data = await res.json().catch(() => ({}));
+
+                if (res.ok) {
+                    if (tg?.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+                    showMsg("Код успешно создан!");
+                    resetCreateForm();
+                    await loadCodes();
+                    switchTab('list');
+                } else {
+                    showMsg(`Ошибка (${res.status}): ${data.detail || "Неизвестная ошибка"}`);
+                }
+            } catch (e) {
+                showMsg("Ошибка сети: " + e.message);
+            } finally {
+                btn.disabled = false;
+                onQtyChange();
+            }
+            return;
+        }
+
+        // --- МАССОВОЕ СОЗДАНИЕ (1 ЗАПРОС НА ВСЕ КОДЫ) ---
+        const codesToCreate = generateUniqueBatch(qty, currentPromoLength);
+        btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> СОЗДАНИЕ ${qty} ШТ...`;
 
         try {
-            const res = await fetch('/api/v1/admin/codes/create', {
-                method: 'POST', 
-                body: JSON.stringify({ 
-                    ...payload, 
-                    code: code, 
-                    target_case_name: caseName, 
-                    max_uses: maxUses, 
+            const res = await fetch('/api/v1/admin/codes/create_bulk', {
+                method: 'POST',
+                body: JSON.stringify({
+                    ...auth,
+                    codes: codesToCreate,
+                    target_case_name: caseName,
+                    max_uses: maxUses,
                     description: desc,
                     bypass_lock: bypassLock
                 }),
                 headers: {'Content-Type': 'application/json'}
             });
-            
-            const data = await res.json();
-            
-            if (res.ok) {
-                if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
-                alert("✅ Код успешно создан!");
-                document.getElementById('new-code').value = '';
-                document.getElementById('new-desc').value = '';
-                document.getElementById('new-bypass-lock').checked = false;
-                
-                // Сброс выбора кейса
-                document.getElementById('new-case').value = '';
-                const caseText = document.getElementById('custom-case-text');
-                caseText.innerText = '-- Выберите кейс --';
-                caseText.style.color = 'var(--text-muted)';
-                
-                // Перезагружаем список с сервера, чтобы новый код появился наверху
-                await loadCodes(); 
-                switchTab('list'); 
+            const data = await res.json().catch(() => ({}));
+
+            if (res.ok && data.success && Array.isArray(data.created) && data.created.length > 0) {
+                if (tg?.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+                const skipped = Math.max(0, codesToCreate.length - data.created.length);
+                resetCreateForm();
+                await loadCodes();
+                openBulkModal(data.created, skipped);
             } else {
-                alert("❌ Ошибка: " + (data.detail || "Неизвестная ошибка"));
+                const detail = typeof data.detail === 'string'
+                    ? data.detail
+                    : (data.detail ? JSON.stringify(data.detail) : "Не удалось сохранить коды в БД");
+                showMsg(`Ошибка (${res.status}): ${detail}`);
             }
         } catch (e) {
-            alert("Ошибка сети.");
+            showMsg("Ошибка сети: " + e.message);
         } finally {
             btn.disabled = false;
-            btn.innerHTML = 'СОЗДАТЬ КУПОН';
+            onQtyChange();
         }
     }
 
-    // --- МОДАЛКА СО СПИСКОМ ЮЗЕРОВ ---
+    function openBulkModal(codes, skippedCount) {
+        const modal = document.getElementById('bulk-result-modal');
+        const textarea = document.getElementById('bulk-result-text');
+        const subtitle = document.getElementById('bulk-result-subtitle');
+        const copyBtn = document.getElementById('btn-copy-bulk');
+
+        textarea.value = codes.join('\n');
+        subtitle.innerText = skippedCount > 0
+            ? `Создано: ${codes.length} (пропущено дублей: ${skippedCount})`
+            : `Успешно создано: ${codes.length} шт.`;
+        subtitle.style.color = skippedCount > 0 ? 'var(--orange)' : '#4ade80';
+        copyBtn.innerHTML = '<i class="fa-regular fa-copy"></i> СКОПИРОВАТЬ ВСЕ';
+
+        modal.classList.add('active');
+        lockBackground(true);
+    }
+
+    function closeBulkModal() {
+        document.getElementById('bulk-result-modal').classList.remove('active');
+        lockBackground(false);
+        switchTab('list');
+    }
+
+    async function copyBulkCodes() {
+        const textarea = document.getElementById('bulk-result-text');
+        const btn = document.getElementById('btn-copy-bulk');
+
+        try {
+            await navigator.clipboard.writeText(textarea.value);
+        } catch {
+            textarea.focus();
+            textarea.select();
+            document.execCommand('copy');
+        }
+
+        if (tg?.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+        btn.innerHTML = '<i class="fa-solid fa-check"></i> СКОПИРОВАНО';
+        setTimeout(() => {
+            btn.innerHTML = '<i class="fa-regular fa-copy"></i> СКОПИРОВАТЬ ВСЕ';
+        }, 2000);
+    }
+
     function openUsersModal(codeStr) {
         const codeObj = allCodes.find(c => c.code === codeStr);
         if (!codeObj) return;
 
         const modal = document.getElementById('users-modal');
         const list = document.getElementById('users-list');
-        
-        // Собираем всех уникальных юзеров (и тех кто просто ввел, и тех кто открыл)
+
         const actIds = codeObj.activated_by_ids || [];
         const usdIds = codeObj.used_by_ids || [];
         const allIds = [...new Set([...actIds, ...usdIds])];
 
         if (allIds.length === 0) {
-            list.innerHTML = '<div style="text-align:center; color:#666; padding: 20px;">Пока никто не активировал</div>';
+            list.innerHTML = '<div style="text-align:center; color:var(--text-muted); padding: 16px; font-size: 11px;">Пока никто не активировал</div>';
         } else {
             list.innerHTML = allIds.map(id => {
                 const user = usersMap[String(id)] || { tg_name: "Неизвестно", twitch: "Не привязан" };
                 const hasOpened = usdIds.includes(id);
-                
                 const badgeClass = hasOpened ? 'b-used' : 'b-activated';
                 const badgeText = hasOpened ? 'ОТКРЫЛ КЕЙС' : 'ВЗЯЛ КОД';
 
@@ -776,10 +1290,12 @@
         }
 
         modal.classList.add('active');
+        lockBackground(true);
     }
 
     function closeUsersModal() {
         document.getElementById('users-modal').classList.remove('active');
+        lockBackground(false);
     }
 
     function escapeHTML(str) {
@@ -788,7 +1304,6 @@
     }
 
     initApp();
-
 </script>
 </body>
 </html>
