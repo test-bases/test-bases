@@ -20,9 +20,17 @@
             --danger: #ff453a;
             --gold: #fbbf24;
             --orange: #ff9500;
+            --safe-top: calc(
+                max(env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px), var(--js-safe-top, 0px))
+                + max(var(--tg-content-safe-area-inset-top, 0px), var(--js-content-safe-top, 0px))
+            );
+            --safe-bottom: calc(
+                max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px), var(--js-safe-bottom, 0px))
+                + max(var(--tg-content-safe-area-inset-bottom, 0px), var(--js-content-safe-bottom, 0px))
+            );
         }
 
-        * {
+        *, *::before, *::after {
             box-sizing: border-box;
             -webkit-font-smoothing: antialiased;
             -webkit-tap-highlight-color: transparent;
@@ -30,14 +38,18 @@
 
         html, body {
             margin: 0; padding: 0;
-            width: 100%; height: 100%;
+            width: 100%;
+            height: 100%;
+            height: var(--tg-viewport-stable-height, 100dvh);
             background: var(--bg);
             color: var(--text);
             font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
             position: fixed;
+            inset: 0;
             overflow: hidden;
             display: flex;
             flex-direction: column;
+            overscroll-behavior: none;
         }
 
         .hidden { display: none !important; }
@@ -57,18 +69,20 @@
             background: var(--bg);
             z-index: 20000;
             display: flex; flex-direction: column; justify-content: center; align-items: center;
-            padding: 20px; text-align: center;
+            padding: calc(var(--safe-top) + 20px) 20px calc(var(--safe-bottom) + 20px);
+            text-align: center;
         }
         #loading-screen { color: var(--gold); font-size: 12px; font-weight: 800; letter-spacing: 0.5px; }
         #access-denied { color: var(--danger); font-size: 16px; font-weight: 800; }
 
-        /* === ШАПКА === */
+        /* === ШАПКА (с отступом под шторку Telegram на телефонах) === */
         .top-bar {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: calc(max(env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px)) + var(--tg-content-safe-area-inset-top, 0px) + 10px) 12px 8px;
-            background: rgba(9, 9, 11, 0.92);
+            gap: 8px;
+            padding: calc(var(--safe-top) + 10px) 12px 9px;
+            background: rgba(9, 9, 11, 0.94);
             border-bottom: 1px solid rgba(255, 255, 255, 0.07);
             z-index: 20;
             flex-shrink: 0;
@@ -77,9 +91,10 @@
             display: flex;
             align-items: center;
             gap: 8px;
+            min-width: 0;
         }
         .back-btn {
-            width: 30px; height: 30px;
+            width: 32px; height: 32px;
             border-radius: 9px;
             background: rgba(255, 255, 255, 0.06);
             border: 1px solid rgba(255, 255, 255, 0.1);
@@ -87,11 +102,12 @@
             display: flex; align-items: center; justify-content: center;
             font-size: 12px;
             cursor: pointer;
+            flex-shrink: 0;
         }
         .back-btn:active { transform: scale(0.92); }
         .top-action-btn {
-            height: 30px;
-            padding: 0 9px;
+            height: 32px;
+            padding: 0 10px;
             border-radius: 9px;
             background: rgba(255, 69, 58, 0.12);
             border: 1px solid rgba(255, 69, 58, 0.3);
@@ -103,12 +119,14 @@
             font-size: 10px;
             font-weight: 700;
             cursor: pointer;
+            flex-shrink: 0;
         }
         .top-action-btn:active { transform: scale(0.94); }
         .page-title {
             font-size: 13px;
             font-weight: 800;
             letter-spacing: -0.2px;
+            line-height: 1.15;
         }
         .page-sub {
             font-size: 9px;
@@ -121,9 +139,11 @@
         /* === ОСНОВНОЙ КОНТЕЙНЕР === */
         #main-content {
             flex: 1;
+            min-height: 0;
             overflow-y: auto;
             -webkit-overflow-scrolling: touch;
-            padding: 10px 12px 85px;
+            overscroll-behavior-y: contain;
+            padding: 10px 12px calc(92px + var(--safe-bottom));
         }
         #main-content::-webkit-scrollbar { width: 0; }
 
@@ -144,9 +164,9 @@
             align-items: center;
             justify-content: center;
             gap: 5px;
-            padding: 6.5px 6px;
+            padding: 7px 6px;
             border-radius: 8px;
-            font-size: 10px;
+            font-size: 10.5px;
             font-weight: 700;
             color: var(--text-muted);
             background: transparent;
@@ -168,8 +188,8 @@
             border-radius: 5px;
         }
 
-        /* === ПОИСК, СОРТИРОВКА И ФИЛЬТРЫ === */
-        .search-box { position: relative; margin-bottom: 7px; }
+        /* === ПОИСК И СПОЙЛЕР ФИЛЬТРОВ/СОРТИРОВКИ === */
+        .search-box { position: relative; margin-bottom: 8px; }
         .search-box i.fa-magnifying-glass {
             position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
             color: var(--text-muted); font-size: 11px; pointer-events: none;
@@ -179,9 +199,9 @@
             background: rgba(0, 0, 0, 0.38);
             border: 1px solid rgba(255, 255, 255, 0.1);
             border-radius: 9px;
-            padding: 8px 60px 8px 30px;
+            padding: 9px 60px 9px 30px;
             color: #fff;
-            font-size: 11.5px;
+            font-size: 12px;
             font-weight: 600;
             outline: none;
             font-family: inherit;
@@ -202,69 +222,122 @@
         }
         .sort-btn:active { transform: translateY(-50%) scale(0.9); }
 
-        /* Компактная 3-колоночная сетка сортировки — всегда помещается по ширине */
-        .sort-grid {
+        .controls-spoiler {
+            background: rgba(18, 18, 24, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 11px;
+            margin-bottom: 9px;
+            overflow: hidden;
+        }
+        .spoiler-toggle {
+            width: 100%;
+            background: transparent;
+            border: none;
+            color: #fff;
+            padding: 9px 10px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            cursor: pointer;
+            font-family: inherit;
+        }
+        .spoiler-toggle:active { background: rgba(255, 255, 255, 0.03); }
+        .spoiler-left {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 10.5px;
+            font-weight: 700;
+            color: var(--text-secondary);
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .spoiler-left i { color: var(--primary-purple-light); font-size: 11px; }
+        .spoiler-right {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            min-width: 0;
+        }
+        .spoiler-badge {
+            font-size: 9.5px;
+            font-weight: 700;
+            color: var(--gold);
+            background: rgba(251, 191, 36, 0.12);
+            border: 1px solid rgba(251, 191, 36, 0.28);
+            padding: 2px 7px;
+            border-radius: 6px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 170px;
+        }
+        .spoiler-chevron {
+            font-size: 10px;
+            color: var(--text-muted);
+            transition: transform 0.2s ease;
+            flex-shrink: 0;
+        }
+        .controls-spoiler.open .spoiler-chevron {
+            transform: rotate(180deg);
+        }
+        .spoiler-body {
+            padding: 0 10px 10px;
+            border-top: 1px solid rgba(255, 255, 255, 0.06);
+        }
+        .spoiler-group-lbl {
+            font-size: 8.5px;
+            font-weight: 800;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            margin: 8px 0 5px;
+        }
+
+        /* Строго 2 колонки — идеально помещается на любом экране */
+        .controls-grid-2 {
             display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 5px;
-            margin-bottom: 7px;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 6px;
             width: 100%;
         }
-        .sort-chip {
+        .sort-chip, .sort-dir-btn, .filter-chip {
             width: 100%;
             min-width: 0;
-            background: rgba(255, 255, 255, 0.04);
+            min-height: 32px;
+            background: rgba(255, 255, 255, 0.05);
             border: 1px solid rgba(255, 255, 255, 0.08);
             color: var(--text-muted);
             border-radius: 8px;
-            padding: 6px 4px;
-            font-size: 9.5px;
+            padding: 6px 8px;
+            font-size: 10px;
             font-weight: 700;
             cursor: pointer;
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 4px;
+            gap: 5px;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
+            font-family: inherit;
             transition: 0.15s;
         }
-        .sort-chip:active { transform: scale(0.96); }
+        .sort-chip:active, .sort-dir-btn:active, .filter-chip:active { transform: scale(0.96); }
         .sort-chip.active {
             background: rgba(251, 191, 36, 0.14);
             border-color: rgba(251, 191, 36, 0.42);
             color: var(--gold);
         }
-        .sort-chip .sort-arrow {
-            font-size: 8.5px;
-            display: none;
-        }
-        .sort-chip.active .sort-arrow {
-            display: inline-block;
-        }
-
-        .filters-scroll {
-            display: flex; gap: 5px; overflow-x: auto; -webkit-overflow-scrolling: touch;
-            padding-bottom: 6px; margin-bottom: 6px;
-        }
-        .filters-scroll::-webkit-scrollbar { display: none; }
-        .filter-chip {
-            background: rgba(255, 255, 255, 0.05);
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            color: var(--text-muted);
-            border-radius: 999px;
-            padding: 4.5px 10px;
-            font-size: 10px;
-            font-weight: 700;
-            white-space: nowrap;
-            cursor: pointer;
-            flex-shrink: 0;
-            transition: 0.15s;
+        .sort-dir-btn {
+            background: rgba(139, 92, 246, 0.14);
+            border-color: rgba(196, 181, 253, 0.3);
+            color: var(--primary-purple-light);
         }
         .filter-chip.active {
-            background: rgba(139, 92, 246, 0.3);
-            border-color: rgba(196, 181, 253, 0.45);
+            background: rgba(139, 92, 246, 0.32);
+            border-color: rgba(196, 181, 253, 0.48);
             color: #fff;
         }
 
@@ -298,14 +371,16 @@
         .cc-status {
             font-size: 8.5px;
             font-weight: 800;
-            padding: 2px 6px;
+            padding: 2.5px 6px;
             border-radius: 5px;
             text-transform: uppercase;
             flex-shrink: 0;
+            letter-spacing: 0.25px;
         }
         .st-active { background: rgba(52, 199, 89, 0.16); color: #4ade80; }
         .st-full { background: rgba(255, 149, 0, 0.16); color: var(--orange); }
         .st-used { background: rgba(255, 69, 58, 0.15); color: var(--danger); }
+        .st-inactive { background: rgba(161, 161, 170, 0.16); color: #a1a1aa; }
 
         .cc-case { font-size: 11px; font-weight: 700; color: #fff; margin-bottom: 3px; }
         .cc-desc { font-size: 9.5px; color: var(--text-muted); margin-bottom: 5px; }
@@ -371,6 +446,7 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
+            gap: 6px;
             margin-bottom: 4px;
         }
         .field-lbl {
@@ -384,12 +460,13 @@
 
         .inp {
             width: 100%;
+            min-height: 36px;
             background: rgba(0, 0, 0, 0.38);
             border: 1px solid rgba(255, 255, 255, 0.1);
             border-radius: 9px;
             padding: 8px 10px;
             color: #ffffff;
-            font-size: 11.5px;
+            font-size: 12px;
             font-weight: 600;
             outline: none;
             font-family: inherit;
@@ -405,8 +482,9 @@
             border: 1px solid rgba(196, 181, 253, 0.35);
             color: var(--primary-purple-light);
             border-radius: 9px;
+            min-width: 38px;
             padding: 0 11px;
-            font-size: 13px;
+            font-size: 14px;
             cursor: pointer;
             flex-shrink: 0;
             display: flex; align-items: center; justify-content: center;
@@ -418,8 +496,9 @@
             border: 1px solid rgba(251, 191, 36, 0.42);
             color: var(--gold);
             border-radius: 9px;
+            min-width: 38px;
             padding: 0 11px;
-            font-size: 13px;
+            font-size: 14px;
             cursor: pointer;
             flex-shrink: 0;
             display: flex; align-items: center; justify-content: center;
@@ -433,13 +512,13 @@
         }
 
         /* ЧИПЫ ДЛИНЫ, КОЛИЧЕСТВА И ОЧИСТКИ */
-        .chips-row { display: flex; gap: 4px; }
+        .chips-row { display: flex; gap: 4px; flex-wrap: nowrap; }
         .len-chip, .qty-chip, .clean-day-chip {
             background: rgba(255, 255, 255, 0.06);
             border: 1px solid rgba(255, 255, 255, 0.08);
             color: var(--text-muted);
             border-radius: 6px;
-            padding: 2.5px 7px;
+            padding: 3px 7px;
             font-size: 9.5px;
             font-weight: 700;
             cursor: pointer;
@@ -491,7 +570,7 @@
             padding: 4px 0;
         }
         .custom-option {
-            padding: 8px 10px;
+            padding: 9px 10px;
             font-size: 11.5px;
             font-weight: 600;
             color: #fff;
@@ -549,7 +628,7 @@
         .bottom-bar {
             position: fixed;
             bottom: 0; left: 0; right: 0;
-            padding: 10px 12px calc(10px + max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)));
+            padding: 10px 12px calc(10px + var(--safe-bottom));
             background: rgba(9, 9, 11, 0.94);
             border-top: 1px solid rgba(255, 255, 255, 0.08);
             backdrop-filter: blur(12px);
@@ -558,7 +637,7 @@
         }
         .btn-submit {
             width: 100%;
-            padding: 11px;
+            padding: 12px;
             border-radius: 11px;
             background: linear-gradient(135deg, rgba(139, 92, 246, 0.72) 0%, rgba(109, 40, 217, 0.56) 100%);
             border: 1px solid rgba(216, 180, 254, 0.58);
@@ -574,7 +653,7 @@
         .btn-submit:active { transform: scale(0.97); }
         .btn-submit:disabled { opacity: 0.6; cursor: not-allowed; }
 
-        /* === МОДАЛКИ (СТРОГО БЕЗ ЗАКРЫТИЯ ПО ФОНУ) === */
+        /* === МОДАЛКИ (СТРОГО БЕЗ ЗАКРЫТИЯ ПО ФОНУ + ОТСТУП ПОД ШТОРКУ) === */
         .users-modal {
             position: fixed; inset: 0;
             background: rgba(4, 4, 7, 0.88);
@@ -584,7 +663,7 @@
             display: none;
             align-items: center;
             justify-content: center;
-            padding: calc(max(env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px)) + 16px) 16px calc(max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)) + 16px);
+            padding: calc(var(--safe-top) + 16px) 16px calc(var(--safe-bottom) + 16px);
             touch-action: none;
         }
         .users-modal.active { display: flex; }
@@ -593,8 +672,8 @@
             border: 1px solid rgba(255, 255, 255, 0.12);
             border-radius: 14px;
             width: 100%;
-            max-width: 320px;
-            max-height: 80vh;
+            max-width: 340px;
+            max-height: calc(100% - 8px);
             display: flex;
             flex-direction: column;
             box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
@@ -642,7 +721,7 @@
             background: rgba(251, 191, 36, 0.14);
             border: 1px solid rgba(251, 191, 36, 0.35);
             color: var(--gold);
-            width: 26px; height: 26px;
+            width: 28px; height: 28px;
             border-radius: 7px;
             display: flex; align-items: center; justify-content: center;
             font-size: 11px;
@@ -658,7 +737,7 @@
             background: rgba(255, 255, 255, 0.08);
             border: 1px solid rgba(255, 255, 255, 0.12);
             color: #fff;
-            width: 26px; height: 26px;
+            width: 28px; height: 28px;
             border-radius: 7px;
             display: flex; align-items: center; justify-content: center;
             font-size: 11px;
@@ -669,6 +748,7 @@
             padding: 12px;
             overflow-y: auto;
             -webkit-overflow-scrolling: touch;
+            overscroll-behavior: contain;
             touch-action: pan-y;
             flex-grow: 1;
             display: flex;
@@ -856,32 +936,50 @@
                     </button>
                 </div>
 
-                <!-- Компактная 3-колоночная сортировка (повторный клик переворачивает ↓/↑) -->
-                <div class="sort-grid">
-                    <button type="button" class="sort-chip active" data-sort="date" onclick="setSortMode('date', this)">
-                        <i class="fa-regular fa-clock"></i>
-                        <span>По дате</span>
-                        <i class="fa-solid fa-arrow-down sort-arrow"></i>
+                <!-- Спойлер с сортировкой и фильтрами в 2 колонки -->
+                <div class="controls-spoiler" id="controls-spoiler">
+                    <button type="button" class="spoiler-toggle" onclick="toggleControlsSpoiler()">
+                        <span class="spoiler-left">
+                            <i class="fa-solid fa-sliders"></i>
+                            <span>Фильтры и сортировка</span>
+                        </span>
+                        <span class="spoiler-right">
+                            <span id="spoiler-summary" class="spoiler-badge">По дате ↓ · Все</span>
+                            <i class="fa-solid fa-chevron-down spoiler-chevron"></i>
+                        </span>
                     </button>
-                    <button type="button" class="sort-chip" data-sort="used" onclick="setSortMode('used', this)">
-                        <i class="fa-solid fa-fire"></i>
-                        <span>Открытия</span>
-                        <i class="fa-solid fa-arrow-down sort-arrow"></i>
-                    </button>
-                    <button type="button" class="sort-chip" data-sort="status" onclick="setSortMode('status', this)">
-                        <i class="fa-solid fa-layer-group"></i>
-                        <span>Статус</span>
-                        <i class="fa-solid fa-arrow-down sort-arrow"></i>
-                    </button>
-                </div>
-                
-                <div class="filters-scroll">
-                    <button type="button" class="filter-chip active" onclick="setFilter('all', this)">Все</button>
-                    <button type="button" class="filter-chip" onclick="setFilter('bypass', this)"><i class="fa-solid fa-bolt" style="color:var(--gold);"></i> Без лока</button>
-                    <button type="button" class="filter-chip" onclick="setFilter('manual', this)">Мои коды</button>
-                    <button type="button" class="filter-chip" onclick="setFilter('active', this)">Доступны</button>
-                    <button type="button" class="filter-chip" onclick="setFilter('full', this)">Разобраны</button>
-                    <button type="button" class="filter-chip" onclick="setFilter('used', this)">Использованы</button>
+
+                    <div id="controls-spoiler-body" class="spoiler-body hidden">
+                        <div class="spoiler-group-lbl">Сортировка</div>
+                        <div class="controls-grid-2">
+                            <button type="button" class="sort-chip active" data-sort="date" onclick="setSortMode('date', this)">
+                                <i class="fa-regular fa-clock"></i>
+                                <span>По дате</span>
+                            </button>
+                            <button type="button" class="sort-chip" data-sort="used" onclick="setSortMode('used', this)">
+                                <i class="fa-solid fa-fire"></i>
+                                <span>Открытия</span>
+                            </button>
+                            <button type="button" class="sort-chip" data-sort="status" onclick="setSortMode('status', this)">
+                                <i class="fa-solid fa-layer-group"></i>
+                                <span>По статусу</span>
+                            </button>
+                            <button type="button" class="sort-dir-btn" onclick="toggleSort()">
+                                <i id="sort-dir-icon" class="fa-solid fa-arrow-down-short-wide"></i>
+                                <span id="sort-dir-label">Сначала новые</span>
+                            </button>
+                        </div>
+
+                        <div class="spoiler-group-lbl">Фильтр</div>
+                        <div class="controls-grid-2">
+                            <button type="button" class="filter-chip active" data-filter="all" onclick="setFilter('all', this)">Все</button>
+                            <button type="button" class="filter-chip" data-filter="bypass" onclick="setFilter('bypass', this)"><i class="fa-solid fa-bolt" style="color:var(--gold);"></i> Без лока</button>
+                            <button type="button" class="filter-chip" data-filter="manual" onclick="setFilter('manual', this)">Мои коды</button>
+                            <button type="button" class="filter-chip" data-filter="active" onclick="setFilter('active', this)">Доступны</button>
+                            <button type="button" class="filter-chip" data-filter="full" onclick="setFilter('full', this)">Разобраны</button>
+                            <button type="button" class="filter-chip" data-filter="used" onclick="setFilter('used', this)">Использованы</button>
+                        </div>
+                    </div>
                 </div>
 
                 <div id="codes-container"></div>
@@ -918,8 +1016,8 @@
                         
                         <div id="single-code-row" class="form-row">
                             <input type="text" id="new-code" class="inp" style="color: var(--gold); font-weight: 800; letter-spacing: 0.6px;" placeholder="aB3d... (8 симв.)" oninput="updateSingleCopyBtn()">
-                            <button type="button" class="btn-dice" onclick="generateCode()" title="Сгенерировать"><i class="fa-solid fa-dice"></i></button>
                             <button type="button" id="btn-copy-single" class="btn-copy-inline hidden" onclick="copySingleCode()" title="Скопировать код"><i class="fa-regular fa-copy"></i></button>
+                            <button type="button" class="btn-dice" onclick="generateCode()" title="Сгенерировать"><i class="fa-solid fa-dice"></i></button>
                         </div>
 
                         <div id="bulk-code-hint" class="bulk-hint hidden">
@@ -1083,10 +1181,35 @@
 
 <script>
     const tg = window.Telegram?.WebApp;
+
+    function applyTelegramSafeArea() {
+        if (!tg) return;
+        const root = document.documentElement;
+        const saTop = Number(tg.safeAreaInset?.top || 0);
+        const csaTop = Number(tg.contentSafeAreaInset?.top || 0);
+        const saBottom = Number(tg.safeAreaInset?.bottom || 0);
+        const csaBottom = Number(tg.contentSafeAreaInset?.bottom || 0);
+
+        root.style.setProperty('--js-safe-top', saTop + 'px');
+        root.style.setProperty('--js-content-safe-top', csaTop + 'px');
+        root.style.setProperty('--js-safe-bottom', saBottom + 'px');
+        root.style.setProperty('--js-content-safe-bottom', csaBottom + 'px');
+    }
+
     if (tg) {
-        tg.ready();
-        tg.expand();
-        if (typeof tg.disableVerticalSwipes === 'function') tg.disableVerticalSwipes();
+        try { tg.ready(); } catch {}
+        try { tg.expand(); } catch {}
+        try { if (typeof tg.disableVerticalSwipes === 'function') tg.disableVerticalSwipes(); } catch {}
+        try { if (typeof tg.setHeaderColor === 'function') tg.setHeaderColor('#09090b'); } catch {}
+        try { if (typeof tg.setBackgroundColor === 'function') tg.setBackgroundColor('#09090b'); } catch {}
+        try { if (typeof tg.setBottomBarColor === 'function') tg.setBottomBarColor('#09090b'); } catch {}
+
+        applyTelegramSafeArea();
+        if (typeof tg.onEvent === 'function') {
+            tg.onEvent('safeAreaChanged', applyTelegramSafeArea);
+            tg.onEvent('contentSafeAreaChanged', applyTelegramSafeArea);
+            tg.onEvent('viewportChanged', applyTelegramSafeArea);
+        }
     }
 
     function getAuthPayload() {
@@ -1157,6 +1280,16 @@
     let cleanupPreviewCount = 0;
     let cleanupPreviewReqId = 0;
 
+    const SORT_LABELS = { date: 'По дате', used: 'Открытия', status: 'Статус' };
+    const FILTER_LABELS = {
+        all: 'Все',
+        bypass: 'Без лока',
+        manual: 'Мои коды',
+        active: 'Доступны',
+        full: 'Разобраны',
+        used: 'Использованы'
+    };
+
     function goBack() {
         if (window.history.length > 1) window.history.back();
         else window.location.href = '/menu';
@@ -1174,6 +1307,16 @@
 
         if (tg?.HapticFeedback) tg.HapticFeedback.impactOccurred('light');
         if (tab === 'list') filterCodes();
+    }
+
+    function toggleControlsSpoiler() {
+        const wrap = document.getElementById('controls-spoiler');
+        const body = document.getElementById('controls-spoiler-body');
+        if (!wrap || !body) return;
+        const willOpen = body.classList.contains('hidden');
+        body.classList.toggle('hidden', !willOpen);
+        wrap.classList.toggle('open', willOpen);
+        if (tg?.HapticFeedback) tg.HapticFeedback.selectionChanged();
     }
 
     async function initApp() {
@@ -1194,6 +1337,7 @@
             }
 
             document.getElementById('main-app').classList.remove('hidden');
+            applyTelegramSafeArea();
             initPromoLengthUI();
             onQtyChange();
             updateSingleCopyBtn();
@@ -1330,21 +1474,32 @@
 
     function syncSortUI() {
         const icon = document.getElementById('sort-icon');
-        if (icon) {
-            icon.className = sortOrder === 'desc'
-                ? 'fa-solid fa-arrow-down-short-wide'
-                : 'fa-solid fa-arrow-up-wide-short';
+        const dirIcon = document.getElementById('sort-dir-icon');
+        const dirLabel = document.getElementById('sort-dir-label');
+        const summary = document.getElementById('spoiler-summary');
+
+        const isDesc = sortOrder === 'desc';
+        const iconCls = isDesc ? 'fa-solid fa-arrow-down-short-wide' : 'fa-solid fa-arrow-up-wide-short';
+        if (icon) icon.className = iconCls;
+        if (dirIcon) dirIcon.className = iconCls;
+        if (dirLabel) {
+            dirLabel.innerText = sortMode === 'status'
+                ? (isDesc ? 'Доступные ↑' : 'Закрытые ↑')
+                : (isDesc ? 'Сначала новые' : 'Сначала старые');
         }
+
         document.querySelectorAll('.sort-chip').forEach(btn => {
-            const isActive = btn.dataset.sort === sortMode;
-            btn.classList.toggle('active', isActive);
-            const arrow = btn.querySelector('.sort-arrow');
-            if (arrow) {
-                arrow.className = sortOrder === 'desc'
-                    ? 'fa-solid fa-arrow-down sort-arrow'
-                    : 'fa-solid fa-arrow-up sort-arrow';
-            }
+            btn.classList.toggle('active', btn.dataset.sort === sortMode);
         });
+
+        document.querySelectorAll('.filter-chip').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.filter === currentFilter);
+        });
+
+        if (summary) {
+            const arrow = isDesc ? '↓' : '↑';
+            summary.textContent = `${SORT_LABELS[sortMode] || 'По дате'} ${arrow} · ${FILTER_LABELS[currentFilter] || 'Все'}`;
+        }
     }
 
     function setSortMode(mode, btnElement) {
@@ -1368,8 +1523,7 @@
 
     function setFilter(filter, btnElement) {
         currentFilter = filter;
-        document.querySelectorAll('.filter-chip').forEach(b => b.classList.remove('active'));
-        if (btnElement) btnElement.classList.add('active');
+        syncSortUI();
         if (tg?.HapticFeedback) tg.HapticFeedback.selectionChanged();
         filterCodes();
     }
@@ -1377,9 +1531,27 @@
     function getCodeCounts(c) {
         const actIds = Array.isArray(c.activated_by_ids) ? c.activated_by_ids.map(String) : [];
         const usdIds = Array.isArray(c.used_by_ids) ? c.used_by_ids.map(String) : [];
+        const usdSet = new Set(usdIds);
+        const pendingCount = actIds.filter(id => !usdSet.has(id)).length;
         const maxUses = Math.max(1, Number(c.max_uses) || 1);
-        const totalTaken = new Set([...actIds, ...usdIds]).size;
-        return { actIds, usdIds, usedCount: usdIds.length, totalTaken, maxUses };
+        const usedCount = Math.max(usdIds.length, Number(c.current_uses) || 0);
+        const totalTaken = Math.max(new Set([...actIds, ...usdIds]).size, usedCount + pendingCount);
+        return { actIds, usdIds, pendingCount, usedCount, totalTaken, maxUses };
+    }
+
+    // Единый источник правды для статусов (карточка + фильтр + сортировка)
+    function getCodeStatus(c) {
+        const { usedCount, totalTaken, maxUses } = getCodeCounts(c);
+        if (usedCount >= maxUses) {
+            return { key: 'used', order: 3, cls: 'st-used', text: 'ИСПОЛЬЗОВАН' };
+        }
+        if (totalTaken >= maxUses) {
+            return { key: 'full', order: 2, cls: 'st-full', text: 'РАЗОБРАН' };
+        }
+        if (c.is_active === false) {
+            return { key: 'inactive', order: 4, cls: 'st-inactive', text: 'ОТКЛЮЧЁН' };
+        }
+        return { key: 'active', order: 1, cls: 'st-active', text: 'ДОСТУПЕН' };
     }
 
     function parseTs(raw) {
@@ -1407,16 +1579,7 @@
     function buildCodeCardHTML(c) {
         const { actIds, usdIds, usedCount, totalTaken, maxUses } = getCodeCounts(c);
         const { lastUsedTs, createdTs } = getCodeDates(c);
-
-        let stClass = 'st-active';
-        let stText = 'ДОСТУПЕН';
-        if (usedCount >= maxUses) {
-            stClass = 'st-used';
-            stText = 'ИСПОЛЬЗОВАН';
-        } else if (totalTaken >= maxUses) {
-            stClass = 'st-full';
-            stText = 'РАЗОБРАН';
-        }
+        const status = getCodeStatus(c);
 
         // Выбираем, какую дату показывать на карточке
         let dateHtml = '';
@@ -1450,7 +1613,7 @@
                         ${escapeHTML(codeStr)}
                         ${c.bypass_lock ? '<i class="fa-solid fa-bolt" style="color: var(--gold); font-size: 11px;" title="Вывод без лимитов"></i>' : ''}
                     </div>
-                    <div class="cc-status ${stClass}">${stText}</div>
+                    <div class="cc-status ${status.cls}">${status.text}</div>
                 </div>
                 <div class="cc-case"><i class="fa-solid fa-box" style="color:var(--primary-purple-light); margin-right:4px; font-size:10px;"></i> ${escapeHTML(c.target_case_name || 'Неизвестный кейс')}</div>
                 ${c.description ? `<div class="cc-desc">${escapeHTML(c.description)}</div>` : ''}
@@ -1536,15 +1699,12 @@
         };
 
         const matchesStatus = (c) => {
-            const { usedCount, totalTaken, maxUses } = getCodeCounts(c);
-            const isUsed = usedCount >= maxUses;
-            const isFull = totalTaken >= maxUses && !isUsed;
-            const isActive = totalTaken < maxUses;
-            const isManual = !String(c.code || '').includes('-');
+            const st = getCodeStatus(c);
+            const isManual = !String(c.code || '').includes('-') && c.campaign_id == null;
 
-            if (currentFilter === 'active') return isActive && c.is_active !== false;
-            if (currentFilter === 'full') return isFull;
-            if (currentFilter === 'used') return isUsed;
+            if (currentFilter === 'active') return st.key === 'active';
+            if (currentFilter === 'full') return st.key === 'full';
+            if (currentFilter === 'used') return st.key === 'used' || st.key === 'inactive';
             if (currentFilter === 'manual') return isManual;
             if (currentFilter === 'bypass') return c.bypass_lock === true;
             return true;
@@ -1562,13 +1722,6 @@
                 bypassedFilter = filtered.length > 0;
             }
         }
-
-        const getStatusCode = (c) => {
-            const { usedCount, totalTaken, maxUses } = getCodeCounts(c);
-            if (usedCount >= maxUses) return 3;
-            if (totalTaken >= maxUses) return 2;
-            return 1;
-        };
 
         const compareTs = (tsA, tsB) => {
             if ((tsA > 0) !== (tsB > 0)) return tsA > 0 ? -1 : 1;
@@ -1593,13 +1746,11 @@
             if (sortMode === 'used') {
                 const ca = getCodeCounts(a);
                 const cb = getCodeCounts(b);
-                // 1. Сначала коды с зафиксированным last_used_at
                 if ((da.lastUsedTs > 0) !== (db.lastUsedTs > 0)) return da.lastUsedTs > 0 ? -1 : 1;
                 if (da.lastUsedTs > 0 && db.lastUsedTs > 0) {
                     const cmp = compareTs(da.lastUsedTs, db.lastUsedTs);
                     if (cmp !== 0) return cmp;
                 }
-                // 2. Затем открытые/взятые коды по их дате
                 const tierA = ca.usedCount > 0 ? 0 : (ca.totalTaken > 0 ? 1 : 2);
                 const tierB = cb.usedCount > 0 ? 0 : (cb.totalTaken > 0 ? 1 : 2);
                 if (tierA !== tierB) return tierA - tierB;
@@ -1610,14 +1761,14 @@
                 if (ca.usedCount !== cb.usedCount) return cb.usedCount - ca.usedCount;
                 if (ca.totalTaken !== cb.totalTaken) return cb.totalTaken - ca.totalTaken;
             } else if (sortMode === 'status') {
-                const statusA = getStatusCode(a);
-                const statusB = getStatusCode(b);
-                if (statusA !== statusB) return statusA - statusB;
-
+                const statusA = getCodeStatus(a).order;
+                const statusB = getCodeStatus(b).order;
+                if (statusA !== statusB) {
+                    return sortOrder === 'desc' ? (statusA - statusB) : (statusB - statusA);
+                }
                 const lCmp = compareTs(da.latestTs, db.latestTs);
                 if (lCmp !== 0) return lCmp;
             } else {
-                // Режим 'date' — чистая сортировка по самой свежей дате кода (last_used_at / created_at)
                 const lCmp = compareTs(da.latestTs, db.latestTs);
                 if (lCmp !== 0) return lCmp;
             }
@@ -1636,7 +1787,7 @@
         container.innerHTML = bypassedFilter
             ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:rgba(251,191,36,0.08);border:1px solid rgba(251,191,36,0.28);border-radius:9px;padding:6px 10px;margin-bottom:8px;font-size:10px;color:var(--gold);">
                 <span>Скрыто фильтром — показано из всех кодов</span>
-                <button type="button" onclick="setFilter('all', document.querySelector('.filter-chip'))" style="background:rgba(251,191,36,0.18);border:none;color:#fff;font-size:9.5px;font-weight:700;padding:3px 7px;border-radius:6px;cursor:pointer;">Все</button>
+                <button type="button" onclick="setFilter('all')" style="background:rgba(251,191,36,0.18);border:none;color:#fff;font-size:9.5px;font-weight:700;padding:3px 7px;border-radius:6px;cursor:pointer;">Все</button>
                </div>`
             : '';
 
