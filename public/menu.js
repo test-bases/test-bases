@@ -3761,7 +3761,8 @@ function renderItems(items) {
                 const catKey = String(item.ui_category_id ?? catName);
                 if (catKey !== lastCatKey) {
                     const isFirstHeader = !toggleAdded;
-                    appendSectionHeader(escapeHTML(catName), isFirstHeader ? '2px 0 4px 0' : '14px 0 4px 0', true);
+                    const isCouponCat = origPrice === 9999 || /купон/i.test(catName);
+                    appendSectionHeader(escapeHTML(catName), isFirstHeader ? '2px 0 4px 0' : '14px 0 4px 0', !isCouponCat);
                     lastCatKey = catKey;
                 }
             }
