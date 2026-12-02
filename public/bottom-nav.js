@@ -36,7 +36,7 @@
         }
     } catch (e) {}
 
-    // 3. Извлечение и бронирование initData в памяти и хранилищах
+    // 3. Извлечение и бронирование initData в памяти и хранилищах (без поломки __telegram__initParams)
     let memoryInitData = '';
     function extractSavedInitData() {
         const liveTgData = window.Telegram?.WebApp?.initData || '';
@@ -77,11 +77,28 @@
                 sessionStorage.setItem('hatelavka_is_tg_session', 'true');
                 localStorage.setItem('hatelavka_ever_had_tg', 'true');
 
-                if (!sessionStorage.getItem('__telegram__initParams')) {
-                    sessionStorage.setItem('__telegram__initParams', JSON.stringify({
-                        tgWebAppData: memoryInitData,
-                        tgWebAppPlatform: (/iphone|ipad|ipod/i.test(ua) ? 'ios' : (/android/i.test(ua) ? 'android' : 'tdesktop'))
-                    }));
+                // Безопасное сохранение __telegram__initParams: не затираем нативные параметры из хэша!
+                const existingRawParams = sessionStorage.getItem('__telegram__initParams');
+                let mergedInitParams = {};
+                if (existingRawParams) {
+                    try { mergedInitParams = JSON.parse(existingRawParams) || {}; } catch (e) {}
+                }
+                if (hash.includes('tgWebApp')) {
+                    try {
+                        const hashParams = new URLSearchParams(hash.replace(/^#/, ''));
+                        for (const [k, v] of hashParams.entries()) {
+                            mergedInitParams[k] = v;
+                        }
+                    } catch (e) {}
+                }
+                if (!mergedInitParams.tgWebAppData) {
+                    mergedInitParams.tgWebAppData = memoryInitData;
+                }
+                if (!mergedInitParams.tgWebAppPlatform) {
+                    mergedInitParams.tgWebAppPlatform = (/iphone|ipad|ipod/i.test(ua) ? 'ios' : (/android/i.test(ua) ? 'android' : 'tdesktop'));
+                }
+                if (!existingRawParams || !existingRawParams.includes('tgWebAppData')) {
+                    sessionStorage.setItem('__telegram__initParams', JSON.stringify(mergedInitParams));
                 }
             } catch (e) {}
         }
@@ -131,7 +148,71 @@
         ? (/iphone|ipad|ipod/i.test(ua) ? 'ios' : (/android/i.test(ua) ? 'android' : 'tdesktop'))
         : 'web';
 
-    // 5. Реанимация window.Telegram.WebApp (защита от 404 на /api/v1/telegram-js)
+    // Вспомогательная функция прямой отправки событий в нативный мост Telegram (работает даже до загрузки telegram-web-app.js)
+    function postDirectTgEvent(eventType, eventData) {
+        const dataStr = eventData ? JSON.stringify(eventData) : '';
+        try {
+            if (window.TelegramWebviewProxy && typeof window.TelegramWebviewProxy.postEvent === 'function') {
+                window.TelegramWebviewProxy.postEvent(eventType, dataStr);
+                return;
+            }
+        } catch (e) {}
+        try {
+            if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.performAction) {
+                window.webkit.messageHandlers.performAction.postMessage({ eventType: eventType, eventData: dataStr });
+                return;
+            }
+        } catch (e) {}
+        try {
+            if (window.external && typeof window.external.notify === 'function') {
+                window.external.notify(JSON.stringify({ eventType: eventType, eventData: dataStr }));
+                return;
+            }
+        } catch (e) {}
+        try {
+            if (window.parent && window.parent !== window) {
+                window.parent.postMessage(JSON.stringify({ eventType: eventType, eventData: eventData }), '*');
+            }
+        } catch (e) {}
+    }
+
+    // Гарантированный вызов раскрытия окна (Fullscreen ТОЛЬКО для телефонов)
+    function forceExpandTelegramWebApp() {
+        if (!isTelegramEnv) return;
+        const tg = window.Telegram?.WebApp;
+        const isMobile = deviceType === 'mobile' || ['ios', 'android', 'android_x'].includes(tg?.platform);
+
+        try {
+            if (tg) {
+                if (typeof tg.ready === 'function') tg.ready();
+                if (typeof tg.expand === 'function') tg.expand();
+                
+                // 🔥 ИСПРАВЛЕНО: КРАСИМ СИСТЕМНЫЙ ЭЛЛИПС TELEGRAM В ЦВЕТ ФОНА 🔥
+                try {
+                    if (tg.setHeaderColor) tg.setHeaderColor('#121212');
+                    if (tg.setBackgroundColor) tg.setBackgroundColor('#121212');
+                    if (tg.setBottomBarColor) tg.setBottomBarColor('#121212');
+                } catch(e) {}
+                
+                // На весь экран разворачиваем ТОЛЬКО на мобилках
+                if (isMobile && typeof tg.requestFullscreen === 'function') {
+                    try { tg.requestFullscreen(); } catch (e) {}
+                }
+                if (typeof tg.disableVerticalSwipes === 'function') {
+                    try { tg.disableVerticalSwipes(); } catch (e) {}
+                }
+            }
+        } catch (e) {}
+
+        postDirectTgEvent('web_app_ready');
+        postDirectTgEvent('web_app_expand');
+        if (isMobile) {
+            postDirectTgEvent('web_app_request_fullscreen');
+        }
+        postDirectTgEvent('web_app_setup_swipe_behavior', { allow_vertical_swipe: false });
+    }
+
+    // 5. Реанимация window.Telegram.WebApp (защита от 404 на /api/v1/telegram-js без блокировки нативного expand)
     if (!window.Telegram) window.Telegram = {};
     if (!window.Telegram.WebApp) {
         const parsedUser = parseUserFromInitData(savedInitData);
@@ -142,20 +223,28 @@
                 start_param: new URLSearchParams(search).get('tgWebAppStartParam') || new URLSearchParams(search).get('startapp') || ''
             },
             platform: detectedPlatform,
-            version: '7.0',
+            version: '8.0',
             isExpanded: true,
-            ready: function() {},
-            expand: function() {},
-            close: function() { window.history.back(); },
+            isVersionAtLeast: function() { return true; },
+            ready: function() { postDirectTgEvent('web_app_ready'); },
+            expand: function() { postDirectTgEvent('web_app_expand'); },
+            requestFullscreen: function() { postDirectTgEvent('web_app_request_fullscreen'); },
+            exitFullscreen: function() { postDirectTgEvent('web_app_exit_fullscreen'); },
+            disableVerticalSwipes: function() { postDirectTgEvent('web_app_setup_swipe_behavior', { allow_vertical_swipe: false }); },
+            enableVerticalSwipes: function() { postDirectTgEvent('web_app_setup_swipe_behavior', { allow_vertical_swipe: true }); },
+            close: function() {
+                postDirectTgEvent('web_app_close');
+                window.history.back();
+            },
             openLink: function(url) { window.open(url, '_blank'); },
             openTelegramLink: function(url) { window.location.href = url; },
             showAlert: function(msg) { alert(msg); },
             showPopup: function(params) { alert(params?.message || ''); },
             BackButton: { show: function() {}, hide: function() {}, onClick: function() {}, offClick: function() {} },
             HapticFeedback: {
-                impactOccurred: function() {},
-                notificationOccurred: function() {},
-                selectionChanged: function() {}
+                impactOccurred: function(style) { postDirectTgEvent('web_app_trigger_haptic_feedback', { type: 'impact', impact_style: style || 'light' }); },
+                notificationOccurred: function(type) { postDirectTgEvent('web_app_trigger_haptic_feedback', { type: 'notification', notification_type: type || 'success' }); },
+                selectionChanged: function() { postDirectTgEvent('web_app_trigger_haptic_feedback', { type: 'selection_change' }); }
             }
         };
 
@@ -163,6 +252,9 @@
             const s = document.createElement('script');
             s.src = 'https://telegram.org/js/telegram-web-app.js';
             s.async = true;
+            s.onload = function() {
+                forceExpandTelegramWebApp();
+            };
             document.head.appendChild(s);
         }
     } else {
@@ -195,8 +287,10 @@
         }
     }
 
-    // 6. Принудительная защита от browser-mode внутри Telegram
+    // 6. Принудительная защита от browser-mode внутри Telegram + гарантированный expand на старте
     if (isTelegramEnv) {
+        forceExpandTelegramWebApp();
+
         const enforceTgMode = () => {
             if (document.body) {
                 document.body.classList.remove('browser-mode');
@@ -204,9 +298,12 @@
             }
             const strayWebModal = document.getElementById('web-auth-modal');
             if (strayWebModal) strayWebModal.remove();
+            forceExpandTelegramWebApp();
         };
         if (document.body) enforceTgMode();
         else document.addEventListener('DOMContentLoaded', enforceTgMode, { once: true });
+
+        window.addEventListener('load', forceExpandTelegramWebApp, { once: true });
     }
 
     // 7. Глобальная функция получения авторизационного пэйлоада
@@ -229,7 +326,7 @@
     // ⚡ 8. СВЕРХБЫСТРЫЙ RAM + SESSION КЭШ И ДЕДУПЛИКАЦИЯ ЗАПРОСОВ
     // =========================================================================
     const FAST_CACHE_KEY = '__hl_fast_api_cache__';
-    const CACHE_TTL_MS = 30000; // 30 секунд мгновенной отдачи из RAM при переходах
+    const CACHE_TTL_MS = 600000; // 10 минут (сбрасывается мгновенно при любой покупке/мутации)
     const ramCache = new Map();
     const inflightRequests = new Map();
     let syncTimer = null;
@@ -365,6 +462,12 @@
         try {
             sessionStorage.removeItem(FAST_CACHE_KEY);
             sessionStorage.removeItem('rfl_fast_cache');
+            sessionStorage.removeItem('session_bootstrap');
+            sessionStorage.removeItem('session_shop_items');
+            localStorage.removeItem('shop_items_cache');
+            localStorage.removeItem('smart_balance_cache');
+            localStorage.removeItem('activity_limits_cache');
+
             // Помечаем cache_bootstrap как устаревший для seedFromBootstrapData, сохраняя только базовую шапку
             const existingBoot = JSON.parse(localStorage.getItem('cache_bootstrap') || 'null');
             if (existingBoot && typeof existingBoot === 'object') {
@@ -376,6 +479,48 @@
     }
 
     window.clearGlobalFastCache = clearFastCache;
+
+    // =========================================================================
+    // ⛔ 8.5. ГЛОБАЛЬНЫЙ ЩИТ БАНА (НА ВСЕХ СТРАНИЦАХ)
+    // =========================================================================
+    window.showBanScreen = function() {
+        if (window.__IS_USER_BANNED) return;
+        window.__IS_USER_BANNED = true;
+
+        clearFastCache();
+        try {
+            localStorage.removeItem('cache_bootstrap');
+        } catch (e) {}
+
+        document.getElementById('anti-flash-style')?.remove();
+
+        const renderBan = () => {
+            document.body.innerHTML = `<div style="position:fixed;inset:0;background:#000;z-index:2147483647;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#ff3b30;text-align:center;padding:30px;box-sizing:border-box;font-family:-apple-system,system-ui,sans-serif;"><i class="fa-solid fa-skull-crossbones" style="font-size:100px;margin-bottom:25px;filter:drop-shadow(0 0 20px rgba(255,59,48,0.6));animation:banPulse 2s infinite;"></i><h1 style="font-size:28px;font-weight:900;margin-bottom:10px;text-transform:uppercase;color:#fff;letter-spacing:1px;">Доступ ограничен</h1><p style="color:#fff;font-size:16px;line-height:1.5;margin-bottom:30px;opacity:0.9;max-width:300px;">Твой аккаунт заблокирован за нарушение правил системы.</p><a href="https://t.me/hatelove_twitch" target="_blank" style="display:inline-flex;align-items:center;gap:10px;background:#2AABEE;color:#fff;text-decoration:none;padding:14px 24px;border-radius:14px;font-weight:800;font-size:14px;box-shadow:0 4px 20px rgba(42,171,238,0.3);"><i class="fa-brands fa-telegram" style="font-size:18px;"></i> СВЯЗАТЬСЯ СО МНОЙ</a><p style="color:#555;font-size:11px;margin-top:25px;line-height:1.4;">Если ты считаешь, что это произошло по ошибке,<br>напиши в поддержку для разбора ситуации.</p></div><style>@keyframes banPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.05);opacity:0.8}}</style>`;
+            document.body.style.overflow = 'hidden';
+            document.body.style.position = 'fixed';
+            window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('error');
+        };
+
+        if (document.body) renderBan();
+        else document.addEventListener('DOMContentLoaded', renderBan, { once: true });
+    };
+
+    function checkBanInResponse(status, lowerUrl, bodyText) {
+        if (status === 403 && typeof bodyText === 'string' && bodyText.toUpperCase().includes('BAN')) {
+            window.showBanScreen();
+            return true;
+        }
+        if (status >= 200 && status < 300 && typeof bodyText === 'string' && (lowerUrl.includes('/api/v1/user/me') || lowerUrl.includes('/api/v1/bootstrap'))) {
+            try {
+                const parsed = JSON.parse(bodyText);
+                if (parsed?.is_banned === true || parsed?.user?.is_banned === true || parsed?.profile?.is_banned === true) {
+                    window.showBanScreen();
+                    return true;
+                }
+            } catch (e) {}
+        }
+        return false;
+    }
 
     // Кросс-прогрев кэша из данных bootstrap (только если данные свежие и в ramCache еще нет более новых)
     function seedFromBootstrapData(bootData, forceOverwrite = false) {
@@ -389,6 +534,11 @@
         }
 
         try {
+            const bootKey = 'POST:/api/v1/bootstrap:{}';
+            if (bootData.user && (forceOverwrite || !ramCache.has(bootKey))) {
+                setFastCacheRaw(bootKey, JSON.stringify(bootData), bootTs || now);
+            }
+
             const userKey = 'POST:/api/v1/user/me:{}';
             const isFullUser = bootData.user && (
                 bootData.user.id !== undefined ||
@@ -427,7 +577,9 @@
     // Служебные запросы, которые никогда не кэшируются
     const NEVER_CACHE_KEYWORDS = [
         '/heartbeat', '/telegram-js', '/payment/', '/oauth',
-        '/login', '/check_subscription', '/notifications/read', '/admin/'
+        '/login', '/check_subscription', '/check_tg',
+        '/smart_balance', '/user/limits', '/my_active_promos',
+        '/gift/check', '/notifications/read', '/admin/'
     ];
 
     // 9. ГЛОБАЛЬНЫЙ ПЕРЕХВАТЧИК FETCH
@@ -443,6 +595,14 @@
 
         if (!isInternalApi) {
             return nativeFetch(input, init);
+        }
+
+        // Если юзер уже в бане — даже не отправляем запрос на сервер
+        if (window.__IS_USER_BANNED) {
+            return new Response(JSON.stringify({ detail: 'USER_BANNED' }), {
+                status: 403,
+                headers: { 'Content-Type': 'application/json' }
+            });
         }
 
         let cacheKey = null;
@@ -485,6 +645,15 @@
 
             if (isMutation) {
                 clearFastCache();
+                const mutRes = await nativeFetch(input, init);
+                clearFastCache();
+                if (mutRes.status === 403) {
+                    try {
+                        const txt = await mutRes.clone().text();
+                        checkBanInResponse(403, lowerUrl, txt);
+                    } catch (e) {}
+                }
+                return mutRes;
             } else if (!isExcluded && (method === 'GET' || method === 'POST')) {
                 isCacheableRead = true;
                 cacheKey = buildCacheKey(method, url, parsedBodyObj);
@@ -498,8 +667,9 @@
                             const bgInit = Object.assign({}, init, { __bypassFastCache: true });
                             const bgPromise = nativeFetch(input, bgInit)
                                 .then(async r => {
+                                    const text = await r.text();
+                                    if (checkBanInResponse(r.status, lowerUrl, text)) return;
                                     if (r.ok && reqEpoch === cacheEpoch) {
-                                        const text = await r.text();
                                         if (text && reqEpoch === cacheEpoch) {
                                             setFastCacheRaw(cacheKey, text);
                                             syncEndpointToBootstrapStorage(lowerUrl, text);
@@ -542,7 +712,8 @@
                     : init;
                 const res = await nativeFetch(input, fetchInit);
                 const bodyText = await res.text();
-                if (res.ok && bodyText && (init.__bypassFastCache || reqEpoch === cacheEpoch)) {
+                const isBanned = checkBanInResponse(res.status, lowerUrl, bodyText);
+                if (!isBanned && res.ok && bodyText && (init.__bypassFastCache || reqEpoch === cacheEpoch)) {
                     setFastCacheRaw(cacheKey, bodyText);
                     syncEndpointToBootstrapStorage(lowerUrl, bodyText);
                 }
@@ -565,18 +736,24 @@
             }
         }
 
-        return nativeFetch(input, init);
+        const directRes = await nativeFetch(input, init);
+        if (directRes.status === 403 || (directRes.ok && (lowerUrl.includes('/api/v1/user/me') || lowerUrl.includes('/api/v1/bootstrap')))) {
+            try {
+                const txt = await directRes.clone().text();
+                checkBanInResponse(directRes.status, lowerUrl, txt);
+            } catch (e) {}
+        }
+        return directRes;
     };
 })();
-
 
 // =========================================================================
 // 🎨 1. НАВИГАЦИОННЫЙ БАР, ИГРОВОЙ СТАТУС И ДВИЖОК МГНОВЕННЫХ ПЕРЕХОДОВ
 // =========================================================================
 (function initBottomNavAndPrewarmer() {
     function mountBottomNav() {
-        // Защита от повторного рендера
-        if (document.querySelector('.floating-bottom-bar')) return;
+        // Защита от повторного рендера и от рендера при бане
+        if (window.__IS_USER_BANNED || document.querySelector('.floating-bottom-bar')) return;
 
         let androidPadding = "0px";
         if (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.platform === 'android') {
@@ -638,7 +815,7 @@
                 }
             }
 
-            .nav-item {
+            .floating-bottom-bar .nav-item {
                 display: flex;
                 flex-direction: column;
                 align-items: center;
@@ -654,11 +831,11 @@
                 user-select: none;
             }
 
-            .nav-item i { font-size: 18px; transition: all 0.2s ease; }
-            .nav-item span { font-size: 9px; font-weight: 600; transition: all 0.2s ease; }
-            .nav-item.active { background: transparent; color: #FFFFFF; }
+            .floating-bottom-bar .nav-item i { font-size: 18px; transition: all 0.2s ease; }
+            .floating-bottom-bar .nav-item span { font-size: 9px; font-weight: 600; transition: all 0.2s ease; }
+            .floating-bottom-bar .nav-item.active { background: transparent; color: #FFFFFF; }
 
-            .comic-badge {
+            .floating-bottom-bar .comic-badge {
                 position: absolute;
                 top: -26px;
                 left: 50%;
@@ -682,7 +859,7 @@
                 z-index: 10;
             }
 
-            .comic-badge::after {
+            .floating-bottom-bar .comic-badge::after {
                 content: '';
                 position: absolute;
                 bottom: -4px;
@@ -699,18 +876,18 @@
                 100% { transform: translateX(-50%) scale(1) rotate(-2deg); }
             }
 
-            .nav-item.game-live .comic-badge {
+            .floating-bottom-bar .nav-item.game-live .comic-badge {
                 opacity: 1;
                 visibility: visible;
             }
 
-            .nav-item.game-live i {
+            .floating-bottom-bar .nav-item.game-live i {
                 color: #ff4d4d !important;
                 filter: drop-shadow(0 0 10px rgba(255, 77, 77, 0.8));
                 animation: shakeIcon 2s infinite;
             }
 
-            .nav-item.game-live span {
+            .floating-bottom-bar .nav-item.game-live span {
                 color: #ff4d4d !important;
                 font-weight: 900;
                 text-shadow: 0 0 5px rgba(255, 77, 77, 0.4);
@@ -740,7 +917,7 @@
                 <a href="/quests" class="nav-item" data-path="quests">
                     <i class="fa-solid fa-check-double"></i><span>Задания</span>
                 </a>
-                <a href="/" class="nav-item" data-path="/">
+                <a href="/menu" class="nav-item" data-path="/">
                     <i class="fa-solid fa-house"></i><span>Главная</span>
                 </a>
                 <a href="/events" class="nav-item" data-path="events">
@@ -760,7 +937,8 @@
             currentPath = '/';
         }
 
-        const navItems = document.querySelectorAll('.nav-item');
+       // СТАЛО (ищем только внутри нижнего бара!):
+        const navItems = document.querySelectorAll('.floating-bottom-bar .nav-item');
         navItems.forEach(item => {
             item.classList.remove('active');
             const dataPath = item.getAttribute('data-path');
@@ -778,7 +956,6 @@
                 }
             });
 
-            // Защита от лишней перезагрузки, если юзер нажал на уже открытую вкладку
             item.addEventListener('click', (e) => {
                 if (isCurrentTab) {
                     e.preventDefault();
@@ -796,7 +973,7 @@
         };
 
         const checkGameStatus = async (force = false) => {
-            if (document.hidden) return;
+            if (document.hidden || window.__IS_USER_BANNED) return;
             try {
                 const lastCheck = parseInt(sessionStorage.getItem('__hl_game_check_ts__') || '0', 10);
                 if (!force && (Date.now() - lastCheck < 8000)) return;
@@ -834,7 +1011,7 @@
         // 🚀 6. ДВИЖОК 0-МС PRERENDER + ФОНОВЫЙ ПРОГРЕВ ВСЕХ СТРАНИЦ И API
         // =========================================================================
         const allCoreUrls = [
-            '/',
+            '/menu',
             '/leaderboard',
             '/quests',
             '/events',
@@ -864,6 +1041,7 @@
         // Б) Мгновенная подгрузка любой внутренней ссылки при касании пальцем (до события click)
         const prefetchedLinks = new Set();
         document.body.addEventListener('pointerdown', (e) => {
+            if (window.__IS_USER_BANNED) return;
             const linkEl = e.target.closest('a[href]');
             if (!linkEl) return;
             const href = linkEl.getAttribute('href');
@@ -879,12 +1057,14 @@
 
         // В) Фоновый прогрев HTML и API-данных всех разделов после отрисовки стартового экрана
         function runBackgroundPrewarm() {
+            if (window.__IS_USER_BANNED) return;
             if (sessionStorage.getItem('__hl_prewarm_done__') === '1') return;
             sessionStorage.setItem('__hl_prewarm_done__', '1');
 
             allCoreUrls.forEach((url, i) => {
                 if (window.location.pathname === url) return;
                 setTimeout(() => {
+                    if (window.__IS_USER_BANNED) return;
                     prefetchedLinks.add(url);
                     const link = document.createElement('link');
                     link.rel = 'prefetch';
@@ -898,6 +1078,7 @@
             if (auth.initData) {
                 const runIdle = window.requestIdleCallback || ((cb) => setTimeout(cb, 250));
                 runIdle(() => {
+                    if (window.__IS_USER_BANNED) return;
                     const postOpts = {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
