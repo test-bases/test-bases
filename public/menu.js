@@ -3827,10 +3827,15 @@ topBadgeHtml = `<div style="position:relative;z-index:10;display:flex;flex-direc
     const on = window.isSmartFilterActive;
     const col = on ? '#34c759' : '#8e8e93';
     const topControls = document.createElement('div');
-    topControls.style.cssText = 'grid-column:1/-1;display:flex;flex-direction:column;gap:6px;margin:0;';
+    topControls.style.cssText = 'grid-column:1/-1;display:flex;flex-direction:column;gap:0;margin:-10px 0 4px 0;';
 
     const catsNavHtml = (renderedSections.length > 1 || (freeHdr && renderedSections.length === 1))
-        ? `<div id="shop-cat-nav" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;width:100%;">
+        ? `<div style="display:flex;align-items:center;justify-content:center;gap:12px;margin:12px 0 6px 0;">
+                <div style="flex-grow:1;height:1px;background:linear-gradient(to right,transparent,rgba(255,255,255,0.15));"></div>
+                <span style="font-size:10px;font-weight:800;color:#8e8e93;text-transform:uppercase;letter-spacing:1.2px;">Категории</span>
+                <div style="flex-grow:1;height:1px;background:linear-gradient(to left,transparent,rgba(255,255,255,0.15));"></div>
+           </div>
+           <div id="shop-cat-nav" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;width:100%;">
             ${renderedSections.map((s, idx) => {
                 const spanFull = renderedSections.length % 2 === 1 && idx === renderedSections.length - 1 ? 'grid-column:1/-1;' : '';
                 return `<button type="button" onclick="scrollToShopCategory('${s.id}')" style="${spanFull}padding:5px 8px;border-radius:8px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);color:#d4d4d8;font-size:8px;font-weight:800;text-transform:uppercase;letter-spacing:0.35px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;">${s.title}</button>`;
