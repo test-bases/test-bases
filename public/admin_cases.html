@@ -759,6 +759,9 @@
             <label class="form-label">Подпись кнопки (пусто = авто по ссылке)</label>
             <input type="text" id="intro-link-label-inp" class="form-input" placeholder="Например: Twitch легенды" maxlength="60" style="margin-bottom: 10px;">
 
+            <label class="form-label">Музыка из public/sounds (необязательно)</label>
+            <input type="text" id="intro-sound-inp" class="form-input" placeholder="Например: resenad.mp3" maxlength="200" style="margin-bottom: 10px;">
+
             <label class="form-label">Автозакрытие (секунды, 0 = выкл)</label>
             <div style="display:flex; gap:8px; align-items:center; margin-bottom: 8px;">
                 <input type="number" id="intro-timer-inp" class="form-input" value="20" min="0" max="120" step="1" inputmode="numeric" style="width: 90px; text-align:center; font-weight:800; color:var(--primary);" oninput="syncIntroTimerChips()">
@@ -2933,6 +2936,7 @@
             document.getElementById('intro-text-inp').value = existing?.text || '';
             document.getElementById('intro-link-url-inp').value = existing?.link_url || '';
             document.getElementById('intro-link-label-inp').value = existing?.link_label || '';
+            document.getElementById('intro-sound-inp').value = (existing?.sound_url || '').replace(/^\/sounds\//i, '');
             document.getElementById('intro-timer-inp').value = existing ? (existing.auto_close_sec ?? 20) : 20;
             document.getElementById('intro-once-session').checked = existing ? Boolean(existing.once_per_session) : true;
             document.getElementById('intro-clear-btn').style.display = existing?.text ? 'flex' : 'none';
@@ -2955,6 +2959,7 @@
             const title = forceClear ? '' : (document.getElementById('intro-title-inp').value || '').trim();
             const linkUrl = forceClear ? '' : (document.getElementById('intro-link-url-inp').value || '').trim();
             const linkLabel = forceClear ? '' : (document.getElementById('intro-link-label-inp').value || '').trim();
+            const soundUrl = forceClear ? '' : (document.getElementById('intro-sound-inp').value || '').trim();
             const secRaw = parseInt(document.getElementById('intro-timer-inp').value, 10);
             const autoCloseSec = isNaN(secRaw) ? 20 : Math.max(0, Math.min(120, secRaw));
             const oncePerSession = document.getElementById('intro-once-session').checked;
@@ -2975,6 +2980,7 @@
                         text,
                         link_url: linkUrl,
                         link_label: linkLabel,
+                        sound_url: soundUrl,
                         auto_close_sec: autoCloseSec,
                         once_per_session: oncePerSession
                     })
