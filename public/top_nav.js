@@ -1340,36 +1340,289 @@
         }
     });
 
+    function _couponEscHtml(str) {
+        if (typeof str !== 'string') return String(str ?? '');
+        return str.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m]);
+    }
+
+    function _playCouponHaptics() {
+        if (typeof window.playIntroHaptics === 'function') return window.playIntroHaptics();
+        const haptic = window.Telegram?.WebApp?.HapticFeedback;
+        const timers = [];
+        if (haptic?.impactOccurred) {
+            [[0, 'light'], [180, 'light'], [380, 'medium'], [620, 'medium'], [880, 'heavy']].forEach(([delay, style]) => {
+                timers.push(setTimeout(() => { try { haptic.impactOccurred(style); } catch {} }, delay));
+            });
+            if (haptic.notificationOccurred) {
+                timers.push(setTimeout(() => { try { haptic.notificationOccurred('success'); } catch {} }, 1150));
+            }
+        } else if (typeof navigator?.vibrate === 'function') {
+            try { navigator.vibrate([25, 130, 30, 150, 45, 170, 55, 190, 80]); } catch {}
+        }
+        return () => timers.forEach(clearTimeout);
+    }
+
+    function _findCachedCaseMeta(caseName) {
+        const target = String(caseName || '').trim().toLowerCase();
+        if (!target) return null;
+        try {
+            const raw = sessionStorage.getItem('session_shop_items') || localStorage.getItem('shop_items_cache');
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            const allItems = Object.values(parsed || {}).flat();
+            return allItems.find(it => String(it?.name || '').trim().toLowerCase() === target) || null;
+        } catch {
+            return null;
+        }
+    }
+
+    function _preloadSingleImg(url, timeoutMs = 2500) {
+        if (!url) return Promise.resolve();
+        return new Promise((resolve) => {
+            let done = false;
+            const finish = () => { if (!done) { done = true; resolve(); } };
+            const t = setTimeout(finish, timeoutMs);
+            const img = new Image();
+            img.onload = img.onerror = () => { clearTimeout(t); finish(); };
+            img.src = url;
+            if (img.complete && img.naturalWidth > 0) { clearTimeout(t); finish(); }
+        });
+    }
+
+    async function showCouponActivatedScene({ code = '', caseName = '', message = '', bypassLock = false }) {
+        document.getElementById('coupon-activated-modal')?.remove();
+        if (typeof window.lockAppScroll === 'function') window.lockAppScroll();
+        else document.body.style.overflow = 'hidden';
+
+        const isCaseCoupon = Boolean(String(caseName || '').trim());
+        let caseMeta = isCaseCoupon ? _findCachedCaseMeta(caseName) : null;
+
+        if (isCaseCoupon && !caseMeta && typeof window.makeApiRequest === 'function') {
+            try {
+                const goods = await window.makeApiRequest('/api/v1/shop/goods?category_id=2716312', {}, 'GET', true);
+                if (Array.isArray(goods) && goods.length) {
+                    const target = String(caseName).trim().toLowerCase();
+                    caseMeta = goods.find(it => String(it?.name || '').trim().toLowerCase() === target) || null;
+                }
+            } catch {}
+        }
+
+        let effectiveBypass = Boolean(bypassLock);
+        if (isCaseCoupon && !effectiveBypass && typeof window.getAvailableCouponsForCase === 'function') {
+            const synced = window.getAvailableCouponsForCase(caseName);
+            effectiveBypass = synced.some(c => typeof c === 'object' && c.bypass_lock === true);
+        }
+
+        const cleanName = isCaseCoupon
+            ? String(caseName).replace(/^(Кейс|Case)\s*\|\s*/i, '').trim()
+            : 'Бонус начислен';
+        const caseImg = isCaseCoupon ? (caseMeta?.replaced_image_url || caseMeta?.image_url || '') : '';
+
+        if (caseImg) await _preloadSingleImg(caseImg, 2500);
+
+        const cancelHaptics = _playCouponHaptics();
+
+        const safeCode = _couponEscHtml(String(code || '').toUpperCase());
+        const safeTitle = _couponEscHtml(cleanName);
+        const safeMsg = _couponEscHtml(
+            message || (isCaseCoupon ? 'Бесплатное открытие кейса уже доступно в магазине.' : 'Купон успешно активирован!')
+        ).replace(/\n/g, '<br>');
+        const safeImg = _couponEscHtml(caseImg);
+
+        const heroHtml = isCaseCoupon
+            ? (caseImg
+                ? `<div class="ca-hero"><img src="${safeImg}" class="ca-aura-img" alt=""><img src="${safeImg}" class="ca-img" alt="${safeTitle}"></div>`
+                : `<div class="ca-hero"><div class="ca-icon-aura"></div><div class="ca-icon-hero"><i class="fa-solid fa-box-open"></i></div></div>`)
+            : `<div class="ca-hero"><div class="ca-icon-aura is-msg"></div><div class="ca-icon-hero is-msg"><i class="fa-solid fa-comments"></i></div></div>`;
+
+        const bgGlowHtml = caseImg
+            ? `<img src="${safeImg}" class="ca-bg-glow" alt="">`
+            : `<div class="ca-bg-glow-fallback ${isCaseCoupon ? '' : 'is-msg'}"></div>`;
+
+        const canInspectDrop = Boolean(isCaseCoupon && caseMeta && typeof window.openCaseContents === 'function');
+        const actionsHtml = isCaseCoupon
+            ? `<button type="button" id="ca-primary-btn" class="ca-primary-btn"><i class="fa-solid fa-bolt"></i> ${caseMeta && typeof window.openCase === 'function' ? 'Открыть кейс' : 'Перейти к кейсам'}</button>`
+              + (canInspectDrop ? '<button type="button" id="ca-drop-btn" class="ca-secondary-btn"><i class="fa-solid fa-eye"></i> Посмотреть дроп</button>' : '')
+            : '<button type="button" id="ca-primary-btn" class="ca-primary-btn is-msg"><i class="fa-solid fa-check"></i> Отлично</button>';
+
+        const overlay = document.createElement('div');
+        overlay.id = 'coupon-activated-modal';
+        overlay.className = 'ca-overlay';
+        overlay.innerHTML = `<style>
+            @keyframes caBgIn{0%{opacity:0}100%{opacity:1}}
+            @keyframes caHeroIn{0%{opacity:0;transform:scale(0.68) translateY(30px);filter:blur(12px)}100%{opacity:1;transform:scale(1) translateY(0);filter:blur(0)}}
+            @keyframes caFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+            @keyframes caAuraPulse{0%,100%{opacity:0.48;transform:translate(-50%,-50%) scale(0.95)}50%{opacity:0.82;transform:translate(-50%,-50%) scale(1.08)}}
+            @keyframes caFadeUp{0%{opacity:0;transform:translateY(18px)}100%{opacity:1;transform:translateY(0)}}
+            .ca-overlay{position:fixed;inset:0;z-index:2147483645;display:flex;align-items:center;justify-content:center;padding:calc(18px + max(env(safe-area-inset-top,0px),var(--tg-safe-area-inset-top,0px)) + var(--tg-content-safe-area-inset-top,0px)) 18px calc(18px + env(safe-area-inset-bottom,0px));box-sizing:border-box;background:rgba(6,6,10,0.94);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);overflow:hidden;animation:caBgIn 0.55s ease-out forwards;transition:opacity 0.25s ease;}
+            .ca-overlay.is-closing{opacity:0;}
+            .ca-overlay.is-closing .ca-box{transform:scale(0.95) translateY(8px);opacity:0;transition:all 0.22s ease;}
+            .ca-bg-glow{position:absolute;top:24%;left:50%;width:340px;height:340px;transform:translate(-50%,-50%);object-fit:contain;filter:blur(75px) saturate(1.9) brightness(0.42);opacity:0.75;pointer-events:none;z-index:0;}
+            .ca-bg-glow-fallback{position:absolute;top:24%;left:50%;width:280px;height:280px;border-radius:50%;transform:translate(-50%,-50%);background:radial-gradient(circle,rgba(251,191,36,0.38) 0%,rgba(168,85,247,0.16) 55%,transparent 75%);filter:blur(48px);pointer-events:none;z-index:0;}
+            .ca-bg-glow-fallback.is-msg{background:radial-gradient(circle,rgba(56,189,248,0.38) 0%,rgba(145,70,255,0.18) 55%,transparent 75%);}
+            .ca-box{position:relative;z-index:2;width:100%;max-width:340px;max-height:100%;display:flex;flex-direction:column;align-items:center;text-align:center;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;}
+            .ca-hero{position:relative;display:flex;align-items:center;justify-content:center;margin-bottom:8px;flex-shrink:0;}
+            .ca-aura-img{position:absolute;top:52%;left:50%;width:190px;height:190px;object-fit:contain;filter:blur(36px) saturate(2) brightness(0.55);opacity:0.65;pointer-events:none;animation:caAuraPulse 4.6s ease-in-out infinite;}
+            .ca-img{position:relative;z-index:2;width:clamp(170px,52vw,220px);height:clamp(170px,52vw,220px);max-height:30vh;object-fit:contain;filter:drop-shadow(0 16px 28px rgba(0,0,0,0.78));opacity:0;animation:caHeroIn 1.15s cubic-bezier(0.16,1,0.3,1) 0.08s forwards,caFloat 4.8s ease-in-out 1.25s infinite;}
+            .ca-icon-aura{position:absolute;top:50%;left:50%;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle,rgba(251,191,36,0.45) 0%,transparent 70%);filter:blur(24px);pointer-events:none;animation:caAuraPulse 4.6s ease-in-out infinite;}
+            .ca-icon-aura.is-msg{background:radial-gradient(circle,rgba(56,189,248,0.45) 0%,transparent 70%);}
+            .ca-icon-hero{position:relative;z-index:2;width:128px;height:128px;border-radius:30px;display:flex;align-items:center;justify-content:center;font-size:56px;color:#fbbf24;background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.35);box-shadow:0 16px 32px rgba(0,0,0,0.65);opacity:0;animation:caHeroIn 1.05s cubic-bezier(0.16,1,0.3,1) 0.08s forwards,caFloat 4.8s ease-in-out 1.15s infinite;}
+            .ca-icon-hero.is-msg{color:#38bdf8;background:rgba(56,189,248,0.12);border-color:rgba(56,189,248,0.38);}
+            .ca-badges{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;margin-bottom:6px;flex-shrink:0;opacity:0;animation:caFadeUp 0.72s cubic-bezier(0.16,1,0.3,1) 0.32s forwards;}
+            .ca-kicker{font-size:9px;font-weight:800;letter-spacing:1.1px;text-transform:uppercase;color:#4ade80;background:rgba(74,222,128,0.1);border:1px solid rgba(74,222,128,0.32);padding:3px 10px;border-radius:999px;display:inline-flex;align-items:center;gap:4px;}
+            .ca-kicker.is-bypass{color:#fbbf24;background:rgba(251,191,36,0.1);border-color:rgba(251,191,36,0.34);}
+            .ca-kicker.is-code{color:#d4d4d8;background:rgba(255,255,255,0.07);border-color:rgba(255,255,255,0.16);letter-spacing:0.6px;}
+            .ca-title{font-size:21px;font-weight:900;letter-spacing:-0.2px;margin:0 0 12px;line-height:1.15;flex-shrink:0;background:linear-gradient(180deg,#ffffff 0%,#d4d4d8 100%);-webkit-background-clip:text;color:transparent;opacity:0;animation:caFadeUp 0.78s cubic-bezier(0.16,1,0.3,1) 0.48s forwards;}
+            .ca-text-card{width:100%;max-height:26vh;overflow-y:auto;-webkit-overflow-scrolling:touch;background:linear-gradient(180deg,rgba(255,255,255,0.055) 0%,rgba(255,255,255,0.02) 100%);border:1px solid rgba(255,255,255,0.09);border-top-color:rgba(255,255,255,0.16);border-radius:16px;padding:13px 15px;margin-bottom:14px;font-size:12.5px;line-height:1.55;color:#e4e4e7;text-align:center;box-sizing:border-box;word-break:break-word;box-shadow:0 12px 30px rgba(0,0,0,0.38);opacity:0;animation:caFadeUp 0.85s cubic-bezier(0.16,1,0.3,1) 0.64s forwards;}
+            .ca-text-card::-webkit-scrollbar{width:3px;}
+            .ca-text-card::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.18);border-radius:3px;}
+            .ca-actions{display:flex;flex-direction:column;gap:8px;width:100%;flex-shrink:0;opacity:0;animation:caFadeUp 0.85s cubic-bezier(0.16,1,0.3,1) 0.82s forwards;}
+            .ca-primary-btn{width:100%;padding:12px 16px;border-radius:13px;background:linear-gradient(135deg,#ffe047 0%,#ffaa00 100%);border:1px solid rgba(254,240,138,0.65);color:#000;font-size:12px;font-weight:900;text-transform:uppercase;letter-spacing:0.4px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px;box-shadow:0 8px 24px rgba(255,170,0,0.32);transition:transform 0.15s ease;}
+            .ca-primary-btn.is-msg{background:linear-gradient(135deg,#38bdf8 0%,#6366f1 100%);border-color:rgba(186,230,253,0.55);color:#fff;box-shadow:0 8px 24px rgba(56,189,248,0.28);}
+            .ca-primary-btn:active,.ca-secondary-btn:active{transform:scale(0.96);}
+            .ca-secondary-btn{width:100%;padding:10px 16px;border-radius:12px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.16);color:#fff;font-size:11.5px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:transform 0.15s ease;}
+            .ca-close-btn{background:transparent;border:none;color:#71717a;font-size:10.5px;font-weight:600;padding:8px 14px 4px;margin-top:2px;cursor:pointer;flex-shrink:0;opacity:0;animation:caFadeUp 0.75s ease 0.98s forwards;}
+            body.desktop-mode .ca-box{max-width:94%;}
+            body.desktop-mode .ca-img{width:205px;height:205px;max-height:28vh;}
+            body.desktop-mode .ca-aura-img{width:215px;height:215px;}
+            @media (min-width: 768px){
+                .ca-box{max-width:440px;}
+                .ca-img{width:235px;height:235px;max-height:32vh;}
+                .ca-aura-img{width:245px;height:245px;}
+                .ca-title{font-size:22px;}
+            }
+        </style>
+        ${bgGlowHtml}
+        <div class="ca-box">
+            ${heroHtml}
+            <div class="ca-badges">
+                <span class="ca-kicker"><i class="fa-solid fa-check"></i> Купон активирован</span>
+                ${effectiveBypass ? '<span class="ca-kicker is-bypass"><i class="fa-solid fa-bolt"></i> Без условий</span>' : ''}
+                ${safeCode ? `<span class="ca-kicker is-code"><i class="fa-solid fa-ticket-simple" style="color:#fbbf24;"></i> ${safeCode}</span>` : ''}
+            </div>
+            <div class="ca-title">${safeTitle}</div>
+            <div class="ca-text-card ci-text-card">${safeMsg}</div>
+            <div class="ca-actions">${actionsHtml}</div>
+            ${isCaseCoupon ? '<button type="button" id="ca-close-btn" class="ca-close-btn">Закрыть</button>' : ''}
+        </div>`;
+
+        document.body.appendChild(overlay);
+
+        let isClosed = false;
+        const cleanup = (afterClose = null) => {
+            if (isClosed) return;
+            isClosed = true;
+            cancelHaptics();
+            overlay.classList.add('is-closing');
+            if (typeof window.unlockAppScroll === 'function') window.unlockAppScroll();
+            else document.body.style.overflow = '';
+            setTimeout(() => {
+                overlay.remove();
+                if (typeof afterClose === 'function') afterClose();
+            }, 220);
+        };
+
+        overlay.querySelector('#ca-primary-btn')?.addEventListener('click', () => {
+            window.Telegram?.WebApp?.HapticFeedback?.impactOccurred?.('light');
+            if (!isCaseCoupon) return cleanup();
+
+            cleanup(() => {
+                const shopTab = document.querySelector('.toggle-option[data-target="view-shop"]');
+                if (shopTab) {
+                    shopTab.click();
+                    if (caseMeta && typeof window.openCase === 'function') {
+                        window.openCase(caseMeta.id, parseFloat(caseMeta.price) || 0, caseMeta.name, caseMeta.image_url || '', 'coins');
+                    } else {
+                        (document.getElementById('view-shop') || document.getElementById('shop-grid'))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }
+                } else {
+                    try { localStorage.setItem('force_open_shop', 'true'); } catch {}
+                    window.location.href = '/menu';
+                }
+            });
+        });
+
+        overlay.querySelector('#ca-drop-btn')?.addEventListener('click', () => {
+            window.Telegram?.WebApp?.HapticFeedback?.impactOccurred?.('light');
+            cleanup(() => {
+                if (!caseMeta || typeof window.openCaseContents !== 'function') return;
+                const origPrice = parseFloat(caseMeta.price) || 0;
+                const score = window.userData?.trust_score !== undefined ? parseFloat(window.userData.trust_score) : 30.0;
+                const trustMult = score < 30 ? 3 : (score >= 70 ? 1 : 2);
+                window.openCaseContents(null, caseMeta.name, origPrice === 9999 ? null : origPrice * trustMult);
+            });
+        });
+
+        overlay.querySelector('#ca-close-btn')?.addEventListener('click', () => cleanup());
+        overlay.onclick = (e) => { if (e.target === overlay) cleanup(); };
+    }
+
     lockGlobalFunction('activateCouponSubmit', async () => {
         const input = document.getElementById('coupon-input');
-        if(!input) return;
-        const code = input.value.trim(); 
+        if (!input) return;
+        const code = input.value.trim();
         if (!code) return window.customAlert("Введите промокод!");
 
         const btn = document.getElementById('activate-coupon-btn');
         const originalHtml = btn ? btn.innerHTML : '';
-        if(btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Проверка...'; }
+        if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Проверка...'; }
 
         try {
-            if(typeof window.makeApiRequest !== 'function') throw new Error("makeApiRequest not found");
+            if (typeof window.makeApiRequest !== 'function') throw new Error("makeApiRequest not found");
             const res = await window.makeApiRequest('/api/cs/check_code', { code: code }, 'POST');
-            if (res.valid) {
-                window.customAlert("✅ " + res.message);
+
+            if (res?.valid) {
                 window.closeCouponModal();
-                if (!window.activeFreeCases) window.activeFreeCases = [];
-                if (res.target_case_name && !window.activeFreeCases.includes(res.target_case_name)) {
-                    window.activeFreeCases.push(res.target_case_name);
+                // Закрываем боковое меню, если купон активировали оттуда
+                document.getElementById('side-menu-overlay')?.classList.remove('active');
+
+                if (res.target_case_name) {
+                    if (!Array.isArray(window.activeFreeCases)) window.activeFreeCases = [];
+                    const myId = typeof window.getMyUserIdStr === 'function'
+                        ? window.getMyUserIdStr()
+                        : String(window.Telegram?.WebApp?.initDataUnsafe?.user?.id || '');
+
+                    window.activeFreeCases.push({
+                        code,
+                        target_case_name: res.target_case_name,
+                        bypass_lock: Boolean(res.bypass_lock),
+                        assigned_to: myId,
+                        activated_by_ids: [myId],
+                        used_by_ids: []
+                    });
+
+                    if (typeof window.syncMyPromos === 'function') await window.syncMyPromos();
+                    if (typeof window.resetCasesCache === 'function') window.resetCasesCache();
+
+                    const shopTab = document.querySelector('.toggle-option[data-target="view-shop"]');
+                    if (shopTab) shopTab.click();
+                    if (typeof window.loadCategory === 'function') {
+                        await window.loadCategory(window.currentCategoryId || 2716312);
+                    }
+
+                    await showCouponActivatedScene({
+                        code,
+                        caseName: res.target_case_name,
+                        message: res.message,
+                        bypassLock: Boolean(res.bypass_lock)
+                    });
+                } else {
+                    if (typeof window.refreshDataSilently === 'function') window.refreshDataSilently(true);
+                    await showCouponActivatedScene({
+                        code,
+                        caseName: '',
+                        message: res.message,
+                        bypassLock: false
+                    });
                 }
-                const shopTab = document.querySelector('.toggle-option[data-target="view-shop"]');
-                if (shopTab) shopTab.click();
-                if(typeof window.loadCategory === 'function') window.loadCategory(window.currentCategoryId || 2716312); 
             } else {
-                window.customAlert("❌ " + res.message);
+                window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('error');
+                window.customAlert("❌ " + (res?.message || "Неверный код"));
             }
         } catch (e) {
             console.error(e);
         } finally {
-            if(btn) { btn.disabled = false; btn.innerHTML = originalHtml; }
+            if (btn) { btn.disabled = false; btn.innerHTML = originalHtml; }
         }
     });
 
