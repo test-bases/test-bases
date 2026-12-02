@@ -1,7 +1,7 @@
 // ================================================================
 // ЧАСТЬ 1: ЯДРО (КЭШ, СРЕДА, API, ТЕХРЕЖИМ, HEARTBEAT, MAIN)
 // ================================================================
-const LOCAL_JS_VERSION = '2026.11.30-v7';
+const LOCAL_JS_VERSION = '2026.11.30-v19';
 const CACHE_TTL_MS = 120000;
 
 const AppCache = (() => {
@@ -778,22 +778,11 @@ async function makeApiRequest(url, body = {}, method = 'POST', isSilent = false)
                     throw new Error('Activity Lock');
                 }
                 if (detail.error_code === 'WEEKLY_TRUST_LIMIT') {
-                    window.customAlert(
-                        "<span style='color:#ff3b30;font-size:16px;font-weight:900;text-transform:uppercase;'>Лимит выводов достигнут!</span><br><br>" +
-                        "<span style='color:#fff;font-size:15px;font-weight:800;'>Не переживайте, скин вы не потеряете! 🎁</span><br><br>" +
-                        "<span style='color:#e5e5ea;font-size:13px;line-height:1.4;font-weight:500;display:inline-block;margin-bottom:12px;'>Он надежно сохранен. Нажмите <b style='color:#aaa;'>«Закрыть»</b>, чтобы оставить его в инвентаре до снятия лимита, либо выберите <b style='color:#ffd700;'>«Продать за билеты»</b>.</span><br>" +
-                        "<div style='background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);padding:10px;border-radius:10px;color:#ccc;font-size:11px;line-height:1.4;text-align:left;'><i class='fa-solid fa-circle-info' style='color:#2AABEE;margin-right:4px;'></i> Инвентарь открывается по клику на <b>Аватарку</b> или меню (<i class='fa-solid fa-bars'></i>).</div>",
-                        "ВСЁ ПОНЯТНО"
-                    );
+                    window.showTrustLimitModal();
                     throw new Error('Trust Lock');
                 }
                 if (detail.error_code === 'GLOBAL_DAILY_LIMIT' || detail.error_code === 'WEEKLY_MONEY_LIMIT') {
-                    window.customAlert(
-                        `<span style='color:#ff3b30;font-size:16px;font-weight:900;text-transform:uppercase;'><i class="fa-solid fa-wallet"></i> БЮДЖЕТ ОГРАНИЧЕН</span><br><br>` +
-                        `<span style='color:#fff;font-size:14px;font-weight:700;line-height:1.4;display:inline-block;margin-bottom:15px;'>${detail.message}</span><br>` +
-                        `<div style='background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);padding:10px;border-radius:10px;color:#ccc;font-size:11px;line-height:1.4;text-align:left;'><i class='fa-solid fa-circle-info' style='color:#ffcc00;margin-right:4px;'></i> Баланс не списан! Дождитесь отката таймера.</div>`,
-                        "ПОНЯТНО"
-                    );
+                    window.showBudgetLimitModal(detail.message);
                     throw new Error(detail.error_code === 'GLOBAL_DAILY_LIMIT' ? 'Global Lock' : 'Trust Lock');
                 }
             }
@@ -2296,26 +2285,26 @@ window.showWebAuthModal = function() {
 
     const overlay = document.createElement('div');
     overlay.id = 'web-auth-modal';
-    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.88);z-index:2147483647;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);opacity:0;transition:opacity 0.35s ease;';
-    overlay.innerHTML = `<div class="custom-confirm-box" style="padding:28px 22px;width:92%;max-width:370px;background:linear-gradient(180deg,#242428 0%,#18181a 100%);border-radius:22px;border:1px solid rgba(255,215,0,0.25);text-align:center;box-shadow:0 20px 60px rgba(0,0,0,0.9),0 0 30px rgba(145,70,255,0.15);">
-        <div style="display:flex;justify-content:center;align-items:center;gap:12px;margin-bottom:18px;">
-            <div style="width:54px;height:54px;border-radius:16px;background:rgba(145,70,255,0.15);border:1px solid rgba(145,70,255,0.4);display:flex;align-items:center;justify-content:center;"><i class="fa-brands fa-twitch" style="font-size:26px;color:#9146ff;"></i></div>
-            <div style="color:#666;font-size:14px;font-weight:900;">ИЛИ</div>
-            <div style="width:54px;height:54px;border-radius:16px;background:rgba(42,171,238,0.15);border:1px solid rgba(42,171,238,0.4);display:flex;align-items:center;justify-content:center;"><i class="fa-brands fa-telegram" style="font-size:26px;color:#2AABEE;"></i></div>
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(4,4,7,0.88);z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);opacity:0;transition:opacity 0.25s ease;';
+    overlay.innerHTML = `<div class="custom-confirm-box" style="padding:24px 20px 20px;width:100%;max-width:340px;background:linear-gradient(180deg,#1f1f24 0%,#151518 100%);border-radius:20px;border:1px solid rgba(145,70,255,0.35);text-align:center;box-shadow:0 16px 48px rgba(0,0,0,0.85),0 0 24px rgba(145,70,255,0.14);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;">
+        <div style="display:flex;justify-content:center;align-items:center;gap:12px;margin-bottom:14px;">
+            <div style="width:52px;height:52px;border-radius:16px;background:rgba(145,70,255,0.14);border:1px solid rgba(145,70,255,0.4);display:flex;align-items:center;justify-content:center;box-shadow:0 0 18px rgba(145,70,255,0.22);"><i class="fa-brands fa-twitch" style="font-size:24px;color:#9146ff;"></i></div>
+            <div style="color:#71717a;font-size:12px;font-weight:800;">ИЛИ</div>
+            <div style="width:52px;height:52px;border-radius:16px;background:rgba(42,171,238,0.14);border:1px solid rgba(42,171,238,0.4);display:flex;align-items:center;justify-content:center;box-shadow:0 0 18px rgba(42,171,238,0.22);"><i class="fa-brands fa-telegram" style="font-size:24px;color:#2AABEE;"></i></div>
         </div>
-        <h3 style="color:#fff;font-size:20px;margin:0 0 8px 0;font-weight:900;text-transform:uppercase;">Добро пожаловать в <span style="color:#FFD700;">HATElavka</span></h3>
-        <div style="font-size:12px;color:#aaa;line-height:1.45;margin-bottom:22px;">Выберите способ входа. При входе через <b style="color:#b983ff;">Twitch</b> баланс, билеты и скины синхронизируются автоматически!</div>
-        <button onclick="loginWithTwitchWeb(this)" style="width:100%;padding:15px;background:linear-gradient(135deg,#9146ff 0%,#6441a5 100%);color:#fff;border:none;border-radius:14px;font-weight:900;font-size:14px;text-transform:uppercase;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;box-shadow:0 6px 20px rgba(145,70,255,0.45);margin-bottom:12px;"><i class="fa-brands fa-twitch" style="font-size:18px;"></i> Войти через Twitch</button>
-        <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;"><div style="flex-grow:1;height:1px;background:rgba(255,255,255,0.08);"></div><span style="font-size:10px;color:#666;font-weight:800;text-transform:uppercase;">или через Telegram</span><div style="flex-grow:1;height:1px;background:rgba(255,255,255,0.08);"></div></div>
-        <a href="https://t.me/HATElavka_bot" target="_blank" style="box-sizing:border-box;text-decoration:none;width:100%;padding:14px;background:rgba(42,171,238,0.15);color:#2AABEE;border:1px solid rgba(42,171,238,0.35);border-radius:14px;font-weight:800;font-size:13px;text-transform:uppercase;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:14px;"><i class="fa-brands fa-telegram" style="font-size:17px;"></i> Открыть в Telegram</a>
-        <button id="close-web-auth-btn" style="width:100%;padding:12px;background:transparent;color:#777;border:1px solid rgba(255,255,255,0.08);border-radius:12px;font-weight:700;font-size:11px;text-transform:uppercase;cursor:pointer;">Посмотреть сайт как гость</button>
+        <h3 style="color:#fff;font-size:18px;margin:0 0 8px 0;font-weight:900;letter-spacing:-0.2px;">Добро пожаловать в <span style="color:#fbbf24;">HATElavka</span></h3>
+        <div style="font-size:12px;color:#d4d4d8;line-height:1.45;margin-bottom:18px;">Выберите способ входа. При входе через <b style="color:#c084fc;">Twitch</b> баланс, билеты и скины синхронизируются автоматически!</div>
+        <button onclick="loginWithTwitchWeb(this)" style="width:100%;padding:13px 16px;background:linear-gradient(135deg,#9146ff 0%,#6d28d9 100%);color:#fff;border:1px solid rgba(196,181,253,0.4);border-radius:12px;font-weight:800;font-size:13px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 6px 20px rgba(145,70,255,0.35);margin-bottom:10px;"><i class="fa-brands fa-twitch" style="font-size:17px;"></i> Войти через Twitch</button>
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;"><div style="flex-grow:1;height:1px;background:rgba(255,255,255,0.08);"></div><span style="font-size:10px;color:#71717a;font-weight:700;text-transform:uppercase;">или через Telegram</span><div style="flex-grow:1;height:1px;background:rgba(255,255,255,0.08);"></div></div>
+        <a href="https://t.me/HATElavka_bot" target="_blank" style="box-sizing:border-box;text-decoration:none;width:100%;padding:13px 16px;background:rgba(42,171,238,0.14);color:#38bdf8;border:1px solid rgba(42,171,238,0.38);border-radius:12px;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:8px;"><i class="fa-brands fa-telegram" style="font-size:17px;"></i> Открыть в Telegram</a>
+        <button id="close-web-auth-btn" style="width:100%;padding:11px;background:rgba(255,255,255,0.06);color:#a1a1aa;border:1px solid rgba(255,255,255,0.08);border-radius:12px;font-weight:600;font-size:12px;cursor:pointer;">Посмотреть сайт как гость</button>
     </div>`;
     document.body.appendChild(overlay);
     requestAnimationFrame(() => { overlay.style.opacity = '1'; });
     overlay.querySelector('#close-web-auth-btn').onclick = () => {
         AppCache.setRaw('web_guest_dismissed', 'true', 'session');
         overlay.style.opacity = '0';
-        setTimeout(() => overlay.remove(), 300);
+        setTimeout(() => overlay.remove(), 220);
     };
 };
 
@@ -2335,30 +2324,194 @@ window.onTelegramWebAuth = function(user) {
     window.location.reload();
 };
 
+window.showUnifiedNoticeModal = function({
+    id = 'unified-notice-modal',
+    icon = 'fa-solid fa-circle-exclamation',
+    accent = '#fbbf24',
+    title = 'Внимание',
+    subtitle = '',
+    bodyHtml = '',
+    primaryText = 'Понятно',
+    primaryBg = null,
+    onPrimary = null,
+    secondaryText = null,
+    onSecondary = null,
+    onClose = null,
+    haptic = 'warning'
+}) {
+    document.getElementById(id)?.remove();
+    lockAppScroll();
+
+    const rgb = hexToRgb(accent, '251, 191, 36');
+    const btnBg = primaryBg || `linear-gradient(135deg, rgba(${rgb}, 0.9) 0%, rgba(${rgb}, 0.68) 100%)`;
+    const btnTextColor = ['#fbbf24', '#ffd700', '#ffcc00'].includes(accent.toLowerCase()) ? '#000' : '#fff';
+
+    const overlay = document.createElement('div');
+    overlay.id = id;
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(4,4,7,0.88);z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);opacity:0;transition:opacity 0.25s ease;';
+    overlay.innerHTML = `<div class="custom-confirm-box" style="padding:24px 20px 20px;width:100%;max-width:340px;background:linear-gradient(180deg,#1f1f24 0%,#151518 100%);border-radius:20px;border:1px solid rgba(${rgb},0.35);text-align:center;box-shadow:0 16px 48px rgba(0,0,0,0.85),0 0 24px rgba(${rgb},0.12);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;">
+        <div style="width:56px;height:56px;margin:0 auto 14px;border-radius:16px;background:rgba(${rgb},0.14);border:1px solid rgba(${rgb},0.4);display:flex;align-items:center;justify-content:center;box-shadow:0 0 20px rgba(${rgb},0.22);">
+            <i class="${icon}" style="font-size:26px;color:${accent};"></i>
+        </div>
+        <h3 style="color:#fff;font-size:18px;margin:0 0 8px;font-weight:900;letter-spacing:-0.2px;">${title}</h3>
+        ${subtitle ? `<div style="font-size:12px;color:#d4d4d8;line-height:1.45;margin-bottom:14px;">${subtitle}</div>` : ''}
+        ${bodyHtml}
+        <button type="button" id="${id}-primary" style="width:100%;padding:13px 16px;background:${btnBg};color:${btnTextColor};border:1px solid rgba(${rgb},0.45);border-radius:12px;font-size:13px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 6px 20px rgba(${rgb},0.25);${secondaryText ? 'margin-bottom:8px;' : ''}">${primaryText}</button>
+        ${secondaryText ? `<button type="button" id="${id}-secondary" style="width:100%;background:rgba(255,255,255,0.06);color:#a1a1aa;border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:11px;font-size:12px;font-weight:600;cursor:pointer;">${secondaryText}</button>` : ''}
+    </div>`;
+
+    document.body.appendChild(overlay);
+    requestAnimationFrame(() => { overlay.style.opacity = '1'; });
+    if (haptic) window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.(haptic);
+
+    const close = () => {
+        overlay.style.opacity = '0';
+        setTimeout(() => {
+            overlay.remove();
+            unlockAppScroll();
+            onClose?.();
+        }, 220);
+    };
+
+    overlay.querySelector(`#${id}-primary`).onclick = () => {
+        if (onPrimary) onPrimary(close);
+        else close();
+    };
+    const secBtn = overlay.querySelector(`#${id}-secondary`);
+    if (secBtn) {
+        secBtn.onclick = () => {
+            if (onSecondary) onSecondary(close);
+            else close();
+        };
+    }
+    overlay.onclick = (e) => { if (e.target === overlay) close(); };
+    return { overlay, close };
+};
+
+window.showTrustLimitModal = function() {
+    window.showUnifiedNoticeModal({
+        id: 'trust-limit-modal',
+        icon: 'fa-solid fa-shield-halved',
+        accent: '#ff453a',
+        title: 'Лимит выводов достигнут',
+        subtitle: 'Не переживай, <b style="color:#fff;">скин ты не потеряешь</b> — он надёжно сохранён в инвентаре.',
+        bodyHtml: `<div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:12px;margin-bottom:16px;text-align:left;font-size:11.5px;color:#e4e4e7;line-height:1.45;display:flex;flex-direction:column;gap:8px;">
+            <div>Нажми <b style="color:#fff;">«Закрыть»</b>, чтобы оставить скин до снятия лимита, либо выбери <b style="color:#fbbf24;">«Продать за билеты»</b>.</div>
+            <div style="color:#a1a1aa;font-size:11px;border-top:1px solid rgba(255,255,255,0.07);padding-top:8px;"><i class="fa-solid fa-circle-info" style="color:#38bdf8;margin-right:4px;"></i> Инвентарь открывается по клику на <b style="color:#e4e4e7;">Аватарку</b> или меню (<i class="fa-solid fa-bars"></i>).</div>
+        </div>`,
+        primaryText: 'Всё понятно'
+    });
+};
+
+window.showBudgetLimitModal = function(message) {
+    window.showUnifiedNoticeModal({
+        id: 'budget-limit-modal',
+        icon: 'fa-solid fa-wallet',
+        accent: '#ff9500',
+        title: 'Бюджет ограничен',
+        subtitle: escapeHTML(message || 'Дневной бюджет открытий временно исчерпан. Попробуй позже.'),
+        bodyHtml: `<div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:11px 12px;margin-bottom:16px;text-align:left;font-size:11.5px;color:#d4d4d8;line-height:1.45;">
+            <i class="fa-solid fa-circle-info" style="color:#fbbf24;margin-right:5px;"></i> Баланс не списан! Дождись отката таймера.
+        </div>`,
+        primaryText: 'Понятно'
+    });
+};
+
+window.showCaseErrorModal = function(title, message, accent = '#ff453a', icon = 'fa-solid fa-circle-exclamation') {
+    window.showUnifiedNoticeModal({
+        id: 'case-error-modal',
+        icon,
+        accent,
+        title,
+        subtitle: escapeHTML(message || 'Не удалось выполнить действие.'),
+        primaryText: 'Понятно',
+        haptic: 'error'
+    });
+};
+
 window.hasShownBotAuthWarning = false;
 window.showBotAuthWarning = function() {
     if (window.hasShownBotAuthWarning || document.getElementById('bot-auth-modal')) return;
     window.hasShownBotAuthWarning = true;
-    const openTg = (u) => `if(window.Telegram?.WebApp){Telegram.WebApp.openTelegramLink('${u}');return false;}`;
+    lockAppScroll();
+
+    let waitingReturn = false;
+
     const overlay = document.createElement('div');
     overlay.id = 'bot-auth-modal';
-    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:99999999;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(10px);opacity:0;transition:opacity 0.3s;';
-    overlay.innerHTML = `<div class="custom-confirm-box" style="padding:24px 20px;width:90%;max-width:350px;background:#1c1c1e;border-radius:16px;border:1px solid rgba(42,171,238,0.3);text-align:center;box-shadow:0 10px 40px rgba(0,0,0,0.8);">
-        <i class="fa-brands fa-telegram" style="font-size:44px;color:#2AABEE;margin-bottom:15px;display:block;"></i>
-        <h3 style="color:#fff;font-size:18px;margin-bottom:10px;font-weight:800;">HATElavka тебя не знает((</h3>
-        <div style="margin-bottom:15px;font-size:13px;color:#bbb;line-height:1.4;text-align:left;">По правилам Telegram боты <b>не могут писать первыми</b> и проверять твой профиль, пока ты сам с ними не поздороваешься.<br><br>Чтобы баланс обновлялся и покупки работали как часы, запусти основного <b>или</b> альтернативного бота:</div>
-        <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:20px;text-align:left;">
-            <a href="https://t.me/HATElavka_bot" target="_blank" onclick="${openTg('https://t.me/HATElavka_bot')}" style="display:flex;align-items:center;gap:10px;background:rgba(42,171,238,0.1);padding:10px;border-radius:10px;text-decoration:none;color:#fff;border:1px solid rgba(42,171,238,0.2);"><i class="fa-solid fa-robot" style="color:#2AABEE;width:24px;text-align:center;font-size:16px;"></i><div><div style="font-size:13px;font-weight:700;">Основной бот</div><div style="color:#888;font-size:10px;margin-top:2px;">Полный функционал проекта</div></div></a>
-            <a href="https://t.me/quest_hatelavka_bot" target="_blank" onclick="${openTg('https://t.me/quest_hatelavka_bot')}" style="display:flex;align-items:center;gap:10px;background:rgba(145,70,255,0.1);padding:10px;border-radius:10px;text-decoration:none;color:#fff;border:1px solid rgba(145,70,255,0.2);"><i class="fa-solid fa-user-ninja" style="color:#9146ff;width:24px;text-align:center;font-size:16px;"></i><div><div style="font-size:13px;font-weight:700;">Альтернативный бот</div><div style="color:#888;font-size:10px;margin-top:2px;line-height:1.2;">Никакой рекламы, только важные уведомления (можно выключить в профиле)</div></div></a>
-            <div style="width:100%;height:1px;background:rgba(255,255,255,0.05);margin:4px 0;"></div>
-            <a href="https://t.me/hatelove_ttv" target="_blank" onclick="${openTg('https://t.me/hatelove_ttv')}" style="display:flex;align-items:center;gap:10px;background:rgba(255,215,0,0.05);padding:10px;border-radius:10px;text-decoration:none;color:#fff;border:1px solid rgba(255,215,0,0.1);"><i class="fa-solid fa-bullhorn" style="color:#ffd700;width:24px;text-align:center;font-size:16px;"></i><div><div style="font-size:13px;font-weight:700;">Наш канал</div><div style="color:#888;font-size:10px;margin-top:2px;">@hatelove_ttv</div></div></a>
-            <a href="https://t.me/hatelovettv" target="_blank" onclick="${openTg('https://t.me/hatelovettv')}" style="display:flex;align-items:center;gap:10px;background:rgba(52,199,89,0.05);padding:10px;border-radius:10px;text-decoration:none;color:#fff;border:1px solid rgba(52,199,89,0.1);"><i class="fa-solid fa-comments" style="color:#34c759;width:24px;text-align:center;font-size:16px;"></i><div><div style="font-size:13px;font-weight:700;">Наш чат</div><div style="color:#888;font-size:10px;margin-top:2px;">@hatelovettv</div></div></a>
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(4,4,7,0.88);z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);opacity:0;transition:opacity 0.25s ease;';
+    overlay.innerHTML = `<div class="custom-confirm-box" style="padding:24px 20px 20px;width:100%;max-width:340px;background:linear-gradient(180deg,#1f1f24 0%,#151518 100%);border-radius:20px;border:1px solid rgba(42,171,238,0.35);text-align:center;box-shadow:0 16px 48px rgba(0,0,0,0.85),0 0 24px rgba(42,171,238,0.12);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;">
+        <div style="width:56px;height:56px;margin:0 auto 14px;border-radius:16px;background:rgba(42,171,238,0.14);border:1px solid rgba(42,171,238,0.4);display:flex;align-items:center;justify-content:center;box-shadow:0 0 20px rgba(42,171,238,0.25);">
+            <i class="fa-solid fa-robot" style="font-size:26px;color:#2AABEE;"></i>
         </div>
-        <button id="close-bot-auth-btn" style="width:100%;background:#333;color:#fff;border:none;border-radius:10px;padding:14px;font-size:13px;font-weight:600;cursor:pointer;">Я все понял, закрыть</button>
+        <h3 style="color:#fff;font-size:18px;margin:0 0 8px;font-weight:900;letter-spacing:-0.2px;">Запусти основного бота</h3>
+        <div style="font-size:12px;color:#d4d4d8;line-height:1.45;margin-bottom:14px;">
+            Бот <b style="color:#38bdf8;">@HATElavka_bot</b> ещё не знает твой профиль — без запуска система не может синхронизировать баланс, списать купон или выдать скин.
+        </div>
+        <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:12px;margin-bottom:16px;text-align:left;font-size:11.5px;color:#e4e4e7;line-height:1.45;display:flex;flex-direction:column;gap:8px;">
+            <div style="display:flex;align-items:flex-start;gap:8px;">
+                <span style="min-width:18px;height:18px;border-radius:50%;background:rgba(42,171,238,0.22);color:#38bdf8;font-size:10px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;margin-top:1px;">1</span>
+                <span>Нажми кнопку ниже — откроется <b style="color:#fff;">@HATElavka_bot</b> и команда <b style="color:#fbbf24;">/start</b> отправится автоматически.</span>
+            </div>
+            <div style="display:flex;align-items:flex-start;gap:8px;">
+                <span style="min-width:18px;height:18px;border-radius:50%;background:rgba(42,171,238,0.22);color:#38bdf8;font-size:10px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;margin-top:1px;">2</span>
+                <span>Вернись обратно в приложение — профиль обновится сам, и можно сразу открывать кейс.</span>
+            </div>
+        </div>
+        <div id="bot-auth-status" style="display:none;font-size:11px;color:#38bdf8;font-weight:700;margin-bottom:10px;"></div>
+        <button type="button" id="go-to-main-bot-btn" style="width:100%;padding:14px 16px;background:linear-gradient(135deg,#2AABEE 0%,#1d8ed1 100%);color:#fff;border:1px solid rgba(125,211,252,0.45);border-radius:12px;font-size:13px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 6px 20px rgba(42,171,238,0.35);margin-bottom:8px;">
+            <i class="fa-brands fa-telegram" style="font-size:17px;"></i> Запустить @HATElavka_bot
+        </button>
+        <button type="button" id="close-bot-auth-btn" style="width:100%;background:rgba(255,255,255,0.06);color:#a1a1aa;border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:11px;font-size:12px;font-weight:600;cursor:pointer;">
+            Закрыть
+        </button>
     </div>`;
+
     document.body.appendChild(overlay);
     requestAnimationFrame(() => { overlay.style.opacity = '1'; });
-    overlay.querySelector('#close-bot-auth-btn').onclick = () => { overlay.style.opacity = '0'; setTimeout(() => overlay.remove(), 300); };
+    window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('warning');
+
+    const statusEl = overlay.querySelector('#bot-auth-status');
+
+    const onReturnFromBot = async () => {
+        if (document.hidden || !waitingReturn) return;
+        waitingReturn = false;
+        if (statusEl) {
+            statusEl.style.display = 'block';
+            statusEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Синхронизируем профиль...';
+        }
+        try {
+            if (typeof checkBalance === 'function') await checkBalance(true, true);
+            await refreshDataSilently(true);
+        } catch {}
+        window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('success');
+        closeModal();
+    };
+
+    const closeModal = () => {
+        document.removeEventListener('visibilitychange', onReturnFromBot);
+        window.removeEventListener('focus', onReturnFromBot);
+        overlay.style.opacity = '0';
+        setTimeout(() => {
+            overlay.remove();
+            unlockAppScroll();
+            window.hasShownBotAuthWarning = false;
+        }, 250);
+    };
+
+    document.addEventListener('visibilitychange', onReturnFromBot);
+    window.addEventListener('focus', onReturnFromBot);
+
+    overlay.querySelector('#go-to-main-bot-btn').onclick = () => {
+        waitingReturn = true;
+        window.Telegram?.WebApp?.HapticFeedback?.impactOccurred?.('medium');
+        const url = 'https://t.me/HATElavka_bot?start=auth';
+        if (window.Telegram?.WebApp?.openTelegramLink) Telegram.WebApp.openTelegramLink(url);
+        else window.open(url, '_blank');
+    };
+
+    overlay.querySelector('#close-bot-auth-btn').onclick = closeModal;
+    overlay.onclick = (e) => { if (e.target === overlay) closeModal(); };
 };
 
 window.showSecurityBlock = function(message) {
@@ -2366,41 +2519,52 @@ window.showSecurityBlock = function(message) {
     document.getElementById('security-trade-modal')?.remove();
     const overlay = document.createElement('div');
     overlay.id = 'security-trade-modal';
-    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.95);z-index:2147483647;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(15px);opacity:0;transition:opacity 0.3s;';
-    overlay.innerHTML = `<div class="custom-confirm-box" style="padding:24px 20px;width:90%;max-width:340px;background:#1c1c1e;border-radius:16px;border:1px solid rgba(255,59,48,0.3);text-align:center;box-shadow:0 10px 40px rgba(0,0,0,0.8);">
-        <i class="fa-solid fa-shield-halved" style="font-size:44px;color:#ff3b30;margin-bottom:15px;display:block;"></i>
-        <h3 class="confirm-title" style="color:#ff3b30;font-size:20px;margin-bottom:10px;font-weight:800;">Доступ ограничен</h3>
-        <div class="confirm-subtitle" style="margin-bottom:20px;font-size:13px;color:#ddd;line-height:1.4;">${message}</div>
-        <div style="text-align:left;margin-bottom:20px;background:rgba(0,0,0,0.4);padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,0.05);">
-            <label style="font-size:11px;color:#8e8e93;font-weight:600;margin-bottom:8px;display:block;">Обновите Trade-ссылку для разблокировки:</label>
-            <input type="url" id="security-trade-input" placeholder="https://steamcommunity.com/tradeoffer/new/..." style="width:100%;background:#2c2c2e;border:1px solid rgba(255,255,255,0.1);color:#fff;padding:12px;border-radius:10px;font-size:12px;outline:none;box-sizing:border-box;">
-            <div style="text-align:right;margin-top:6px;"><a href="https://steamcommunity.com/id/me/tradeoffers/privacy#trade_offer_access_url" target="_blank" style="font-size:11px;color:#2AABEE;text-decoration:none;"><i class="fa-solid fa-circle-question"></i> Где найти?</a></div>
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(4,4,7,0.88);z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);opacity:0;transition:opacity 0.25s ease;';
+    overlay.innerHTML = `<div class="custom-confirm-box" style="padding:24px 20px 20px;width:100%;max-width:340px;background:linear-gradient(180deg,#1f1f24 0%,#151518 100%);border-radius:20px;border:1px solid rgba(255,69,58,0.35);text-align:center;box-shadow:0 16px 48px rgba(0,0,0,0.85),0 0 24px rgba(255,69,58,0.12);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;">
+        <div style="width:56px;height:56px;margin:0 auto 14px;border-radius:16px;background:rgba(255,69,58,0.14);border:1px solid rgba(255,69,58,0.4);display:flex;align-items:center;justify-content:center;box-shadow:0 0 20px rgba(255,69,58,0.22);">
+            <i class="fa-solid fa-shield-halved" style="font-size:26px;color:#ff453a;"></i>
         </div>
-        <div style="display:flex;flex-direction:column;gap:10px;">
-            <button id="security-save-btn" style="width:100%;padding:14px;font-size:14px;background:#ffcc00;color:#000;border:none;border-radius:10px;font-weight:700;cursor:pointer;">Сохранить и продолжить</button>
-            <button id="security-support-btn" style="width:100%;background:rgba(255,255,255,0.05);color:#8e8e93;border:none;border-radius:10px;padding:14px;font-size:13px;font-weight:600;cursor:pointer;">Написать в поддержку</button>
+        <h3 class="confirm-title" style="color:#fff;font-size:18px;margin:0 0 8px;font-weight:900;letter-spacing:-0.2px;">Доступ ограничен</h3>
+        <div class="confirm-subtitle" style="margin-bottom:14px;font-size:12px;color:#d4d4d8;line-height:1.45;">${message}</div>
+        <div style="text-align:left;margin-bottom:14px;background:rgba(255,255,255,0.04);padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,0.08);">
+            <label style="font-size:11px;color:#a1a1aa;font-weight:600;margin-bottom:8px;display:block;">Обновите Trade-ссылку для разблокировки:</label>
+            <input type="url" id="security-trade-input" placeholder="https://steamcommunity.com/tradeoffer/new/..." autocomplete="off" spellcheck="false" style="width:100%;background:rgba(0,0,0,0.5);border:1px solid rgba(255,255,255,0.14);color:#fff;padding:11px 10px;border-radius:10px;font-size:11px;font-family:monospace;outline:none;box-sizing:border-box;">
+            <div style="display:flex;justify-content:center;margin-top:9px;">
+                <button type="button" id="security-find-link-btn" style="background:rgba(102,192,244,0.1);border:1px solid rgba(102,192,244,0.3);color:#66c0f4;font-size:10px;font-weight:700;border-radius:7px;padding:5px 11px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;"><i class="fa-solid fa-arrow-up-right-from-square"></i> Где найти?</button>
+            </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+            <button id="security-save-btn" style="width:100%;padding:13px 16px;font-size:13px;background:linear-gradient(135deg,#ffe047 0%,#ffaa00 100%);color:#000;border:1px solid rgba(254,240,138,0.55);border-radius:12px;font-weight:800;cursor:pointer;box-shadow:0 6px 20px rgba(255,170,0,0.25);">Сохранить и продолжить</button>
+            <button id="security-support-btn" style="width:100%;background:rgba(255,255,255,0.06);color:#a1a1aa;border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:11px;font-size:12px;font-weight:600;cursor:pointer;">Написать в поддержку</button>
         </div>
     </div>`;
     document.body.appendChild(overlay);
     requestAnimationFrame(() => { overlay.style.opacity = '1'; });
+    window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('error');
 
     const saveBtn = overlay.querySelector('#security-save-btn');
     const input = overlay.querySelector('#security-trade-input');
     input.addEventListener('input', (e) => {
         let val = e.target.value.trim();
         if (val.includes('https://') && !val.startsWith('https://')) { val = val.slice(val.indexOf('https://')); input.value = val; }
-        input.style.borderColor = (val.length > 20 && (!val.startsWith('https://steamcommunity.com') || !val.includes('partner=') || !val.includes('token='))) ? '#ff3b30' : 'rgba(255,255,255,0.1)';
+        input.style.borderColor = (val.length > 20 && (!val.startsWith('https://steamcommunity.com') || !val.includes('partner=') || !val.includes('token='))) ? '#ff453a' : 'rgba(255,255,255,0.14)';
     });
 
     const flashErr = (txt) => {
-        saveBtn.disabled = false; saveBtn.innerText = txt; saveBtn.style.background = '#ff3b30'; saveBtn.style.color = '#fff';
-        setTimeout(() => { saveBtn.innerText = 'Сохранить и продолжить'; saveBtn.style.background = '#ffcc00'; saveBtn.style.color = '#000'; }, 2000);
+        saveBtn.disabled = false; saveBtn.innerText = txt; saveBtn.style.background = '#ff453a'; saveBtn.style.color = '#fff';
+        setTimeout(() => { saveBtn.innerText = 'Сохранить и продолжить'; saveBtn.style.background = 'linear-gradient(135deg,#ffe047 0%,#ffaa00 100%)'; saveBtn.style.color = '#000'; }, 2000);
+    };
+
+    overlay.querySelector('#security-find-link-btn').onclick = () => {
+        const url = 'https://steamcommunity.com/id/me/tradeoffers/privacy#trade_offer_access_url';
+        if (window.Telegram?.WebApp?.openLink) Telegram.WebApp.openLink(url);
+        else window.open(url, '_blank');
     };
 
     saveBtn.onclick = async () => {
         const v = input.value.trim();
         if (!v.startsWith('https://steamcommunity.com/tradeoffer/new') || !v.includes('partner=') || !v.includes('token=')) {
-            input.style.borderColor = '#ff3b30';
+            input.style.borderColor = '#ff453a';
             return flashErr('Неверный формат ссылки!');
         }
         saveBtn.disabled = true;
@@ -2424,6 +2588,15 @@ window.showSecurityBlock = function(message) {
         if (window.Telegram?.WebApp?.openTelegramLink) Telegram.WebApp.openTelegramLink('https://t.me/hatelove_twitch');
         else window.location.href = 'https://t.me/hatelove_twitch';
     };
+
+    if (userData?.is_admin) {
+        overlay.onclick = (e) => {
+            if (e.target === overlay) {
+                overlay.style.opacity = '0';
+                setTimeout(() => { overlay.remove(); unlockAppScroll(); }, 220);
+            }
+        };
+    }
 };
 
 window.hasShownActivityWall = false;
@@ -2468,31 +2641,39 @@ window.showActivityWallModal = function(currentMsgs, requiredMsgs) {
 
     const overlay = document.createElement('div');
     overlay.id = 'activity-wall-modal';
-    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:2147483647;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(10px);opacity:0;transition:opacity 0.3s;';
-    overlay.innerHTML = `<div class="custom-confirm-box" style="padding:24px 20px;width:90%;max-width:350px;background:#1c1c1e;border-radius:16px;border:1px solid rgba(255,215,0,0.3);text-align:center;box-shadow:0 10px 40px rgba(0,0,0,0.8);">
-        <i class="fa-solid fa-lock" style="font-size:44px;color:#ffcc00;margin-bottom:15px;"></i>
-        <h3 style="color:#fff;font-size:18px;margin-bottom:10px;font-weight:900;text-transform:uppercase;">Проекту нужен твой актив!</h3>
-        <div style="font-size:13px;color:#bbb;line-height:1.5;text-align:left;margin-bottom:20px;">Бюджет HATElavka не бесконечен. Сейчас покупки и выводы открыты <b>только для активного комьюнити</b>.<br><br>Чтобы разблокировать кейсы, прояви себя на стримах или в чате! Залетай и общайся.</div>
-        <div style="background:rgba(0,0,0,0.4);padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,0.05);margin-bottom:15px;">
-            <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:800;color:#fff;margin-bottom:8px;"><span style="color:#aaa;">Мой актив за месяц</span><span style="color:#ffcc00;">${currentMsgs} / ${requiredMsgs}</span></div>
-            <div style="width:100%;height:8px;border-radius:4px;background:rgba(0,0,0,0.6);overflow:hidden;"><div style="height:100%;width:${percent}%;background:linear-gradient(90deg,#ff3b30,#ffcc00);border-radius:4px;"></div></div>
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(4,4,7,0.88);z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);opacity:0;transition:opacity 0.25s ease;';
+    overlay.innerHTML = `<div class="custom-confirm-box" style="padding:24px 20px 20px;width:100%;max-width:340px;background:linear-gradient(180deg,#1f1f24 0%,#151518 100%);border-radius:20px;border:1px solid rgba(251,191,36,0.35);text-align:center;box-shadow:0 16px 48px rgba(0,0,0,0.85),0 0 24px rgba(251,191,36,0.12);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;">
+        <div style="width:56px;height:56px;margin:0 auto 14px;border-radius:16px;background:rgba(251,191,36,0.14);border:1px solid rgba(251,191,36,0.4);display:flex;align-items:center;justify-content:center;box-shadow:0 0 20px rgba(251,191,36,0.22);">
+            <i class="fa-solid fa-lock" style="font-size:26px;color:#fbbf24;"></i>
         </div>
-        <div style="font-size:13px;color:#e5e5ea;text-align:left;margin-bottom:20px;background:rgba(255,255,255,0.08);padding:12px;border-radius:8px;border:1px solid rgba(255,255,255,0.1);"><span style="color:#ffcc00;font-weight:800;">💡</span> ${randomFact}</div>
-        <div style="display:flex;flex-direction:column;gap:10px;">
-            <div style="display:flex;gap:10px;width:100%;">
-                <button onclick="window.Telegram?.WebApp?.openLink?Telegram.WebApp.openLink('https://twitch.tv/hatelove_ttv'):window.open('https://twitch.tv/hatelove_ttv','_blank')" style="flex:1;padding:14px 10px;background:#9146ff;color:#fff;border:none;border-radius:12px;font-weight:800;font-size:13px;text-transform:uppercase;cursor:pointer;display:flex;justify-content:center;align-items:center;gap:6px;"><i class="fa-brands fa-twitch"></i> Twitch</button>
-                <button onclick="window.Telegram?.WebApp?.openTelegramLink?Telegram.WebApp.openTelegramLink('https://t.me/hatelovettv'):window.open('https://t.me/hatelovettv','_blank')" style="flex:1;padding:14px 10px;background:#2AABEE;color:#fff;border:none;border-radius:12px;font-weight:800;font-size:13px;text-transform:uppercase;cursor:pointer;display:flex;justify-content:center;align-items:center;gap:6px;"><i class="fa-brands fa-telegram"></i> Telegram</button>
+        <h3 style="color:#fff;font-size:18px;margin:0 0 8px;font-weight:900;letter-spacing:-0.2px;">Проекту нужен твой актив!</h3>
+        <div style="font-size:12px;color:#d4d4d8;line-height:1.45;text-align:left;margin-bottom:14px;">Бюджет HATElavka не бесконечен. Сейчас покупки и выводы открыты <b style="color:#fff;">только для активного комьюнити</b>.<br><br>Чтобы разблокировать кейсы, прояви себя на стримах или в чате! Залетай и общайся.</div>
+        <div style="background:rgba(255,255,255,0.04);padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,0.08);margin-bottom:12px;">
+            <div style="display:flex;justify-content:space-between;font-size:11.5px;font-weight:800;color:#fff;margin-bottom:8px;"><span style="color:#a1a1aa;">Мой актив за месяц</span><span style="color:#fbbf24;">${currentMsgs} / ${requiredMsgs}</span></div>
+            <div style="width:100%;height:7px;border-radius:999px;background:rgba(0,0,0,0.55);overflow:hidden;"><div style="height:100%;width:${percent}%;background:linear-gradient(90deg,#ff453a,#fbbf24);border-radius:999px;"></div></div>
+        </div>
+        <div style="font-size:11px;color:#e4e4e7;text-align:left;margin-bottom:16px;background:rgba(255,255,255,0.04);padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.08);line-height:1.4;"><span style="color:#fbbf24;font-weight:800;">💡</span> ${randomFact}</div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+            <div style="display:flex;gap:8px;width:100%;">
+                <button onclick="window.Telegram?.WebApp?.openLink?Telegram.WebApp.openLink('https://twitch.tv/hatelove_ttv'):window.open('https://twitch.tv/hatelove_ttv','_blank')" style="flex:1;padding:13px 10px;background:linear-gradient(135deg,#9146ff 0%,#6d28d9 100%);color:#fff;border:1px solid rgba(196,181,253,0.4);border-radius:12px;font-weight:800;font-size:12.5px;cursor:pointer;display:flex;justify-content:center;align-items:center;gap:6px;"><i class="fa-brands fa-twitch"></i> Twitch</button>
+                <button onclick="window.Telegram?.WebApp?.openTelegramLink?Telegram.WebApp.openTelegramLink('https://t.me/hatelovettv'):window.open('https://t.me/hatelovettv','_blank')" style="flex:1;padding:13px 10px;background:linear-gradient(135deg,#2AABEE 0%,#1d8ed1 100%);color:#fff;border:1px solid rgba(125,211,252,0.4);border-radius:12px;font-weight:800;font-size:12.5px;cursor:pointer;display:flex;justify-content:center;align-items:center;gap:6px;"><i class="fa-brands fa-telegram"></i> Telegram</button>
             </div>
-            <button id="close-activity-wall-btn" style="width:100%;padding:14px;background:rgba(255,255,255,0.1);color:#fff;border:none;border-radius:12px;font-weight:700;text-transform:uppercase;cursor:pointer;">Понятно</button>
+            <button id="close-activity-wall-btn" style="width:100%;padding:11px;background:rgba(255,255,255,0.06);color:#a1a1aa;border:1px solid rgba(255,255,255,0.08);border-radius:12px;font-size:12px;font-weight:600;cursor:pointer;">Понятно</button>
         </div>
     </div>`;
     document.body.appendChild(overlay);
     requestAnimationFrame(() => { overlay.style.opacity = '1'; });
+    window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('warning');
+
+    const closeModal = () => {
+        overlay.style.opacity = '0';
+        setTimeout(() => { overlay.remove(); unlockAppScroll(); window.hasShownActivityWall = false; }, 220);
+    };
     overlay.querySelector('#close-activity-wall-btn').onclick = (e) => {
         e.preventDefault(); e.stopPropagation();
-        overlay.style.opacity = '0';
-        setTimeout(() => { overlay.remove(); unlockAppScroll(); window.hasShownActivityWall = false; }, 300);
+        closeModal();
     };
+    overlay.onclick = (e) => { if (e.target === overlay) closeModal(); };
 };
 
 // ================================================================
@@ -3531,21 +3712,17 @@ function renderItems(items) {
     });
 
     const fragment = document.createDocumentFragment();
-    let freeHdr = false, lastCatKey = null, toggleAdded = false;
+    const renderedSections = [];
+    let freeHdr = false, lastCatKey = null, toggleAdded = false, secCounter = 0;
 
-    const getToggleHtml = () => {
-        if (toggleAdded) return '';
+    const appendSectionHeader = (title, margin, includeInNav = true) => {
+        const secId = `shop-cat-sec-${secCounter++}`;
+        if (includeInNav) renderedSections.push({ id: secId, title });
         toggleAdded = true;
-        const on = window.isSmartFilterActive;
-        const col = on ? '#34c759' : '#8e8e93';
-        return `<div style="position:absolute;top:-20px;left:0;z-index:10;"><div onclick="openCouponModal()" style="display:flex;align-items:center;gap:5px;cursor:pointer;"><i class="fa-solid fa-ticket-simple" style="color:#ffd700;font-size:11px;filter:drop-shadow(0 0 5px rgba(255,215,0,0.4));"></i><span style="font-size:8px;font-weight:900;color:#fff;text-transform:uppercase;letter-spacing:0.5px;">Активировать купон</span></div></div>
-        <div id="smart-filter-btn" onclick="toggleSmartFilter()" style="position:absolute;top:-20px;right:0;display:flex;align-items:center;gap:6px;cursor:pointer;z-index:10;"><div style="display:flex;align-items:center;gap:4px;"><i class="fa-solid fa-wallet" id="smart-filter-icon" style="color:${col};font-size:10px;transition:0.3s;"></i><span id="smart-filter-text" style="font-size:8px;font-weight:800;color:${col};text-transform:uppercase;letter-spacing:0.5px;transition:0.3s;">Доступные кейсы</span></div><div id="smart-filter-switch" style="width:24px;height:14px;background:${on ? '#34c759' : 'rgba(255,255,255,0.1)'};border-radius:10px;position:relative;transition:0.3s;"><div class="switch-circle" style="width:10px;height:10px;background:${on ? '#fff' : '#8e8e93'};border-radius:50%;position:absolute;top:2px;left:${on ? '12px' : '2px'};transition:0.3s cubic-bezier(0.25,1,0.5,1);"></div></div></div>`;
-    };
-
-    const appendSectionHeader = (title, margin, withToggle) => {
         const h = document.createElement('div');
+        h.id = secId;
         h.style.cssText = `grid-column:1/-1;position:relative;margin:${margin};display:flex;align-items:center;justify-content:center;gap:15px;`;
-        h.innerHTML = `${withToggle ? getToggleHtml() : ''}<div style="flex-grow:1;height:1px;background:linear-gradient(to right,transparent,rgba(255,255,255,0.15));"></div><span style="font-size:14px;font-weight:800;color:#8e8e93;text-transform:uppercase;letter-spacing:1px;">${title}</span><div style="flex-grow:1;height:1px;background:linear-gradient(to left,transparent,rgba(255,255,255,0.15));"></div>`;
+        h.innerHTML = `<div style="flex-grow:1;height:1px;background:linear-gradient(to right,transparent,rgba(255,255,255,0.15));"></div><span class="shop-cat-title" style="font-size:14px;font-weight:800;color:#8e8e93;text-transform:uppercase;letter-spacing:1px;transition:color 0.3s,text-shadow 0.3s;">${title}</span><div style="flex-grow:1;height:1px;background:linear-gradient(to left,transparent,rgba(255,255,255,0.15));"></div>`;
         fragment.appendChild(h);
     };
 
@@ -3576,7 +3753,7 @@ function renderItems(items) {
         if (!item.is_folder) {
             if (isTopGroup) {
                 if (!freeHdr) {
-                    appendSectionHeader('Бесплатное открытие', '18px 0 16px 0', true);
+                    appendSectionHeader('Бесплатное открытие', '2px 0 10px 0', false);
                     freeHdr = true;
                 }
             } else {
@@ -3584,7 +3761,7 @@ function renderItems(items) {
                 const catKey = String(item.ui_category_id ?? catName);
                 if (catKey !== lastCatKey) {
                     const isFirstHeader = !toggleAdded;
-                    appendSectionHeader(escapeHTML(catName), isFirstHeader ? '22px 0 4px 0' : '14px 0 4px 0', isFirstHeader);
+                    appendSectionHeader(escapeHTML(catName), isFirstHeader ? '2px 0 4px 0' : '14px 0 4px 0', true);
                     lastCatKey = catKey;
                 }
             }
@@ -3599,12 +3776,20 @@ function renderItems(items) {
             if (isUpgradingThis) {
                 const done = Math.max(0, Number(activeUpg.progress || 0));
                 const target = Math.max(1, Number(activeUpg.target_count || 1));
-                const isReady = done >= target || activeUpg.status === 'ready';
+                const isExpired = Boolean(
+                    activeUpg.status !== 'ready' && (
+                        activeUpg.is_expired ||
+                        (activeUpg.expires_at && new Date(activeUpg.expires_at) <= Date.now())
+                    )
+                );
+                const isReady = activeUpg.status === 'ready' || (!isExpired && done >= target);
                 const pct = Math.min(100, Math.round((done / target) * 100));
                 const stepNum = activeUpg.step_level || 1;
                 topBadgeHtml = isReady
                     ? `<div class="upg-top-badge is-ready"><i class="fa-solid fa-bolt"></i> Улучшение готово</div>`
-                    : `<div class="upg-top-badge is-active"><i class="fa-solid fa-angles-up"></i> Апгрейд · Шаг ${stepNum}</div>`;
+                    : isExpired
+                        ? `<div class="upg-top-badge is-active" style="color:#ff453a;border-color:rgba(255,69,58,0.45);"><i class="fa-solid fa-clock"></i> Время вышло</div>`
+                        : `<div class="upg-top-badge is-active"><i class="fa-solid fa-angles-up"></i> Апгрейд · Шаг ${stepNum}</div>`;
                 buttonHtml = `<div class="upg-card-progress ${isReady ? 'is-ready' : ''}"><div class="upg-card-progress-row"><span class="upg-step-lbl">Шаг ${stepNum}</span><span class="upg-count-lbl">${Math.min(done, target)}/${target}</span></div><div class="upg-card-bar-track"><div class="upg-card-bar-fill" style="width:${pct}%;"></div></div></div><div class="case-buttons-container" style="display:flex;width:100%;align-items:center;justify-content:center;"><button class="action-btn rfl-upg-btn ${isReady ? 'is-ready' : ''}" onclick="openCaseUpgradeModal()"><i class="fa-solid ${isReady ? 'fa-bolt' : 'fa-angles-up'} rfl-upg-ico"></i><span class="rfl-free-col"><span class="rfl-free-top">Открыть</span><span class="rfl-free-main">Улучшение</span></span></button></div>`;
             } else {
                 if (ownedCount >= 1) {
@@ -3639,13 +3824,72 @@ topBadgeHtml = `<div style="position:relative;z-index:10;display:flex;flex-direc
         fragment.appendChild(el);
     });
 
+    const on = window.isSmartFilterActive;
+    const col = on ? '#34c759' : '#8e8e93';
+    const topControls = document.createElement('div');
+    topControls.style.cssText = 'grid-column:1/-1;display:flex;flex-direction:column;gap:6px;margin:0;';
+
+    const catsNavHtml = (renderedSections.length > 1 || (freeHdr && renderedSections.length === 1))
+        ? `<div id="shop-cat-nav" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;width:100%;">
+            ${renderedSections.map((s, idx) => {
+                const spanFull = renderedSections.length % 2 === 1 && idx === renderedSections.length - 1 ? 'grid-column:1/-1;' : '';
+                return `<button type="button" onclick="scrollToShopCategory('${s.id}')" style="${spanFull}padding:5px 8px;border-radius:8px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);color:#d4d4d8;font-size:8px;font-weight:800;text-transform:uppercase;letter-spacing:0.35px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;">${s.title}</button>`;
+            }).join('')}
+           </div>`
+        : '';
+
+    topControls.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
+            <div onclick="openCouponModal()" style="display:flex;align-items:center;gap:5px;cursor:pointer;">
+                <i class="fa-solid fa-ticket-simple" style="color:#ffd700;font-size:11px;filter:drop-shadow(0 0 5px rgba(255,215,0,0.4));"></i>
+                <span style="font-size:8px;font-weight:900;color:#fff;text-transform:uppercase;letter-spacing:0.5px;">Активировать купон</span>
+            </div>
+            <div id="smart-filter-btn" onclick="toggleSmartFilter()" style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                <div style="display:flex;align-items:center;gap:4px;">
+                    <i class="fa-solid fa-wallet" id="smart-filter-icon" style="color:${col};font-size:10px;transition:0.3s;"></i>
+                    <span id="smart-filter-text" style="font-size:8px;font-weight:800;color:${col};text-transform:uppercase;letter-spacing:0.5px;transition:0.3s;">Доступные кейсы</span>
+                </div>
+                <div id="smart-filter-switch" style="width:24px;height:14px;background:${on ? '#34c759' : 'rgba(255,255,255,0.1)'};border-radius:10px;position:relative;transition:0.3s;">
+                    <div class="switch-circle" style="width:10px;height:10px;background:${on ? '#fff' : '#8e8e93'};border-radius:50%;position:absolute;top:2px;left:${on ? '12px' : '2px'};transition:0.3s cubic-bezier(0.25,1,0.5,1);"></div>
+                </div>
+            </div>
+        </div>
+        ${catsNavHtml}
+    `;
+
+    container.appendChild(topControls);
     container.appendChild(fragment);
     container.querySelectorAll('.case-top-title').forEach(title => {
         let fs = 10;
         while (title.scrollWidth > title.offsetWidth && fs > 5) { fs -= 0.5; title.style.fontSize = fs + 'px'; }
     });
-    requestAnimationFrame(updateShopScrollHint); // <-- ДОБАВИТЬ
+    preloadIntroSounds(items);
+    requestAnimationFrame(updateShopScrollHint);
 }
+
+window.scrollToShopCategory = function(secId) {
+    const target = document.getElementById(secId);
+    if (!target) return;
+    window.Telegram?.WebApp?.HapticFeedback?.selectionChanged?.();
+
+    const scroller = document.getElementById('main-content');
+    if (scroller && scroller.scrollHeight > scroller.clientHeight + 10) {
+        const top = target.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 16;
+        scroller.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    } else {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    const titleEl = target.querySelector('.shop-cat-title');
+    if (titleEl) {
+        titleEl.style.color = '#fbbf24';
+        titleEl.style.textShadow = '0 0 12px rgba(251,191,36,0.55)';
+        setTimeout(() => {
+            titleEl.style.color = '#8e8e93';
+            titleEl.style.textShadow = 'none';
+        }, 1200);
+    }
+};
 
 window.toggleSmartFilter = () => {
     window.isSmartFilterActive = !window.isSmartFilterActive;
@@ -3840,32 +4084,176 @@ function initShopScrollHint() {
 // ================================================================
 // 14. ОТКРЫТИЕ КЕЙСА, ГАРАНТ И РУЛЕТКА
 // ================================================================
+window.openInlineTradeLinkModal = function() {
+    return new Promise((resolve) => {
+        document.getElementById('inline-trade-link-modal')?.remove();
+        lockAppScroll();
+
+        const overlay = document.createElement('div');
+        overlay.id = 'inline-trade-link-modal';
+        overlay.style.cssText = 'position:fixed;inset:0;background:rgba(4,4,7,0.88);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);z-index:2147483646;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;opacity:0;transition:opacity 0.2s ease;';
+
+        overlay.innerHTML = `<div style="width:92%;max-width:310px;text-align:center;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;">
+            <div style="font-size:28px;color:#fbbf24;margin-bottom:8px;filter:drop-shadow(0 0 12px rgba(251,191,36,0.45));">
+                <i class="fa-brands fa-steam"></i>
+            </div>
+            <div style="font-size:15px;font-weight:800;color:#fff;margin-bottom:5px;letter-spacing:-0.2px;">Steam Trade Ссылка</div>
+            <div style="font-size:11px;color:#e4e4e7;line-height:1.45;margin-bottom:14px;">Укажите ссылку для обмена. По ней мы сможем отправлять вам предметы.</div>
+
+            <input type="url" id="inline-trade-link-input" placeholder="https://steamcommunity.com/tradeoffer/new/..." autocomplete="off" spellcheck="false" style="width:100%;margin-bottom:6px;font-size:11px;padding:12px 10px;background:rgba(0,0,0,0.55);border:1px solid rgba(255,255,255,0.18);border-radius:10px;color:#fff;outline:none;font-family:monospace;box-sizing:border-box;transition:border-color 0.2s;">
+            <div id="inline-trade-link-err" style="display:none;font-size:10px;color:#ff453a;font-weight:600;margin-bottom:8px;line-height:1.3;"></div>
+
+            <div style="display:flex;justify-content:center;margin:6px 0 16px;">
+                <button type="button" id="inline-trade-steam-btn" style="background:rgba(102,192,244,0.1);border:1px solid rgba(102,192,244,0.3);color:#66c0f4;font-size:10px;font-weight:700;border-radius:7px;padding:6px 12px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;">
+                    <i class="fa-solid fa-arrow-up-right-from-square"></i> Узнать свою ссылку
+                </button>
+            </div>
+
+            <div style="display:flex;gap:8px;">
+                <button type="button" id="inline-trade-cancel-btn" style="flex:1;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.18);color:#fff;font-size:11px;font-weight:600;cursor:pointer;">Отмена</button>
+                <button type="button" id="inline-trade-save-btn" style="flex:1;padding:10px 12px;border-radius:10px;background:linear-gradient(135deg,rgba(139,92,246,0.62) 0%,rgba(109,40,217,0.48) 100%);border:1px solid rgba(216,180,254,0.58);box-shadow:0 4px 14px rgba(124,58,237,0.35);color:#fff;font-size:11px;font-weight:700;cursor:pointer;">Сохранить</button>
+            </div>
+        </div>`;
+
+        document.body.appendChild(overlay);
+        requestAnimationFrame(() => { overlay.style.opacity = '1'; });
+
+        const input = overlay.querySelector('#inline-trade-link-input');
+        const errEl = overlay.querySelector('#inline-trade-link-err');
+        const saveBtn = overlay.querySelector('#inline-trade-save-btn');
+        const cancelBtn = overlay.querySelector('#inline-trade-cancel-btn');
+        let resolved = false;
+
+        const close = (result) => {
+            if (resolved) return;
+            resolved = true;
+            overlay.style.opacity = '0';
+            setTimeout(() => {
+                overlay.remove();
+                unlockAppScroll();
+                resolve(result);
+            }, 200);
+        };
+
+        const showErr = (text) => {
+            input.style.borderColor = '#ff453a';
+            errEl.textContent = text;
+            errEl.style.display = 'block';
+            window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('error');
+        };
+
+        input.addEventListener('input', () => {
+            let val = input.value.trim();
+            if (val.includes('https://') && !val.startsWith('https://')) {
+                val = val.slice(val.indexOf('https://'));
+                input.value = val;
+            }
+            input.style.borderColor = 'rgba(255,255,255,0.18)';
+            errEl.style.display = 'none';
+        });
+
+        overlay.querySelector('#inline-trade-steam-btn').onclick = () => {
+            const url = 'https://steamcommunity.com/id/me/tradeoffers/privacy#trade_offer_access_url';
+            if (window.Telegram?.WebApp?.openLink) Telegram.WebApp.openLink(url);
+            else window.open(url, '_blank');
+        };
+
+        cancelBtn.onclick = () => close(false);
+        overlay.onclick = (e) => { if (e.target === overlay) close(false); };
+
+        saveBtn.onclick = async () => {
+            const val = input.value.trim();
+            if (!val.startsWith('https://steamcommunity.com/tradeoffer/new') || !val.includes('partner=') || !val.includes('token=')) {
+                return showErr('Неверный формат ссылки. Нужна ссылка с partner= и token=');
+            }
+
+            saveBtn.disabled = true;
+            cancelBtn.disabled = true;
+            saveBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+
+            try {
+                await makeApiRequest('/api/v1/user/trade_link/save', { trade_link: val }, 'POST', true);
+                window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('success');
+
+                if (userData) userData.trade_link = val;
+                const boot = AppCache.getBootstrap();
+                if (boot?.user) {
+                    boot.user.trade_link = val;
+                    AppCache.setJSON('cache_bootstrap', boot, 'session_bootstrap');
+                }
+
+                saveBtn.style.background = 'linear-gradient(135deg,#34c759,#16a34a)';
+                saveBtn.style.borderColor = 'rgba(74,222,128,0.6)';
+                saveBtn.innerHTML = '<i class="fa-solid fa-check"></i> Готово';
+                setTimeout(() => close(true), 450);
+            } catch (e) {
+                if (e.message === 'Security Block') {
+                    close(false);
+                    return;
+                }
+                showErr(e.message || 'Не удалось сохранить ссылку');
+                saveBtn.disabled = false;
+                cancelBtn.disabled = false;
+                saveBtn.textContent = 'Сохранить';
+            }
+        };
+    });
+};
+
 async function validateUserTradeLink() {
     if (userData?.trade_link?.includes('partner=') && userData.trade_link.includes('token=')) return true;
     const loader = document.getElementById('purchase-loader');
     if (loader) { loader.querySelector('.loader-text').innerText = 'Проверка страницы...'; loader.classList.add('active'); }
+    let tLink = '';
     try {
         const res = await makeApiRequest('/api/v1/user/me', {}, 'POST', true);
-        const tLink = res?.trade_link || '';
+        tLink = res?.trade_link || '';
         if (tLink && userData) userData.trade_link = tLink;
-        if (!tLink.includes('partner=') || !tLink.includes('token=')) {
-            if (window.Telegram?.WebApp?.showPopup) {
-                Telegram.WebApp.showPopup({ title: '❌ Нет трейд-ссылки', message: 'Зайдите в Профиль и привяжите Trade-ссылку Steam!', buttons: [{ id: 'ok', type: 'default', text: 'Понятно' }] });
-            } else {
-                customAlert('Зайдите в Профиль и привяжите Trade-ссылку Steam!');
-            }
-            return false;
-        }
-        return true;
     } catch {
         return false;
     } finally {
         loader?.classList.remove('active');
     }
+    if (!tLink.includes('partner=') || !tLink.includes('token=')) {
+        return await window.openInlineTradeLinkModal();
+    }
+    return true;
 }
 
 window.showGuaranteeInfo = () => {
     window.showTrustTooltip?.('Система Гаранта', `<div style="text-align:left;font-size:12px;color:#ccc;line-height:1.5;"><b style="color:#ffd700;">Что такое Гарант?</b><br>Каждое открытие кейса заполняет шкалу удачи. Когда шкала достигает максимума, система <b>гарантированно</b> выдает предмет, который стоит дороже самого кейса!<br><br><b style="color:#ff3b30;">Важно:</b><br>- Чем дороже кейс, тем больше открытий нужно для гаранта (от 5 до 10).<br>- Если Траст-фактор в красной зоне (ниже 30), гарант <b>отключается</b>.</div>`);
+};
+
+window.triggerAdminErrorTest = function(type) {
+    window.Telegram?.WebApp?.HapticFeedback?.selectionChanged?.();
+    switch (type) {
+        case 'bot_auth':
+            window.hasShownBotAuthWarning = false;
+            window.showBotAuthWarning();
+            break;
+        case 'trade_link':
+            window.openInlineTradeLinkModal?.();
+            break;
+        case 'activity_lock':
+            window.hasShownActivityWall = false;
+            window.showActivityWallModal(14, 50);
+            break;
+        case 'trust_limit':
+            window.showTrustLimitModal();
+            break;
+        case 'global_limit':
+            window.showBudgetLimitModal('Дневной бюджет открытий исчерпан. Попробуйте позже!');
+            break;
+        case 'dup_trade':
+            window.showSecurityBlock('Эта Трейд-ссылка уже используется другим игроком! Мы удалили её. Укажите правильную ссылку ниже.');
+            break;
+        case 'cooldown':
+            window.showCaseErrorModal('Слишком быстро', 'Подожди пару секунд перед следующим открытием.', '#fbbf24', 'fa-solid fa-hourglass-half');
+            break;
+        case 'generic':
+            window.showCaseErrorModal('Не удалось открыть кейс', 'Вы уже использовали этот код или лимит активаций исчерпан.', '#ff453a', 'fa-solid fa-ticket-simple');
+            break;
+    }
 };
 
 window.openCase = async function(id, price, name, imageUrl, currency = 'coins', skipUpgradeChoice = false) {
@@ -3937,6 +4325,19 @@ window.openCase = async function(id, price, name, imageUrl, currency = 'coins', 
     if (isGuaranteeActive) overlay.style.boxShadow = 'inset 0 0 60px rgba(0,0,0,0.8)';
     const premiumAnim = isGuaranteeActive ? `<style>@keyframes premiumPulseBtn{0%,100%{box-shadow:0 0 15px rgba(255,170,0,0.4);transform:scale(1)}50%{box-shadow:0 0 35px rgba(255,170,0,0.8);transform:scale(1.03)}}@keyframes goldShine{0%{background-position:-200% center}100%{background-position:200% center}}</style>` : '';
 
+    const adminErrRowHtml = userData?.is_admin ? `
+        <div style="margin-top:18px;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:3px 5px;font-size:8.5px;font-weight:600;color:#52525b;opacity:0.45;line-height:1.4;max-width:100%;">
+            <span style="text-transform:uppercase;letter-spacing:0.3px;">test:</span>
+            <span onclick="triggerAdminErrorTest('bot_auth')" style="cursor:pointer;">Бот</span><span style="opacity:0.4;">|</span>
+            <span onclick="triggerAdminErrorTest('trade_link')" style="cursor:pointer;">Трейд</span><span style="opacity:0.4;">|</span>
+            <span onclick="triggerAdminErrorTest('activity_lock')" style="cursor:pointer;">Актив</span><span style="opacity:0.4;">|</span>
+            <span onclick="triggerAdminErrorTest('trust_limit')" style="cursor:pointer;">Лимит</span><span style="opacity:0.4;">|</span>
+            <span onclick="triggerAdminErrorTest('global_limit')" style="cursor:pointer;">Бюджет</span><span style="opacity:0.4;">|</span>
+            <span onclick="triggerAdminErrorTest('dup_trade')" style="cursor:pointer;">Дубль</span><span style="opacity:0.4;">|</span>
+            <span onclick="triggerAdminErrorTest('cooldown')" style="cursor:pointer;">429</span><span style="opacity:0.4;">|</span>
+            <span onclick="triggerAdminErrorTest('generic')" style="cursor:pointer;">Купон</span>
+        </div>` : '';
+
     overlay.innerHTML = `${premiumAnim}<div style="width:100%;max-width:320px;display:flex;flex-direction:column;align-items:center;text-align:center;padding:20px;box-sizing:border-box;">
         <img src="${imageUrl}" style="width:140px;height:140px;object-fit:contain;margin-bottom:16px;filter:drop-shadow(0 10px 20px rgba(0,0,0,0.6));">
         <div style="font-size:20px;font-weight:900;text-transform:uppercase;margin-bottom:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;${isGuaranteeActive ? 'background:linear-gradient(to right,#FFD700,#ffaa00,#FFD700);background-size:200% auto;color:transparent;-webkit-background-clip:text;animation:goldShine 3s linear infinite;' : 'color:#fff;'}">${escapeHTML(cleanName)}</div>
@@ -3945,6 +4346,7 @@ window.openCase = async function(id, price, name, imageUrl, currency = 'coins', 
             <button id="case-cancel-btn" style="flex:1;background:rgba(255,255,255,0.08);color:#fff;border:1px solid rgba(255,255,255,0.15);border-radius:14px;padding:14px;font-size:13px;font-weight:800;cursor:pointer;text-transform:uppercase;">Отмена</button>
             <button id="case-confirm-btn" ${needsTimer ? 'disabled' : ''} style="flex:1;background:${needsTimer ? '#3a3a3c' : (isGuaranteeActive ? 'linear-gradient(to bottom,#ffdb4d,#ff9500)' : '#ffcc00')};color:${needsTimer ? '#888' : '#000'};border:none;border-radius:14px;padding:14px;font-size:13px;font-weight:900;cursor:${needsTimer ? 'not-allowed' : 'pointer'};text-transform:uppercase;display:flex;justify-content:center;align-items:center;gap:6px;${isGuaranteeActive && !needsTimer ? 'animation:premiumPulseBtn 2.5s infinite;' : ''}">${isGuaranteeActive && !needsTimer ? '<i class="fa-solid fa-crown" style="font-size:15px;"></i> ' : ''}ОТКРЫТЬ ${needsTimer ? '<span id="case-timer-span" style="background:rgba(0,0,0,0.3);padding:2px 6px;border-radius:6px;font-size:10px;color:#fff;">3</span>' : ''}</button>
         </div>
+        ${adminErrRowHtml}
     </div>`;
     document.body.appendChild(overlay);
     requestAnimationFrame(() => { overlay.style.opacity = '1'; });
@@ -3965,11 +4367,20 @@ window.openCase = async function(id, price, name, imageUrl, currency = 'coins', 
         }, 1000);
     }
 
-    const closeDialog = () => { if (timerInt) clearInterval(timerInt); overlay.style.opacity = '0'; setTimeout(() => overlay.remove(), 300); };
+    const closeDialog = () => {
+        if (timerInt) clearInterval(timerInt);
+        if (confirmBtn) confirmBtn.disabled = true;
+        overlay.style.pointerEvents = 'none';
+        overlay.style.opacity = '0';
+        setTimeout(() => overlay.remove(), 300);
+    };
     overlay.querySelector('#case-cancel-btn').onclick = closeDialog;
 
     confirmBtn.onclick = async () => {
+        if (window._caseOpenLock) return;
+        window._caseOpenLock = true;
         closeDialog();
+
         const loader = document.getElementById('purchase-loader');
         if (loader) { loader.querySelector('.loader-text').innerText = 'Крутим барабан...'; loader.classList.add('active'); }
 
@@ -3977,7 +4388,11 @@ window.openCase = async function(id, price, name, imageUrl, currency = 'coins', 
             const balEl = currency === 'coins' ? document.getElementById('user-balance') : document.getElementById('ticketStats');
             if (balEl) {
                 const curBal = parseFloat(balEl.textContent.replace(/[\s\u202f\u00a0]/g, '').replace(',', '.')) || 0;
-                if (curBal < displayPrice) { loader?.classList.remove('active'); return customAlert(`Недостаточно средств! Цена для вас: ${displayPrice}`); }
+                if (curBal < displayPrice) {
+                    window._caseOpenLock = false;
+                    loader?.classList.remove('active');
+                    return customAlert(`Недостаточно средств! Цена для вас: ${displayPrice}`);
+                }
                 const nextBal = curBal - displayPrice;
                 balEl.textContent = nextBal % 1 === 0 ? nextBal.toLocaleString('ru-RU') : nextBal.toFixed(2).replace('.', ',');
             }
@@ -3988,7 +4403,7 @@ window.openCase = async function(id, price, name, imageUrl, currency = 'coins', 
             if (activeCoupon) buyPayload.coupon_code = activeCoupon;
 
             const [contentsResp, resData] = await Promise.all([
-                makeApiRequest(`/api/v1/shop/case_contents?case_name=${encodeURIComponent(name)}`, {}, 'GET', true),
+                makeApiRequest(`/api/v1/shop/case_contents?case_name=${encodeURIComponent(name)}`, {}, 'GET', true).catch(() => []),
                 makeApiRequest('/api/v1/shop/buy', buyPayload, 'POST', true)
             ]);
 
@@ -4030,14 +4445,16 @@ window.openCase = async function(id, price, name, imageUrl, currency = 'coins', 
         } catch (err) {
             if (typeof checkBalance === 'function') checkBalance(true, true);
             const locks = ['Activity Lock', 'Trust Lock', 'Global Lock', 'Security Block', 'USER_BANNED', 'Bot Auth Required'];
-            if (isFreeOpen && !locks.includes(err.message)) {
-                window.activeFreeCases = window.activeFreeCases.filter(n =>
-                    typeof n === 'object' ? n.code !== activeCoupon : (typeof n === 'string' ? n.toLowerCase() !== name.toLowerCase() : true)
-                );
-                AppCache.remove('active_coupon_data');
-                if (window.currentCategoryId && itemsCache[window.currentCategoryId]) renderItems(itemsCache[window.currentCategoryId]);
+            if (!locks.includes(err.message)) {
+                if (err.message === 'Cooldown active') {
+                    window.showCaseErrorModal('Слишком быстро', 'Подожди пару секунд перед следующим открытием.', '#fbbf24', 'fa-solid fa-hourglass-half');
+                } else {
+                    window.showCaseErrorModal('Не удалось открыть кейс', err.message, '#ff453a', 'fa-solid fa-circle-exclamation');
+                }
+                if (isFreeOpen) syncMyPromos();
             }
         } finally {
+            window._caseOpenLock = false;
             loader?.classList.remove('active');
         }
     };
@@ -4299,71 +4716,248 @@ function playIntroHaptics() {
     return () => timers.forEach(clearTimeout);
 }
 
-function startIntroAudio(rawUrl) {
+const _introAudioRawCache = new Map();
+const _introAudioBufCache = new Map();
+
+function normalizeIntroSoundUrl(rawUrl) {
     let url = String(rawUrl || '').trim();
-    if (!url) return null;
+    if (!url) return '';
     if (!url.startsWith('/') && !/^https?:\/\//i.test(url)) url = '/sounds/' + url;
+    return url;
+}
+
+function fetchIntroAudioRaw(url) {
+    if (!url) return Promise.resolve(null);
+    if (_introAudioRawCache.has(url)) return _introAudioRawCache.get(url);
+    const p = fetch(url, { cache: 'force-cache' })
+        .then(r => (r.ok ? r.arrayBuffer() : null))
+        .catch(() => null);
+    _introAudioRawCache.set(url, p);
+    return p;
+}
+
+function preloadIntroSounds(items) {
+    const urls = new Set();
+    const def = normalizeIntroSoundUrl(DEFAULT_INTRO_SOUND);
+    if (def) urls.add(def);
+    (items || []).forEach(it => {
+        const u = normalizeIntroSoundUrl(it?.ui_intro?.sound_url);
+        if (u) urls.add(u);
+    });
+    urls.forEach(u => fetchIntroAudioRaw(u));
+}
+
+function extractCaseGlowRgb(imgUrl, onReady) {
+    const fallback = { main: '185, 132, 32', deep: '105, 68, 22' };
+    if (!imgUrl) return onReady(fallback);
+    if (_caseGlowCache.has(imgUrl)) return onReady(_caseGlowCache.get(imgUrl));
+
+    const hslToRgbStr = (h, s, l) => {
+        const c = (1 - Math.abs(2 * l - 1)) * s;
+        const x = c * (1 - Math.abs(((h * 6) % 2) - 1));
+        const m = l - c / 2;
+        let r = 0, g = 0, b = 0;
+        const sec = Math.floor(h * 6) % 6;
+        if (sec === 0) [r, g, b] = [c, x, 0];
+        else if (sec === 1) [r, g, b] = [x, c, 0];
+        else if (sec === 2) [r, g, b] = [0, c, x];
+        else if (sec === 3) [r, g, b] = [0, x, c];
+        else if (sec === 4) [r, g, b] = [x, 0, c];
+        else [r, g, b] = [c, 0, x];
+        return `${Math.round((r + m) * 255)}, ${Math.round((g + m) * 255)}, ${Math.round((b + m) * 255)}`;
+    };
+
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+        try {
+            const canvas = document.createElement('canvas');
+            canvas.width = 24;
+            canvas.height = 24;
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+            ctx.drawImage(img, 0, 0, 24, 24);
+            const data = ctx.getImageData(0, 0, 24, 24).data;
+
+            let rSum = 0, gSum = 0, bSum = 0, wSum = 0;
+            for (let i = 0; i < data.length; i += 4) {
+                if (data[i + 3] < 120) continue;
+                const r = data[i], g = data[i + 1], b = data[i + 2];
+                const max = Math.max(r, g, b), min = Math.min(r, g, b);
+                if (max < 35) continue;
+                const lum = r * 0.299 + g * 0.587 + b * 0.114;
+                const sat = (max - min) / max;
+                if (lum > 220 || sat < 0.18) continue;
+                const w = sat * sat * (1 - Math.abs(lum - 130) / 145);
+                if (w <= 0) continue;
+                rSum += r * w; gSum += g * w; bSum += b * w; wSum += w;
+            }
+
+            if (wSum <= 0) {
+                _caseGlowCache.set(imgUrl, fallback);
+                return onReady(fallback);
+            }
+
+            const rn = (rSum / wSum) / 255;
+            const gn = (gSum / wSum) / 255;
+            const bn = (bSum / wSum) / 255;
+            const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
+            const d = max - min;
+            let h = 0;
+            if (d > 0) {
+                if (max === rn) h = ((gn - bn) / d + (gn < bn ? 6 : 0)) / 6;
+                else if (max === gn) h = ((bn - rn) / d + 2) / 6;
+                else h = ((rn - gn) / d + 4) / 6;
+            }
+            const lRaw = (max + min) / 2;
+            const sRaw = d === 0 ? 0 : d / (1 - Math.abs(2 * lRaw - 1));
+
+            const s = Math.min(0.76, Math.max(0.42, sRaw));
+            const lMain = Math.min(0.42, Math.max(0.28, lRaw * 0.72));
+            const lDeep = lMain * 0.62;
+
+            const res = { main: hslToRgbStr(h, s, lMain), deep: hslToRgbStr(h, s * 0.9, lDeep) };
+            _caseGlowCache.set(imgUrl, res);
+            onReady(res);
+        } catch {
+            _caseGlowCache.set(imgUrl, fallback);
+            onReady(fallback);
+        }
+    };
+    img.onerror = () => onReady(fallback);
+    img.src = imgUrl;
+}
+
+function startIntroAudio(rawUrl) {
+    const url = normalizeIntroSoundUrl(rawUrl);
+    if (!url) return null;
 
     if (window._activeIntroAudioStop) {
         try { window._activeIntroAudioStop(true); } catch {}
     }
-
-    const audio = new Audio(url);
-    audio.loop = true;
-    audio.preload = 'auto';
-    audio.playsInline = true;
 
     let muted = false;
     let stopped = false;
     let fadeTimer = null;
     let gainNode = null;
     let sourceNode = null;
+    let fallbackAudio = null;
+    let unlockHandler = null;
 
-    if (url.startsWith('/')) {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    let ctx = null;
+    if (AudioCtx) {
         try {
-            const AudioCtx = window.AudioContext || window.webkitAudioContext;
-            if (AudioCtx) {
-                if (!window._introAudioCtx || window._introAudioCtx.state === 'closed') {
-                    window._introAudioCtx = new AudioCtx();
-                }
-                const ctx = window._introAudioCtx;
-                if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-                sourceNode = ctx.createMediaElementSource(audio);
-                gainNode = ctx.createGain();
-                gainNode.gain.setValueAtTime(0.001, ctx.currentTime);
-                sourceNode.connect(gainNode);
-                gainNode.connect(ctx.destination);
-                gainNode.gain.linearRampToValueAtTime(INTRO_AUDIO_VOLUME, ctx.currentTime + 1.2);
+            if (!window._introAudioCtx || window._introAudioCtx.state === 'closed') {
+                window._introAudioCtx = new AudioCtx();
             }
+            ctx = window._introAudioCtx;
+            if (ctx.state === 'suspended') ctx.resume().catch(() => {});
         } catch {
-            gainNode = null;
-            sourceNode = null;
+            ctx = null;
         }
     }
 
-    if (!gainNode) {
-        audio.volume = 0.01;
-        let step = 0;
-        fadeTimer = setInterval(() => {
-            if (stopped || muted) return;
-            step++;
-            audio.volume = Math.min(INTRO_AUDIO_VOLUME, (INTRO_AUDIO_VOLUME / 12) * step);
-            if (step >= 12) { clearInterval(fadeTimer); fadeTimer = null; }
-        }, 100);
-    }
+    const bindUnlockRetry = (fn) => {
+        if (unlockHandler || stopped) return;
+        unlockHandler = () => {
+            if (unlockHandler) {
+                document.removeEventListener('pointerdown', unlockHandler, true);
+                document.removeEventListener('touchstart', unlockHandler, true);
+                unlockHandler = null;
+            }
+            if (!stopped) fn();
+        };
+        document.addEventListener('pointerdown', unlockHandler, { once: true, capture: true });
+        document.addEventListener('touchstart', unlockHandler, { once: true, capture: true });
+    };
 
-    audio.play().catch(() => {});
+    const startFallbackAudio = () => {
+        if (stopped) return;
+        const audio = new Audio(url);
+        audio.loop = true;
+        audio.preload = 'auto';
+        audio.playsInline = true;
+        audio.muted = muted;
+        audio.volume = muted ? 0 : 0.01;
+        fallbackAudio = audio;
+
+        const runFade = () => {
+            if (fadeTimer || stopped || muted) return;
+            let step = 0;
+            fadeTimer = setInterval(() => {
+                if (stopped || muted) { clearInterval(fadeTimer); fadeTimer = null; return; }
+                step++;
+                try { audio.volume = Math.min(INTRO_AUDIO_VOLUME, (INTRO_AUDIO_VOLUME / 10) * step); } catch {}
+                if (step >= 10) { clearInterval(fadeTimer); fadeTimer = null; }
+            }, 80);
+        };
+
+        const tryPlay = () => {
+            if (stopped) return;
+            const p = audio.play();
+            if (p && typeof p.then === 'function') {
+                p.then(runFade).catch(() => bindUnlockRetry(tryPlay));
+            } else {
+                runFade();
+            }
+        };
+        tryPlay();
+    };
+
+    const playBuffer = (buf) => {
+        if (stopped || !ctx) return;
+        if (ctx.state === 'suspended') {
+            ctx.resume().catch(() => bindUnlockRetry(() => ctx.resume().catch(() => {})));
+        }
+        try {
+            sourceNode = ctx.createBufferSource();
+            sourceNode.buffer = buf;
+            sourceNode.loop = true;
+            gainNode = ctx.createGain();
+            const now = ctx.currentTime;
+            gainNode.gain.setValueAtTime(0.0001, now);
+            sourceNode.connect(gainNode);
+            gainNode.connect(ctx.destination);
+            sourceNode.start(0);
+            if (!muted) {
+                gainNode.gain.linearRampToValueAtTime(INTRO_AUDIO_VOLUME, now + 0.9);
+            }
+        } catch {
+            sourceNode = null;
+            gainNode = null;
+            startFallbackAudio();
+        }
+    };
+
+    if (ctx && _introAudioBufCache.has(url)) {
+        playBuffer(_introAudioBufCache.get(url));
+    } else if (ctx) {
+        (async () => {
+            try {
+                const raw = await fetchIntroAudioRaw(url);
+                if (stopped) return;
+                if (!raw) return startFallbackAudio();
+                const buf = await ctx.decodeAudioData(raw.slice(0));
+                _introAudioBufCache.set(url, buf);
+                if (!stopped) playBuffer(buf);
+            } catch {
+                if (!stopped) startFallbackAudio();
+            }
+        })();
+    } else {
+        startFallbackAudio();
+    }
 
     const setMuted = (nextMuted) => {
         muted = Boolean(nextMuted);
-        if (gainNode && window._introAudioCtx) {
-            const now = window._introAudioCtx.currentTime;
+        if (gainNode && ctx) {
+            const now = ctx.currentTime;
             gainNode.gain.cancelScheduledValues(now);
-            gainNode.gain.setValueAtTime(gainNode.gain.value, now);
+            gainNode.gain.setValueAtTime(Math.max(0.0001, gainNode.gain.value), now);
             gainNode.gain.linearRampToValueAtTime(muted ? 0.0001 : INTRO_AUDIO_VOLUME, now + 0.15);
-        } else {
-            audio.muted = muted;
-            if (!muted) audio.volume = INTRO_AUDIO_VOLUME;
+        } else if (fallbackAudio) {
+            fallbackAudio.muted = muted;
+            if (!muted) { try { fallbackAudio.volume = INTRO_AUDIO_VOLUME; } catch {} }
         }
         return muted;
     };
@@ -4372,11 +4966,27 @@ function startIntroAudio(rawUrl) {
         if (stopped) return;
         stopped = true;
         if (fadeTimer) { clearInterval(fadeTimer); fadeTimer = null; }
+        if (unlockHandler) {
+            document.removeEventListener('pointerdown', unlockHandler, true);
+            document.removeEventListener('touchstart', unlockHandler, true);
+            unlockHandler = null;
+        }
         if (window._activeIntroAudioStop === stop) window._activeIntroAudioStop = null;
 
         const finalize = () => {
-            try { audio.pause(); audio.currentTime = 0; } catch {}
-            try { sourceNode?.disconnect(); gainNode?.disconnect(); } catch {}
+            if (sourceNode) {
+                try { sourceNode.stop(); } catch {}
+                try { sourceNode.disconnect(); } catch {}
+                sourceNode = null;
+            }
+            if (gainNode) {
+                try { gainNode.disconnect(); } catch {}
+                gainNode = null;
+            }
+            if (fallbackAudio) {
+                try { fallbackAudio.pause(); fallbackAudio.currentTime = 0; } catch {}
+                fallbackAudio = null;
+            }
         };
 
         if (immediate || muted) {
@@ -4384,20 +4994,22 @@ function startIntroAudio(rawUrl) {
             return;
         }
 
-        if (gainNode && window._introAudioCtx) {
-            const now = window._introAudioCtx.currentTime;
+        if (gainNode && ctx) {
+            const now = ctx.currentTime;
             gainNode.gain.cancelScheduledValues(now);
-            gainNode.gain.setValueAtTime(gainNode.gain.value, now);
-            gainNode.gain.linearRampToValueAtTime(0.0001, now + 0.25);
-            setTimeout(finalize, 270);
-        } else {
-            const startVol = audio.volume;
+            gainNode.gain.setValueAtTime(Math.max(0.0001, gainNode.gain.value), now);
+            gainNode.gain.linearRampToValueAtTime(0.0001, now + 0.22);
+            setTimeout(finalize, 240);
+        } else if (fallbackAudio) {
+            const startVol = fallbackAudio.volume || INTRO_AUDIO_VOLUME;
             let s = 0;
             const t = setInterval(() => {
                 s++;
-                audio.volume = Math.max(0, startVol * (1 - s / 5));
+                try { if (fallbackAudio) fallbackAudio.volume = Math.max(0, startVol * (1 - s / 5)); } catch {}
                 if (s >= 5) { clearInterval(t); finalize(); }
-            }, 45);
+            }, 40);
+        } else {
+            finalize();
         }
     };
 
@@ -4471,12 +5083,13 @@ window.openCaseIntroModal = function(caseName, casePriceCoins, forceOpen = false
         @keyframes ciFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
         @keyframes ciAuraPulse{0%,100%{opacity:0.48;transform:translate(-50%,-50%) scale(0.95)}50%{opacity:0.82;transform:translate(-50%,-50%) scale(1.08)}}
         @keyframes ciFadeUp{0%{opacity:0;transform:translateY(18px)}100%{opacity:1;transform:translateY(0)}}
-        .ci-overlay{position:fixed;inset:0;z-index:2147483645;display:flex;align-items:center;justify-content:center;padding:calc(18px + max(env(safe-area-inset-top,0px),var(--tg-safe-area-inset-top,0px)) + var(--tg-content-safe-area-inset-top,0px)) 18px calc(18px + env(safe-area-inset-bottom,0px));box-sizing:border-box;background:radial-gradient(circle at 50% 24%,rgba(251,191,36,0.14) 0%,rgba(12,12,18,0.92) 52%,rgba(4,4,7,0.97) 100%);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);animation:ciBgIn 0.55s ease-out forwards;transition:opacity 0.25s ease;}
+        .ci-overlay{position:fixed;inset:0;z-index:2147483645;display:flex;align-items:center;justify-content:center;padding:calc(18px + max(env(safe-area-inset-top,0px),var(--tg-safe-area-inset-top,0px)) + var(--tg-content-safe-area-inset-top,0px)) 18px calc(18px + env(safe-area-inset-bottom,0px));box-sizing:border-box;background:rgba(6,6,10,0.94);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);overflow:hidden;animation:ciBgIn 0.55s ease-out forwards;transition:opacity 0.25s ease;}
+        .ci-bg-glow{position:absolute;top:24%;left:50%;width:340px;height:340px;transform:translate(-50%,-50%);object-fit:contain;filter:blur(75px) saturate(1.9) brightness(0.42);opacity:0.75;pointer-events:none;z-index:0;}
         .ci-overlay.is-closing{opacity:0;}
         .ci-overlay.is-closing .ci-box{transform:scale(0.95) translateY(8px);opacity:0;transition:all 0.22s ease;}
-        .ci-box{width:100%;max-width:340px;max-height:100%;display:flex;flex-direction:column;align-items:center;text-align:center;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;}
+        .ci-box{position:relative;z-index:2;width:100%;max-width:340px;max-height:100%;display:flex;flex-direction:column;align-items:center;text-align:center;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;}
         .ci-hero{position:relative;display:flex;align-items:center;justify-content:center;margin-bottom:6px;flex-shrink:0;}
-        .ci-aura{position:absolute;top:52%;left:50%;width:190px;height:190px;border-radius:50%;background:radial-gradient(circle,rgba(251,191,36,0.34) 0%,rgba(168,85,247,0.16) 45%,transparent 72%);filter:blur(20px);pointer-events:none;animation:ciAuraPulse 4.6s ease-in-out infinite;}
+        .ci-aura-img{position:absolute;top:52%;left:50%;width:190px;height:190px;object-fit:contain;filter:blur(36px) saturate(2) brightness(0.55);opacity:0.65;pointer-events:none;animation:ciAuraPulse 4.6s ease-in-out infinite;}
         .ci-img{position:relative;z-index:2;width:clamp(170px,52vw,220px);height:clamp(170px,52vw,220px);max-height:30vh;object-fit:contain;filter:drop-shadow(0 16px 28px rgba(0,0,0,0.78));opacity:0;animation:ciHeroIn 1.15s cubic-bezier(0.16,1,0.3,1) 0.08s forwards,ciFloat 4.8s ease-in-out 1.25s infinite;}
         .ci-kicker{font-size:9px;font-weight:800;letter-spacing:1.3px;text-transform:uppercase;color:#fbbf24;background:rgba(251,191,36,0.09);border:1px solid rgba(251,191,36,0.26);padding:3px 10px;border-radius:999px;margin-bottom:6px;flex-shrink:0;opacity:0;animation:ciFadeUp 0.72s cubic-bezier(0.16,1,0.3,1) 0.32s forwards;}
         .ci-title{font-size:20px;font-weight:900;letter-spacing:-0.2px;margin:0 0 12px;line-height:1.15;flex-shrink:0;background:linear-gradient(180deg,#ffffff 0%,#d4d4d8 100%);-webkit-background-clip:text;color:transparent;opacity:0;animation:ciFadeUp 0.78s cubic-bezier(0.16,1,0.3,1) 0.48s forwards;}
@@ -4495,10 +5108,24 @@ window.openCaseIntroModal = function(caseName, casePriceCoins, forceOpen = false
         .ci-close-btn{background:transparent;border:none;color:#71717a;font-size:10.5px;font-weight:600;padding:6px 14px;margin-top:2px;cursor:pointer;flex-shrink:0;opacity:0;animation:ciFadeUp 0.75s ease 1.1s forwards;}
         .ci-mute-btn{position:fixed;top:calc(max(env(safe-area-inset-top,0px),var(--tg-safe-area-inset-top,0px)) + var(--tg-content-safe-area-inset-top,0px) + 72px);right:16px;z-index:10;width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,0.09);border:1px solid rgba(255,255,255,0.18);color:#e4e4e7;font-size:13px;display:flex;align-items:center;justify-content:center;cursor:pointer;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);transition:transform 0.15s,color 0.15s;opacity:0;animation:ciFadeUp 0.6s ease 0.4s forwards;}
         .ci-mute-btn:active{transform:scale(0.9);}
+        body.desktop-mode .ci-box{max-width:94%;}
+        body.desktop-mode .ci-img{width:205px;height:205px;max-height:28vh;}
+        body.desktop-mode .ci-aura-img{width:215px;height:215px;}
+        body.desktop-mode .ci-title{font-size:18px;margin-bottom:8px;}
+        body.desktop-mode .ci-text-card{max-height:42vh;padding:14px 16px;font-size:12.5px;line-height:1.52;}
+        @media (min-width: 768px){
+            .ci-box{max-width:480px;}
+            .ci-img{width:240px;height:240px;max-height:32vh;}
+            .ci-aura-img{width:250px;height:250px;}
+            .ci-title{font-size:20px;margin-bottom:10px;}
+            .ci-text-card{max-height:44vh;padding:16px 18px;font-size:13px;line-height:1.55;}
+            .ci-link-pill,.ci-continue-pill{padding:9px 18px;font-size:11.5px;}
+        }
     </style>
+    ${caseImg ? `<img src="${escapeHTML(caseImg)}" class="ci-bg-glow" alt="">` : ''}
     ${audioPlayer ? '<button type="button" id="ci-mute-btn" class="ci-mute-btn" title="Звук"><i class="fa-solid fa-volume-low"></i></button>' : ''}
     <div class="ci-box">
-        ${caseImg ? `<div class="ci-hero"><div class="ci-aura"></div><img src="${escapeHTML(caseImg)}" class="ci-img" alt=""></div>` : ''}
+        ${caseImg ? `<div class="ci-hero"><img src="${escapeHTML(caseImg)}" class="ci-aura-img" alt=""><img src="${escapeHTML(caseImg)}" class="ci-img" alt=""></div>` : ''}
         ${showKicker ? `<div class="ci-kicker">${escapeHTML(cleanName)}</div>` : ''}
         <div class="ci-title">${escapeHTML(titleText)}</div>
         <div class="ci-text-card" id="ci-text-card">${formattedBody}</div>
@@ -4879,6 +5506,198 @@ window.pasteCoupon = async () => {
     }
 };
 
+function resolveCouponCaseMeta(caseName) {
+    const target = String(caseName || '').trim().toLowerCase();
+    if (!target) return null;
+    const sources = [
+        ...(itemsCache[window.currentCategoryId || 2716312] || []),
+        ...(itemsCache[2716312] || []),
+        ...Object.values(AppCache.getShopAll()).flat()
+    ];
+    return sources.find(it => String(it?.name || '').trim().toLowerCase() === target) || null;
+}
+
+window.openCouponActivatedModal = async function({ code = '', caseName = '', message = '', bypassLock = false }) {
+    document.getElementById('coupon-activated-modal')?.remove();
+    lockAppScroll();
+
+    const isCaseCoupon = Boolean(String(caseName || '').trim());
+    let caseMeta = isCaseCoupon ? resolveCouponCaseMeta(caseName) : null;
+
+    // Если кейс секретный или витрина ещё не загружалась — дотягиваем список товаров
+    if (isCaseCoupon && !caseMeta) {
+        try {
+            const goods = await makeApiRequest('/api/v1/shop/goods?category_id=2716312', {}, 'GET', true);
+            if (Array.isArray(goods) && goods.length) {
+                itemsCache[2716312] = goods;
+                AppCache.setShopCategory(2716312, goods);
+                caseMeta = resolveCouponCaseMeta(caseName);
+            }
+        } catch {}
+    }
+
+    // Допроверяем bypass_lock из синхронизированных купонов, если check_code его не вернул
+    let effectiveBypass = Boolean(bypassLock);
+    if (isCaseCoupon && !effectiveBypass) {
+        const syncedCoupons = getAvailableCouponsForCase(caseName);
+        effectiveBypass = syncedCoupons.some(c => typeof c === 'object' && c.bypass_lock === true);
+    }
+
+    const cleanName = isCaseCoupon
+        ? String(caseName).replace(/^(Кейс|Case)\s*\|\s*/i, '').trim()
+        : 'Бонус начислен';
+    const caseImg = isCaseCoupon
+        ? (caseMeta?.replaced_image_url || caseMeta?.image_url || '')
+        : '';
+
+    // Предзагружаем картинку до старта анимации вылета
+    if (caseImg) {
+        await preloadImages([caseImg], { timeoutMs: 2500, perImageTimeoutMs: 2500 });
+    }
+
+    const cancelHaptics = typeof playIntroHaptics === 'function' ? playIntroHaptics() : () => {};
+
+    const safeCode = escapeHTML(String(code || '').toUpperCase());
+    const safeTitle = escapeHTML(cleanName);
+    const safeMsg = escapeHTML(
+        message || (isCaseCoupon ? 'Бесплатное открытие кейса уже доступно в магазине.' : 'Купон успешно активирован!')
+    ).replace(/\n/g, '<br>');
+    const safeImg = escapeHTML(caseImg);
+
+    const heroHtml = isCaseCoupon
+        ? (caseImg
+            ? `<div class="ca-hero"><img src="${safeImg}" class="ca-aura-img" alt=""><img src="${safeImg}" class="ca-img" alt="${safeTitle}"></div>`
+            : `<div class="ca-hero"><div class="ca-icon-aura"></div><div class="ca-icon-hero"><i class="fa-solid fa-box-open"></i></div></div>`)
+        : `<div class="ca-hero"><div class="ca-icon-aura is-msg"></div><div class="ca-icon-hero is-msg"><i class="fa-solid fa-comments"></i></div></div>`;
+
+    const bgGlowHtml = caseImg
+        ? `<img src="${safeImg}" class="ca-bg-glow" alt="">`
+        : `<div class="ca-bg-glow-fallback ${isCaseCoupon ? '' : 'is-msg'}"></div>`;
+
+    let actionsHtml = '';
+    if (isCaseCoupon) {
+        actionsHtml = `
+            <button type="button" id="ca-primary-btn" class="ca-primary-btn">
+                <i class="fa-solid fa-bolt"></i> ${caseMeta ? 'Открыть кейс' : 'Перейти к кейсам'}
+            </button>
+            ${caseMeta ? '<button type="button" id="ca-drop-btn" class="ca-secondary-btn"><i class="fa-solid fa-eye"></i> Посмотреть дроп</button>' : ''}
+        `;
+    } else {
+        actionsHtml = `
+            <button type="button" id="ca-primary-btn" class="ca-primary-btn is-msg">
+                <i class="fa-solid fa-check"></i> Отлично
+            </button>
+        `;
+    }
+
+    const overlay = document.createElement('div');
+    overlay.id = 'coupon-activated-modal';
+    overlay.className = 'ca-overlay';
+    overlay.innerHTML = `<style>
+        @keyframes caBgIn{0%{opacity:0}100%{opacity:1}}
+        @keyframes caHeroIn{0%{opacity:0;transform:scale(0.68) translateY(30px);filter:blur(12px)}100%{opacity:1;transform:scale(1) translateY(0);filter:blur(0)}}
+        @keyframes caFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+        @keyframes caAuraPulse{0%,100%{opacity:0.48;transform:translate(-50%,-50%) scale(0.95)}50%{opacity:0.82;transform:translate(-50%,-50%) scale(1.08)}}
+        @keyframes caFadeUp{0%{opacity:0;transform:translateY(18px)}100%{opacity:1;transform:translateY(0)}}
+        .ca-overlay{position:fixed;inset:0;z-index:2147483645;display:flex;align-items:center;justify-content:center;padding:calc(18px + max(env(safe-area-inset-top,0px),var(--tg-safe-area-inset-top,0px)) + var(--tg-content-safe-area-inset-top,0px)) 18px calc(18px + env(safe-area-inset-bottom,0px));box-sizing:border-box;background:rgba(6,6,10,0.94);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);overflow:hidden;animation:caBgIn 0.55s ease-out forwards;transition:opacity 0.25s ease;}
+        .ca-overlay.is-closing{opacity:0;}
+        .ca-overlay.is-closing .ca-box{transform:scale(0.95) translateY(8px);opacity:0;transition:all 0.22s ease;}
+        .ca-bg-glow{position:absolute;top:24%;left:50%;width:340px;height:340px;transform:translate(-50%,-50%);object-fit:contain;filter:blur(75px) saturate(1.9) brightness(0.42);opacity:0.75;pointer-events:none;z-index:0;}
+        .ca-bg-glow-fallback{position:absolute;top:24%;left:50%;width:280px;height:280px;border-radius:50%;transform:translate(-50%,-50%);background:radial-gradient(circle,rgba(251,191,36,0.38) 0%,rgba(168,85,247,0.16) 55%,transparent 75%);filter:blur(48px);pointer-events:none;z-index:0;}
+        .ca-bg-glow-fallback.is-msg{background:radial-gradient(circle,rgba(56,189,248,0.38) 0%,rgba(145,70,255,0.18) 55%,transparent 75%);}
+        .ca-box{position:relative;z-index:2;width:100%;max-width:340px;max-height:100%;display:flex;flex-direction:column;align-items:center;text-align:center;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;}
+        .ca-hero{position:relative;display:flex;align-items:center;justify-content:center;margin-bottom:8px;flex-shrink:0;}
+        .ca-aura-img{position:absolute;top:52%;left:50%;width:190px;height:190px;object-fit:contain;filter:blur(36px) saturate(2) brightness(0.55);opacity:0.65;pointer-events:none;animation:caAuraPulse 4.6s ease-in-out infinite;}
+        .ca-img{position:relative;z-index:2;width:clamp(170px,52vw,220px);height:clamp(170px,52vw,220px);max-height:30vh;object-fit:contain;filter:drop-shadow(0 16px 28px rgba(0,0,0,0.78));opacity:0;animation:caHeroIn 1.15s cubic-bezier(0.16,1,0.3,1) 0.08s forwards,caFloat 4.8s ease-in-out 1.25s infinite;}
+        .ca-icon-aura{position:absolute;top:50%;left:50%;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle,rgba(251,191,36,0.45) 0%,transparent 70%);filter:blur(24px);pointer-events:none;animation:caAuraPulse 4.6s ease-in-out infinite;}
+        .ca-icon-aura.is-msg{background:radial-gradient(circle,rgba(56,189,248,0.45) 0%,transparent 70%);}
+        .ca-icon-hero{position:relative;z-index:2;width:128px;height:128px;border-radius:30px;display:flex;align-items:center;justify-content:center;font-size:56px;color:#fbbf24;background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.35);box-shadow:0 16px 32px rgba(0,0,0,0.65);opacity:0;animation:caHeroIn 1.05s cubic-bezier(0.16,1,0.3,1) 0.08s forwards,caFloat 4.8s ease-in-out 1.15s infinite;}
+        .ca-icon-hero.is-msg{color:#38bdf8;background:rgba(56,189,248,0.12);border-color:rgba(56,189,248,0.38);}
+        .ca-badges{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;margin-bottom:6px;flex-shrink:0;opacity:0;animation:caFadeUp 0.72s cubic-bezier(0.16,1,0.3,1) 0.32s forwards;}
+        .ca-kicker{font-size:9px;font-weight:800;letter-spacing:1.1px;text-transform:uppercase;color:#4ade80;background:rgba(74,222,128,0.1);border:1px solid rgba(74,222,128,0.32);padding:3px 10px;border-radius:999px;display:inline-flex;align-items:center;gap:4px;}
+        .ca-kicker.is-bypass{color:#fbbf24;background:rgba(251,191,36,0.1);border-color:rgba(251,191,36,0.34);}
+        .ca-kicker.is-code{color:#d4d4d8;background:rgba(255,255,255,0.07);border-color:rgba(255,255,255,0.16);letter-spacing:0.6px;}
+        .ca-title{font-size:21px;font-weight:900;letter-spacing:-0.2px;margin:0 0 12px;line-height:1.15;flex-shrink:0;background:linear-gradient(180deg,#ffffff 0%,#d4d4d8 100%);-webkit-background-clip:text;color:transparent;opacity:0;animation:caFadeUp 0.78s cubic-bezier(0.16,1,0.3,1) 0.48s forwards;}
+        .ca-text-card{width:100%;max-height:26vh;overflow-y:auto;-webkit-overflow-scrolling:touch;background:linear-gradient(180deg,rgba(255,255,255,0.055) 0%,rgba(255,255,255,0.02) 100%);border:1px solid rgba(255,255,255,0.09);border-top-color:rgba(255,255,255,0.16);border-radius:16px;padding:13px 15px;margin-bottom:14px;font-size:12.5px;line-height:1.55;color:#e4e4e7;text-align:center;box-sizing:border-box;word-break:break-word;box-shadow:0 12px 30px rgba(0,0,0,0.38);opacity:0;animation:caFadeUp 0.85s cubic-bezier(0.16,1,0.3,1) 0.64s forwards;}
+        .ca-text-card::-webkit-scrollbar{width:3px;}
+        .ca-text-card::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.18);border-radius:3px;}
+        .ca-actions{display:flex;flex-direction:column;gap:8px;width:100%;flex-shrink:0;opacity:0;animation:caFadeUp 0.85s cubic-bezier(0.16,1,0.3,1) 0.82s forwards;}
+        .ca-primary-btn{width:100%;padding:12px 16px;border-radius:13px;background:linear-gradient(135deg,#ffe047 0%,#ffaa00 100%);border:1px solid rgba(254,240,138,0.65);color:#000;font-size:12px;font-weight:900;text-transform:uppercase;letter-spacing:0.4px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px;box-shadow:0 8px 24px rgba(255,170,0,0.32);transition:transform 0.15s ease;}
+        .ca-primary-btn.is-msg{background:linear-gradient(135deg,#38bdf8 0%,#6366f1 100%);border-color:rgba(186,230,253,0.55);color:#fff;box-shadow:0 8px 24px rgba(56,189,248,0.28);}
+        .ca-primary-btn:active,.ca-secondary-btn:active{transform:scale(0.96);}
+        .ca-secondary-btn{width:100%;padding:10px 16px;border-radius:12px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.16);color:#fff;font-size:11.5px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:transform 0.15s ease;}
+        .ca-close-btn{background:transparent;border:none;color:#71717a;font-size:10.5px;font-weight:600;padding:8px 14px 4px;margin-top:2px;cursor:pointer;flex-shrink:0;opacity:0;animation:caFadeUp 0.75s ease 0.98s forwards;}
+        body.desktop-mode .ca-box{max-width:94%;}
+        body.desktop-mode .ca-img{width:205px;height:205px;max-height:28vh;}
+        body.desktop-mode .ca-aura-img{width:215px;height:215px;}
+        @media (min-width: 768px){
+            .ca-box{max-width:440px;}
+            .ca-img{width:235px;height:235px;max-height:32vh;}
+            .ca-aura-img{width:245px;height:245px;}
+            .ca-title{font-size:22px;}
+        }
+    </style>
+    ${bgGlowHtml}
+    <div class="ca-box">
+        ${heroHtml}
+        <div class="ca-badges">
+            <span class="ca-kicker"><i class="fa-solid fa-check"></i> Купон активирован</span>
+            ${effectiveBypass ? '<span class="ca-kicker is-bypass"><i class="fa-solid fa-bolt"></i> Без условий</span>' : ''}
+            ${safeCode ? `<span class="ca-kicker is-code"><i class="fa-solid fa-ticket-simple" style="color:#fbbf24;"></i> ${safeCode}</span>` : ''}
+        </div>
+        <div class="ca-title">${safeTitle}</div>
+        <div class="ca-text-card ci-text-card">${safeMsg}</div>
+        <div class="ca-actions">${actionsHtml}</div>
+        ${isCaseCoupon ? '<button type="button" id="ca-close-btn" class="ca-close-btn">Закрыть</button>' : ''}
+    </div>`;
+
+    document.body.appendChild(overlay);
+
+    let isClosed = false;
+    const cleanup = (afterClose = null) => {
+        if (isClosed) return;
+        isClosed = true;
+        cancelHaptics();
+        overlay.classList.add('is-closing');
+        unlockAppScroll();
+        setTimeout(() => {
+            overlay.remove();
+            if (typeof afterClose === 'function') afterClose();
+        }, 220);
+    };
+
+    overlay.querySelector('#ca-primary-btn')?.addEventListener('click', () => {
+        window.Telegram?.WebApp?.HapticFeedback?.impactOccurred?.('light');
+        if (!isCaseCoupon) return cleanup();
+
+        cleanup(() => {
+            document.querySelector('.toggle-option[data-target="view-shop"]')?.click();
+            if (caseMeta && typeof window.openCase === 'function') {
+                const origPrice = parseFloat(caseMeta.price) || 0;
+                window.openCase(caseMeta.id, origPrice, caseMeta.name, caseMeta.image_url || '', 'coins');
+            } else {
+                const shopEl = document.getElementById('view-shop') || document.getElementById('shop-grid');
+                shopEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        });
+    });
+
+    overlay.querySelector('#ca-drop-btn')?.addEventListener('click', () => {
+        window.Telegram?.WebApp?.HapticFeedback?.impactOccurred?.('light');
+        cleanup(() => {
+            if (!caseMeta || typeof window.openCaseContents !== 'function') return;
+            const origPrice = parseFloat(caseMeta.price) || 0;
+            const score = userData.trust_score !== undefined ? parseFloat(userData.trust_score) : 30.0;
+            const trustMultiplier = score < 30 ? 3 : (score >= 70 ? 1 : 2);
+            const contentsPrice = origPrice === 9999 ? null : origPrice * trustMultiplier;
+            window.openCaseContents(null, caseMeta.name, contentsPrice);
+        });
+    });
+
+    overlay.querySelector('#ca-close-btn')?.addEventListener('click', () => cleanup());
+    overlay.onclick = (e) => { if (e.target === overlay) cleanup(); };
+};
+
 window.activateCouponSubmit = async () => {
     const inp = document.getElementById('coupon-input');
     const code = (inp?.value || '').trim();
@@ -4893,7 +5712,6 @@ window.activateCouponSubmit = async () => {
         if (res?.valid) {
             closeCouponModal();
 
-            // Мгновенно добавляем кейс локально (без блокировки дублей)
             if (res.target_case_name) {
                 window.activeFreeCases.push({
                     code,
@@ -4903,19 +5721,34 @@ window.activateCouponSubmit = async () => {
                     activated_by_ids: [getMyUserIdStr()],
                     used_by_ids: []
                 });
-            }
 
-            // Сразу тянем точный список купонов с сервера
-            await syncMyPromos();
-            resetCasesCache();
+                await syncMyPromos();
+                resetCasesCache();
 
-            document.querySelector('.toggle-option[data-target="view-shop"]')?.click();
-            if (window.currentCategoryId && itemsCache[window.currentCategoryId]) {
-                renderItems(itemsCache[window.currentCategoryId]);
+                document.querySelector('.toggle-option[data-target="view-shop"]')?.click();
+                if (window.currentCategoryId && itemsCache[window.currentCategoryId]) {
+                    renderItems(itemsCache[window.currentCategoryId]);
+                }
+                await loadCategory(window.currentCategoryId || 2716312);
+
+                await window.openCouponActivatedModal({
+                    code,
+                    caseName: res.target_case_name,
+                    message: res.message,
+                    bypassLock: Boolean(res.bypass_lock)
+                });
+            } else {
+                // Купоны без кейса (например CP-FM- на сообщения)
+                refreshDataSilently(true);
+                await window.openCouponActivatedModal({
+                    code,
+                    caseName: '',
+                    message: res.message,
+                    bypassLock: false
+                });
             }
-            loadCategory(window.currentCategoryId || 2716312);
-            customAlert('✅ ' + res.message);
         } else {
+            window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('error');
             customAlert('❌ ' + (res?.message || 'Неверный код'));
         }
     } catch (e) {
@@ -5040,7 +5873,13 @@ window.openCaseUpgradeModal = function() {
 
     const done = Math.max(0, Number(upg.progress || 0));
     const target = Math.max(1, Number(upg.target_count || 1));
-    const isDone = done >= target || upg.status === 'ready';
+    const isExpired = Boolean(
+        upg.status !== 'ready' && (
+            upg.is_expired ||
+            (upg.expires_at && new Date(upg.expires_at) <= Date.now())
+        )
+    );
+    const isDone = upg.status === 'ready' || (!isExpired && done >= target);
     const pct = Math.min(100, Math.round((done / target) * 100));
     const curClean = escapeHTML(cleanUpgradeCaseName(upg.current_case_tag));
     const tgtClean = escapeHTML(cleanUpgradeCaseName(upg.target_case_tag));
@@ -5060,8 +5899,8 @@ window.openCaseUpgradeModal = function() {
 
     const modal = createRflUpgradeModal('case-upgrade-manage-modal', `
         <div class="rfl-modal-icon" style="${isDone ? 'color:#4ade80;filter:drop-shadow(0 0 12px rgba(74,222,128,0.6));' : ''}"><i class="fa-solid ${isDone ? 'fa-circle-check' : 'fa-angles-up'}"></i></div>
-        <div class="rfl-modal-head">${isDone ? 'Улучшение готово' : `Апгрейд кейса · Шаг ${upg.step_level || 1}`}</div>
-        <div class="rfl-modal-sub">${isDone ? 'Задание выполнено — забирай улучшенный кейс' : `Общайся в ${srcText}, чтобы забрать кейс выше`}</div>
+        <div class="rfl-modal-head">${isDone ? 'Улучшение готово' : (isExpired ? 'Время испытания вышло' : `Апгрейд кейса · Шаг ${upg.step_level || 1}`)}</div>
+        <div class="rfl-modal-sub">${isDone ? 'Задание выполнено — забирай улучшенный кейс' : (isExpired ? 'Твой кейс никуда не пропал — открой его ниже' : `Общайся в ${srcText}, чтобы забрать кейс выше`)}</div>
         <div class="rfl-upg-route">
             <div class="rfl-upg-case-tile"><span class="rfl-upg-case-tag">Текущий</span>${curImg ? `<img class="rfl-upg-case-img" src="${escapeHTML(curImg)}" alt="">` : '<i class="fa-solid fa-box-open" style="font-size:32px;color:#a1a1aa;margin:16px 0;"></i>'}<div class="rfl-upg-case-name">${curClean}</div></div>
             <div class="rfl-upg-arrow"><i class="fa-solid fa-arrow-right"></i></div>
@@ -5144,6 +5983,17 @@ function openConfirmCurrentUpgradeModal(caseTag, onConfirm) {
     modal.querySelector('#rfl-confirm-open-now').onclick = () => { closeUpgradeOverlay('case-upgrade-confirm-modal'); onConfirm(); };
 }
 
+function showUpgradeActionError(err, title = 'Ошибка апгрейда') {
+    const locks = ['Activity Lock', 'Trust Lock', 'Global Lock', 'Security Block', 'USER_BANNED', 'Bot Auth Required'];
+    const msg = err?.message || 'Не удалось выполнить действие.';
+    if (locks.includes(msg)) return;
+    if (msg === 'Cooldown active') {
+        window.showCaseErrorModal('Слишком быстро', 'Подожди пару секунд и попробуй снова.', '#fbbf24', 'fa-solid fa-hourglass-half');
+    } else {
+        window.showCaseErrorModal(title, msg, '#ff453a', 'fa-solid fa-circle-exclamation');
+    }
+}
+
 async function startCaseUpgradeChallenge(opts) {
     if (window._upgradeActionLock) return;
     window._upgradeActionLock = true;
@@ -5171,7 +6021,10 @@ async function startCaseUpgradeChallenge(opts) {
             renderActiveUpgradeBanner();
             window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('success');
         }
-    } catch {} finally {
+    } catch (err) {
+        showUpgradeActionError(err, 'Не удалось запустить апгрейд');
+        if (opts.is_free_open) syncMyPromos();
+    } finally {
         window._upgradeActionLock = false;
         loader?.classList.remove('active');
     }
@@ -5194,7 +6047,9 @@ window.adminSimulateUpgradeComplete = async function() {
             if (document.getElementById('case-upgrade-manage-modal')) window.openCaseUpgradeModal();
             window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('success');
         }
-    } catch {} finally { window._upgradeActionLock = false; }
+    } catch (err) {
+        showUpgradeActionError(err, 'Ошибка симуляции');
+    } finally { window._upgradeActionLock = false; }
 };
 
 window.claimCaseUpgradeStep = async function() {
@@ -5212,7 +6067,11 @@ window.claimCaseUpgradeStep = async function() {
         window._upgradeActionLock = false;
         if (res.next_rule?.enabled && res.next_rule.target_case_tag) openUpgradeStepSuccessModal(res);
         else await window.openCurrentUpgradingCase(true);
-    } catch { window._upgradeActionLock = false; } finally { loader?.classList.remove('active'); }
+    } catch (err) {
+        window._upgradeActionLock = false;
+        showUpgradeActionError(err, 'Не удалось улучшить кейс');
+        refreshDataSilently(true);
+    } finally { loader?.classList.remove('active'); }
 };
 
 async function continueUpgradeLadder() {
@@ -5229,7 +6088,10 @@ async function continueUpgradeLadder() {
             renderActiveUpgradeBanner();
             window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('success');
         }
-    } catch {} finally { window._upgradeActionLock = false; loader?.classList.remove('active'); }
+    } catch (err) {
+        showUpgradeActionError(err, 'Не удалось запустить шаг');
+        refreshDataSilently(true);
+    } finally { window._upgradeActionLock = false; loader?.classList.remove('active'); }
 }
 
 window.openCurrentUpgradingCase = async function(skipConfirm = false) {
@@ -5243,8 +6105,9 @@ window.openCurrentUpgradingCase = async function(skipConfirm = false) {
         if (loader) { loader.querySelector('.loader-text').innerText = 'Крутим барабан...'; loader.classList.add('active'); }
         try {
             const caseTag = upg.current_case_tag, paidCurrency = upg.paid_currency;
+            const isUpgraded = String(upg.current_case_tag || '').trim().toLowerCase() !== String(upg.original_case_tag || '').trim().toLowerCase();
             const [contentsResp, resData] = await Promise.all([
-                makeApiRequest(`/api/v1/shop/case_contents?case_name=${encodeURIComponent(caseTag)}`, {}, 'GET', true),
+                makeApiRequest(`/api/v1/shop/case_contents?case_name=${encodeURIComponent(caseTag)}`, {}, 'GET', true).catch(() => []),
                 makeApiRequest('/api/v1/cases/upgrade/open_current', {}, 'POST', true)
             ]);
             window.activeCaseUpgrade = null;
@@ -5253,15 +6116,16 @@ window.openCurrentUpgradingCase = async function(skipConfirm = false) {
             renderActiveUpgradeBanner();
             window._needsShopRerenderAfterRoulette = true;
 
-            const pool = (Array.isArray(contentsResp) && contentsResp.length) ? contentsResp : [{ name: 'Mystery Item', image_url: '', rarity: 'common' }];
-            const winner = resData.winner || { name: 'Ошибка', image_url: '', rarity: 'common' };
+            const winner = resData?.winner || { name: 'Ошибка', image_url: '', rarity: 'common' };
+            const pool = (Array.isArray(contentsResp) && contentsResp.length) ? contentsResp : [winner];
 
             await preloadRouletteSkins(pool, winner, loader?.querySelector('.loader-text'));
 
             const strip = Array.from({ length: 80 }, () => pool[Math.floor(Math.random() * pool.length)]);
             strip[60] = winner;
-            launchRoulette(strip, winner, resData.messages || [], resData.lacky || 0, caseTag, resData.max_lacky || 5, paidCurrency === 'coupon', 0);
-        } catch {
+            launchRoulette(strip, winner, resData.messages || [], resData.lacky || 0, caseTag, resData.max_lacky || 5, paidCurrency === 'coupon' || isUpgraded, 0);
+        } catch (err) {
+            showUpgradeActionError(err, 'Не удалось открыть кейс');
             refreshDataSilently(true);
         } finally {
             window._upgradeActionLock = false;
