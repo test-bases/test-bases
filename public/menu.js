@@ -1,7 +1,7 @@
 // ================================================================
 // ЧАСТЬ 1: ЯДРО (КЭШ, СРЕДА, API, ТЕХРЕЖИМ, HEARTBEAT, MAIN)
 // ================================================================
-const LOCAL_JS_VERSION = '2026.11.30-v19';
+const LOCAL_JS_VERSION = '2026.11.30-v20';
 const CACHE_TTL_MS = 120000;
 
 const AppCache = (() => {
@@ -4385,6 +4385,7 @@ window.openCase = async function(id, price, name, imageUrl, currency = 'coins', 
     confirmBtn.onclick = async () => {
         if (window._caseOpenLock) return;
         window._caseOpenLock = true;
+        window.SoundFX?.unlock();
         closeDialog();
 
         const loader = document.getElementById('purchase-loader');
@@ -4524,24 +4525,68 @@ function launchRoulette(items, winner, extraMessages, lacky, rawCaseName, maxLac
         return `<div class="r-card ${rClass}"><img src="${formatInspectImgUrl(item.image_url)}" referrerpolicy="no-referrer"><div class="r-card-name">${escapeHTML((item.name || '').split('|').pop().trim())}</div></div>`;
     }).join('');
 
+    if (window._rouletteSoundRaf) cancelAnimationFrame(window._rouletteSoundRaf);
+    if (window._rouletteWinTimer) clearTimeout(window._rouletteWinTimer);
+
     setTimeout(() => {
         const ANIM_MS = 11000;
-        const finalPos = -((60 * 148) + 74 - (window.innerWidth / 2) + ((Math.random() * 100) - 50));
+        const CARD_STEP = 148;
+        const finalPos = -((60 * CARD_STEP) + 74 - (window.innerWidth / 2) + ((Math.random() * 100) - 50));
+        const haptic = window.Telegram?.WebApp?.HapticFeedback;
+
+        window.SoundFX?.rouletteStart();
+        haptic?.impactOccurred?.('medium');
+
         track.style.transition = `transform ${ANIM_MS}ms cubic-bezier(0.15,0,0.05,1)`;
         track.style.transform = `translateX(${finalPos}px)`;
 
-        let tick = 50, elapsed = 0;
-        const haptic = window.Telegram?.WebApp?.HapticFeedback;
-        const ticker = () => {
-            if (elapsed >= ANIM_MS - 300) return;
-            haptic?.selectionChanged?.();
-            elapsed += tick;
-            tick = elapsed < ANIM_MS * 0.6 ? 50 : (elapsed < ANIM_MS * 0.8 ? 120 : tick + 50);
-            setTimeout(ticker, tick);
-        };
-        ticker();
+        const startTs = performance.now();
+        const centerX = window.innerWidth / 2;
+        let lastCardIdx = -1;
+        let prevX = 0;
+        let prevTs = startTs;
+        let lastTickMs = 0;
 
-        setTimeout(() => {
+        const getTrackX = () => {
+            const tr = getComputedStyle(track).transform;
+            if (!tr || tr === 'none') return 0;
+            try {
+                return new DOMMatrixReadOnly(tr).m41;
+            } catch {
+                const m = tr.match(/matrix\(([^)]+)\)/);
+                return m ? (parseFloat(m[1].split(',')[4]) || 0) : 0;
+            }
+        };
+
+        const syncSpinSound = (now) => {
+            if (modal.style.display === 'none') return;
+            const elapsed = now - startTs;
+            const x = getTrackX();
+            const dt = Math.max(1, now - prevTs);
+            const speedPxPerMs = Math.abs(x - prevX) / dt;
+            const speed01 = Math.min(1, speedPxPerMs / 2.6);
+
+            const cardIdx = Math.floor((centerX - x) / CARD_STEP);
+            if (cardIdx !== lastCardIdx && cardIdx >= 0 && elapsed < ANIM_MS - 120) {
+                lastCardIdx = cardIdx;
+                if (now - lastTickMs >= 34) {
+                    lastTickMs = now;
+                    window.SoundFX?.rouletteTick(speed01, items[cardIdx]?.rarity);
+                    haptic?.selectionChanged?.();
+                }
+            }
+
+            prevX = x;
+            prevTs = now;
+            if (elapsed < ANIM_MS) {
+                window._rouletteSoundRaf = requestAnimationFrame(syncSpinSound);
+            }
+        };
+        window._rouletteSoundRaf = requestAnimationFrame(syncSpinSound);
+
+        window._rouletteWinTimer = setTimeout(() => {
+            cancelAnimationFrame(window._rouletteSoundRaf);
+            window.SoundFX?.rouletteWin(winner.rarity);
             haptic?.impactOccurred?.('heavy');
             setTimeout(() => haptic?.notificationOccurred?.('success'), 800);
             area.style.display = 'none';
@@ -4555,6 +4600,14 @@ winScreen.innerHTML = `<h2 style="color:#ffcc00;margin-bottom:10px;text-transfor
 }
 
 window.closeRoulette = function() {
+    if (window._rouletteSoundRaf) {
+        cancelAnimationFrame(window._rouletteSoundRaf);
+        window._rouletteSoundRaf = null;
+    }
+    if (window._rouletteWinTimer) {
+        clearTimeout(window._rouletteWinTimer);
+        window._rouletteWinTimer = null;
+    }
     const rModal = document.getElementById('r-modal');
     if (rModal) {
         if (rModal.dataset.origBg !== undefined) rModal.style.background = rModal.dataset.origBg;
@@ -6107,6 +6160,7 @@ window.openCurrentUpgradingCase = async function(skipConfirm = false) {
     const doOpen = async () => {
         if (window._upgradeActionLock) return;
         window._upgradeActionLock = true;
+        window.SoundFX?.unlock();
         const loader = document.getElementById('purchase-loader');
         if (loader) { loader.querySelector('.loader-text').innerText = 'Крутим барабан...'; loader.classList.add('active'); }
         try {
