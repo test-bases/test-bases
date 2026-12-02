@@ -6600,48 +6600,79 @@ async def get_cases_list_admin(
     return {"cases": cases_names}
 
 
-# ==========================================
-# 2. ПОЛУЧИТЬ СПИСОК ВСЕХ КОДОВ + НИКИ ЮЗЕРОВ
-# ==========================================
-@app.post("/api/v1/admin/codes/list")
-async def get_all_promo_codes(
-    req: AdminBaseRequest, 
-    supabase: httpx.AsyncClient = Depends(get_supabase_client)
-):
-    # Проверка админа
-    user_info = is_valid_init_data(req.initData, ALL_VALID_TOKENS)
-    if not user_info: 
-        raise HTTPException(status_code=401, detail="Unauthorized")
-        
-    telegram_id = int(user_info['id'])
-    if telegram_id not in ADMIN_IDS:
-        raise HTTPException(status_code=403, detail="Доступ запрещен. Вы не администратор.")
+class AdminCodesCleanupRequest(AdminBaseRequest):
+    older_than_days: int = 14
+    only_auto: bool = True
+    include_no_date: bool = False
+    dry_run: bool = True
 
-    # 1. Достаем ВСЕ коды постранично (обходим лимит Supabase в 1000 строк)
+
+def _parse_pg_timestamp(raw_ts: str | None) -> datetime | None:
+    if not raw_ts:
+        return None
+    s = str(raw_ts).strip().replace(" ", "T")
+    if s.endswith("Z"):
+        s = s[:-1] + "+00:00"
+    elif re.search(r"[+-]\d{2}$", s):
+        s += ":00"
+    try:
+        dt = datetime.fromisoformat(s)
+        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+async def _fetch_all_cs_codes(supabase: httpx.AsyncClient) -> list[dict]:
     codes = []
     page_size = 1000
     offset = 0
     while True:
-        codes_res = await supabase.get(
+        res = await supabase.get(
             "/cs_codes",
             params={
-                "select": "code,max_uses,current_uses,is_active,description,assigned_to,assigned_at,target_case_name,used_by_ids,activated_by_ids,bypass_lock",
-                "order": "assigned_at.desc.nullslast,code.asc",
+                "select": (
+                    "code,max_uses,current_uses,is_active,description,"
+                    "assigned_to,assigned_at,created_at,last_used_at,"
+                    "target_case_name,used_by_ids,activated_by_ids,"
+                    "campaign_id,bypass_lock"
+                ),
+                "order": "last_used_at.desc.nullslast,assigned_at.desc.nullslast,created_at.desc.nullslast,code.asc",
                 "limit": page_size,
                 "offset": offset,
             },
         )
-        if codes_res.status_code != 200:
+        if res.status_code != 200:
             break
-        batch = codes_res.json()
+        batch = res.json()
         if not batch:
             break
         codes.extend(batch)
         if len(batch) < page_size:
             break
         offset += len(batch)
-    
-    # 2. Собираем уникальные ID юзеров, которые трогали эти коды
+    return codes
+
+
+# ==========================================
+# 2. ПОЛУЧИТЬ СПИСОК ВСЕХ КОДОВ + НИКИ ЮЗЕРОВ
+# ==========================================
+@app.post("/api/v1/admin/codes/list")
+async def get_all_promo_codes(
+    req: AdminBaseRequest,
+    supabase: httpx.AsyncClient = Depends(get_supabase_client)
+):
+    user_info = is_valid_init_data(req.initData, ALL_VALID_TOKENS)
+    if not user_info:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+    telegram_id = int(user_info["id"])
+    if telegram_id not in ADMIN_IDS:
+        raise HTTPException(status_code=403, detail="Доступ запрещен. Вы не администратор.")
+
+    # 1. Достаем ВСЕ коды постранично
+    codes = await _fetch_all_cs_codes(supabase)
+
+    # 2. Собираем уникальные ID юзеров
     all_user_ids = set()
     for c in codes:
         for uid in (c.get("activated_by_ids") or []):
@@ -6652,8 +6683,8 @@ async def get_all_promo_codes(
                 all_user_ids.add(str(uid))
         if c.get("assigned_to") is not None:
             all_user_ids.add(str(c["assigned_to"]))
-        
-    # 3. Загружаем юзеров батчами по 200 ID (защита от 414 URI Too Long)
+
+    # 3. Загружаем юзеров батчами по 200 ID
     users_map = {}
     if all_user_ids:
         uid_list = list(all_user_ids)
@@ -6679,7 +6710,7 @@ async def get_all_promo_codes(
                     "tg_name": tg_name,
                     "twitch": u.get("twitch_login") or "Не привязан",
                 }
-                
+
     return {
         "codes": codes,
         "users_map": users_map
@@ -6687,8 +6718,92 @@ async def get_all_promo_codes(
 
 
 # ==========================================
-# 3. СОЗДАНИЕ НОВОГО ПРОМОКОДА
+# 3. БЕЗОПАСНАЯ ОЧИСТКА СТАРЫХ ИСПОЛЬЗОВАННЫХ КОДОВ
 # ==========================================
+@app.post("/api/v1/admin/codes/cleanup")
+async def cleanup_old_promo_codes(
+    req: AdminCodesCleanupRequest,
+    supabase: httpx.AsyncClient = Depends(get_supabase_client)
+):
+    user_info = is_valid_init_data(req.initData, ALL_VALID_TOKENS)
+    if not user_info:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+    telegram_id = int(user_info["id"])
+    if telegram_id not in ADMIN_IDS:
+        raise HTTPException(status_code=403, detail="Доступ запрещен. Вы не администратор.")
+
+    days = max(0, min(3650, int(req.older_than_days)))
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+
+    codes = await _fetch_all_cs_codes(supabase)
+    candidates = []
+    auto_count = 0
+    manual_count = 0
+
+    for c in codes:
+        code_str = str(c.get("code") or "")
+        if not code_str:
+            continue
+
+        act_ids = {str(x) for x in (c.get("activated_by_ids") or []) if x is not None}
+        used_ids = {str(x) for x in (c.get("used_by_ids") or []) if x is not None}
+        max_uses = max(1, int(c.get("max_uses") or 1))
+
+        # ЖЕСТКАЯ ЗАЩИТА: не трогаем, если кто-то еще не открыл кейс или лимит не исчерпан
+        pending_holders = act_ids - used_ids
+        if pending_holders or len(used_ids) < max_uses:
+            continue
+
+        is_auto = (c.get("campaign_id") is not None) or ("-" in code_str)
+        if req.only_auto and not is_auto:
+            continue
+
+        # Берем самую свежую известную дату кода
+        eff_dt = (
+            _parse_pg_timestamp(c.get("last_used_at"))
+            or _parse_pg_timestamp(c.get("assigned_at"))
+            or _parse_pg_timestamp(c.get("created_at"))
+        )
+
+        if eff_dt is None:
+            if not req.include_no_date:
+                continue
+        elif eff_dt > cutoff:
+            continue
+
+        candidates.append(code_str)
+        if is_auto:
+            auto_count += 1
+        else:
+            manual_count += 1
+
+    if req.dry_run:
+        return {
+            "dry_run": True,
+            "count": len(candidates),
+            "auto_count": auto_count,
+            "manual_count": manual_count,
+            "sample": candidates[:10],
+        }
+
+    deleted_count = 0
+    chunk_size = 50
+    for i in range(0, len(candidates), chunk_size):
+        chunk = candidates[i:i + chunk_size]
+        escaped = ",".join('"' + code.replace("\\", "\\\\").replace('"', '\\"') + '"' for code in chunk)
+        del_res = await supabase.delete(
+            "/cs_codes",
+            params={"code": f"in.({escaped})"},
+        )
+        if del_res.status_code in (200, 204):
+            deleted_count += len(chunk)
+
+    return {
+        "dry_run": False,
+        "deleted": deleted_count,
+        "requested": len(candidates),
+    }
 # ==========================================
 # 3. СОЗДАНИЕ НОВОГО ПРОМОКОДА
 # ==========================================
