@@ -6617,35 +6617,67 @@ async def get_all_promo_codes(
     if telegram_id not in ADMIN_IDS:
         raise HTTPException(status_code=403, detail="Доступ запрещен. Вы не администратор.")
 
-    # 1. Достаем все коды
-    codes_res = await supabase.get("/cs_codes")
-    codes = codes_res.json() if codes_res.status_code == 200 else []
+    # 1. Достаем ВСЕ коды постранично (обходим лимит Supabase в 1000 строк)
+    codes = []
+    page_size = 1000
+    offset = 0
+    while True:
+        codes_res = await supabase.get(
+            "/cs_codes",
+            params={
+                "select": "code,max_uses,current_uses,is_active,description,assigned_to,assigned_at,target_case_name,used_by_ids,activated_by_ids,bypass_lock",
+                "order": "assigned_at.desc.nullslast,code.asc",
+                "limit": page_size,
+                "offset": offset,
+            },
+        )
+        if codes_res.status_code != 200:
+            break
+        batch = codes_res.json()
+        if not batch:
+            break
+        codes.extend(batch)
+        if len(batch) < page_size:
+            break
+        offset += len(batch)
     
-    # 2. Собираем в кучу все ID юзеров, которые трогали эти коды
+    # 2. Собираем уникальные ID юзеров, которые трогали эти коды
     all_user_ids = set()
     for c in codes:
-        activated = c.get("activated_by_ids") or []
-        used = c.get("used_by_ids") or []
-        all_user_ids.update(activated)
-        all_user_ids.update(used)
+        for uid in (c.get("activated_by_ids") or []):
+            if uid is not None:
+                all_user_ids.add(str(uid))
+        for uid in (c.get("used_by_ids") or []):
+            if uid is not None:
+                all_user_ids.add(str(uid))
+        if c.get("assigned_to") is not None:
+            all_user_ids.add(str(c["assigned_to"]))
         
-    # 3. Делаем запрос в таблицу users, чтобы достать ники ТГ и Твича
+    # 3. Загружаем юзеров батчами по 200 ID (защита от 414 URI Too Long)
     users_map = {}
     if all_user_ids:
-        ids_str = ",".join(map(str, all_user_ids))
-        users_res = await supabase.get(
-            "/users", 
-            params={
-                "telegram_id": f"in.({ids_str})",
-                "select": "telegram_id,full_name,username,twitch_login"
-            }
-        )
-        if users_res.status_code == 200:
-            for u in users_res.json():
+        uid_list = list(all_user_ids)
+        chunk_size = 200
+
+        async def fetch_users_chunk(chunk):
+            res = await supabase.get(
+                "/users",
+                params={
+                    "telegram_id": f"in.({','.join(chunk)})",
+                    "select": "telegram_id,full_name,username,twitch_login",
+                },
+            )
+            return res.json() if res.status_code == 200 else []
+
+        chunks = [uid_list[i:i + chunk_size] for i in range(0, len(uid_list), chunk_size)]
+        results = await asyncio.gather(*(fetch_users_chunk(ch) for ch in chunks))
+
+        for batch in results:
+            for u in batch:
                 tg_name = u.get("full_name") or u.get("username") or "Без имени"
                 users_map[str(u["telegram_id"])] = {
                     "tg_name": tg_name,
-                    "twitch": u.get("twitch_login") or "Не привязан"
+                    "twitch": u.get("twitch_login") or "Не привязан",
                 }
                 
     return {
