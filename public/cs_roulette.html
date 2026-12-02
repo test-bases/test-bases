@@ -89,6 +89,22 @@
             cursor: pointer;
         }
         .back-btn:active { transform: scale(0.92); }
+        .top-action-btn {
+            height: 30px;
+            padding: 0 9px;
+            border-radius: 9px;
+            background: rgba(255, 69, 58, 0.12);
+            border: 1px solid rgba(255, 69, 58, 0.3);
+            color: #ff6961;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            font-size: 10px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .top-action-btn:active { transform: scale(0.94); }
         .page-title {
             font-size: 13px;
             font-weight: 800;
@@ -163,7 +179,7 @@
             background: rgba(0, 0, 0, 0.38);
             border: 1px solid rgba(255, 255, 255, 0.1);
             border-radius: 9px;
-            padding: 8px 62px 8px 30px;
+            padding: 8px 60px 8px 30px;
             color: #fff;
             font-size: 11.5px;
             font-weight: 600;
@@ -186,57 +202,47 @@
         }
         .sort-btn:active { transform: translateY(-50%) scale(0.9); }
 
-        .sort-bar {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 6px;
+        /* Компактная 3-колоночная сетка сортировки — всегда помещается по ширине */
+        .sort-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 5px;
             margin-bottom: 7px;
+            width: 100%;
         }
-        .sort-chips {
-            display: flex;
-            align-items: center;
-            gap: 4px;
-            overflow-x: auto;
-            -webkit-overflow-scrolling: touch;
-        }
-        .sort-chips::-webkit-scrollbar { display: none; }
         .sort-chip {
+            width: 100%;
+            min-width: 0;
             background: rgba(255, 255, 255, 0.04);
             border: 1px solid rgba(255, 255, 255, 0.08);
             color: var(--text-muted);
-            border-radius: 7px;
-            padding: 4px 8px;
+            border-radius: 8px;
+            padding: 6px 4px;
             font-size: 9.5px;
             font-weight: 700;
-            white-space: nowrap;
             cursor: pointer;
-            display: inline-flex;
+            display: flex;
             align-items: center;
+            justify-content: center;
             gap: 4px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
             transition: 0.15s;
         }
+        .sort-chip:active { transform: scale(0.96); }
         .sort-chip.active {
             background: rgba(251, 191, 36, 0.14);
             border-color: rgba(251, 191, 36, 0.42);
             color: var(--gold);
         }
-        .sort-dir-pill {
-            flex-shrink: 0;
-            background: rgba(139, 92, 246, 0.14);
-            border: 1px solid rgba(196, 181, 253, 0.3);
-            color: var(--primary-purple-light);
-            border-radius: 7px;
-            padding: 4px 7px;
-            font-size: 9.5px;
-            font-weight: 700;
-            cursor: pointer;
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-            white-space: nowrap;
+        .sort-chip .sort-arrow {
+            font-size: 8.5px;
+            display: none;
         }
-        .sort-dir-pill:active { transform: scale(0.94); }
+        .sort-chip.active .sort-arrow {
+            display: inline-block;
+        }
 
         .filters-scroll {
             display: flex; gap: 5px; overflow-x: auto; -webkit-overflow-scrolling: touch;
@@ -253,6 +259,7 @@
             font-weight: 700;
             white-space: nowrap;
             cursor: pointer;
+            flex-shrink: 0;
             transition: 0.15s;
         }
         .filter-chip.active {
@@ -273,7 +280,7 @@
             transition: transform 0.12s ease;
         }
         .code-card:active { transform: scale(0.98); }
-        .cc-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
+        .cc-header { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 5px; }
         .cc-code {
             color: var(--gold);
             font-size: 13px;
@@ -283,6 +290,10 @@
             display: flex;
             align-items: center;
             gap: 6px;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
         .cc-status {
             font-size: 8.5px;
@@ -290,6 +301,7 @@
             padding: 2px 6px;
             border-radius: 5px;
             text-transform: uppercase;
+            flex-shrink: 0;
         }
         .st-active { background: rgba(52, 199, 89, 0.16); color: #4ade80; }
         .st-full { background: rgba(255, 149, 0, 0.16); color: var(--orange); }
@@ -317,13 +329,22 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
+            gap: 8px;
             border-top: 1px solid rgba(255, 255, 255, 0.06);
             padding-top: 6px;
             margin-top: 4px;
         }
         .cc-stat-item { font-size: 10px; color: var(--text-muted); }
         .cc-stat-item b { color: #fff; }
-        .cc-date { font-size: 8.5px; color: #71717a; }
+        .cc-date {
+            font-size: 8.5px;
+            color: #71717a;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .cc-date.is-used-ts {
+            color: #a1a1aa;
+        }
 
         /* === GLASS-КАРТОЧКИ ФОРМЫ === */
         .glass-card {
@@ -411,9 +432,9 @@
             color: #4ade80;
         }
 
-        /* ЧИПЫ ДЛИНЫ И КОЛИЧЕСТВА */
+        /* ЧИПЫ ДЛИНЫ, КОЛИЧЕСТВА И ОЧИСТКИ */
         .chips-row { display: flex; gap: 4px; }
-        .len-chip, .qty-chip {
+        .len-chip, .qty-chip, .clean-day-chip {
             background: rgba(255, 255, 255, 0.06);
             border: 1px solid rgba(255, 255, 255, 0.08);
             color: var(--text-muted);
@@ -424,10 +445,20 @@
             cursor: pointer;
             transition: 0.15s;
         }
-        .len-chip.active, .qty-chip.active {
+        .len-chip.active, .qty-chip.active, .clean-day-chip.active {
             background: rgba(139, 92, 246, 0.35);
             border-color: rgba(196, 181, 253, 0.5);
             color: #fff;
+        }
+        .clean-days-grid {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 4px;
+            margin-bottom: 10px;
+        }
+        .clean-day-chip {
+            padding: 6px 2px;
+            text-align: center;
         }
 
         .bulk-hint {
@@ -563,7 +594,7 @@
             border-radius: 14px;
             width: 100%;
             max-width: 320px;
-            max-height: 78vh;
+            max-height: 80vh;
             display: flex;
             flex-direction: column;
             box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
@@ -598,9 +629,8 @@
             font-size: 10px;
             color: var(--text-muted);
             margin-top: 2px;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
+            line-height: 1.3;
+            word-break: break-word;
         }
         .um-head-actions {
             display: flex;
@@ -669,6 +699,62 @@
         .b-used { background: rgba(52, 199, 89, 0.16); color: #4ade80; }
         .b-assigned { background: rgba(139, 92, 246, 0.18); color: var(--primary-purple-light); }
 
+        /* === МОДАЛКА БЕЗОПАСНОЙ ОЧИСТКИ === */
+        .clean-preview-box {
+            background: rgba(0, 0, 0, 0.35);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 10px;
+            padding: 10px;
+            font-size: 11px;
+            line-height: 1.4;
+        }
+        .clean-sample-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+            margin-top: 7px;
+        }
+        .clean-sample-tag {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            color: var(--gold);
+            font-family: 'SF Mono', Consolas, monospace;
+            font-size: 9.5px;
+            font-weight: 700;
+            padding: 2px 6px;
+            border-radius: 5px;
+        }
+        .clean-safe-note {
+            background: rgba(52, 199, 89, 0.08);
+            border: 1px solid rgba(52, 199, 89, 0.25);
+            border-radius: 9px;
+            padding: 7px 9px;
+            font-size: 9.5px;
+            color: #86efac;
+            line-height: 1.35;
+            display: flex;
+            align-items: flex-start;
+            gap: 6px;
+        }
+        .btn-danger-submit {
+            background: linear-gradient(135deg, rgba(255, 69, 58, 0.9) 0%, rgba(220, 38, 38, 0.85) 100%);
+            color: #fff;
+            border: 1px solid rgba(252, 165, 165, 0.45);
+            border-radius: 9px;
+            padding: 10px;
+            font-size: 11.5px;
+            font-weight: 800;
+            width: 100%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            text-transform: uppercase;
+        }
+        .btn-danger-submit:active { transform: scale(0.97); }
+        .btn-danger-submit:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+
         /* === РЕЗУЛЬТАТ МАССОВОГО СОЗДАНИЯ === */
         .bulk-result-textarea {
             width: 100%;
@@ -727,28 +813,32 @@
         <i class="fa-solid fa-shield-halved" style="font-size: 38px; margin-bottom: 10px;"></i>
         <div>Доступ закрыт</div>
         <div style="font-size: 11px; color: var(--text-muted); margin-top: 6px; font-weight: 500;">У вас нет прав администратора</div>
-        <button class="btn-submit" style="margin-top: 20px; width: auto; padding: 9px 22px;" onclick="goBack()">Вернуться</button>
+        <button type="button" class="btn-submit" style="margin-top: 20px; width: auto; padding: 9px 22px;" onclick="goBack()">Вернуться</button>
     </div>
 
     <div id="main-app" class="hidden" style="display: flex; flex-direction: column; height: 100%;">
         <!-- Шапка -->
         <header class="top-bar">
             <div class="top-left">
-                <button class="back-btn" onclick="goBack()"><i class="fa-solid fa-chevron-left"></i></button>
+                <button type="button" class="back-btn" onclick="goBack()"><i class="fa-solid fa-chevron-left"></i></button>
                 <div>
                     <div class="page-title">Промокоды</div>
                     <div class="page-sub">Управление купонами</div>
                 </div>
             </div>
+            <button type="button" class="top-action-btn" onclick="openCleanupModal()" title="Очистка старых использованных кодов">
+                <i class="fa-solid fa-broom"></i>
+                <span>Очистить</span>
+            </button>
         </header>
 
         <main id="main-content">
             <!-- Табы -->
             <div class="tabs-bar">
-                <button class="tab-btn active" id="tab-list" onclick="switchTab('list')">
+                <button type="button" class="tab-btn active" id="tab-list" onclick="switchTab('list')">
                     <i class="fa-solid fa-ticket"></i> Список <span class="tab-counter" id="cnt-codes">0</span>
                 </button>
-                <button class="tab-btn" id="tab-create" onclick="switchTab('create')">
+                <button type="button" class="tab-btn" id="tab-create" onclick="switchTab('create')">
                     <i class="fa-solid fa-plus"></i> Создать
                 </button>
             </div>
@@ -761,26 +851,27 @@
                     <button type="button" id="search-clear-btn" class="search-clear-btn hidden" onclick="clearSearch()" title="Очистить">
                         <i class="fa-solid fa-xmark"></i>
                     </button>
-                    <button type="button" class="sort-btn" onclick="toggleSort()" title="Направление сортировки">
+                    <button type="button" class="sort-btn" onclick="toggleSort()" title="Новые / Старые">
                         <i id="sort-icon" class="fa-solid fa-arrow-down-short-wide"></i>
                     </button>
                 </div>
 
-                <div class="sort-bar">
-                    <div class="sort-chips">
-                        <button type="button" class="sort-chip active" data-sort="date" onclick="setSortMode('date', this)">
-                            <i class="fa-regular fa-clock"></i> По дате
-                        </button>
-                        <button type="button" class="sort-chip" data-sort="used" onclick="setSortMode('used', this)">
-                            <i class="fa-solid fa-fire"></i> Использованные
-                        </button>
-                        <button type="button" class="sort-chip" data-sort="status" onclick="setSortMode('status', this)">
-                            <i class="fa-solid fa-layer-group"></i> По статусу
-                        </button>
-                    </div>
-                    <button type="button" class="sort-dir-pill" onclick="toggleSort()">
-                        <i id="sort-dir-icon" class="fa-solid fa-arrow-down"></i>
-                        <span id="sort-dir-text">Новые</span>
+                <!-- Компактная 3-колоночная сортировка (повторный клик переворачивает ↓/↑) -->
+                <div class="sort-grid">
+                    <button type="button" class="sort-chip active" data-sort="date" onclick="setSortMode('date', this)">
+                        <i class="fa-regular fa-clock"></i>
+                        <span>По дате</span>
+                        <i class="fa-solid fa-arrow-down sort-arrow"></i>
+                    </button>
+                    <button type="button" class="sort-chip" data-sort="used" onclick="setSortMode('used', this)">
+                        <i class="fa-solid fa-fire"></i>
+                        <span>Открытия</span>
+                        <i class="fa-solid fa-arrow-down sort-arrow"></i>
+                    </button>
+                    <button type="button" class="sort-chip" data-sort="status" onclick="setSortMode('status', this)">
+                        <i class="fa-solid fa-layer-group"></i>
+                        <span>Статус</span>
+                        <i class="fa-solid fa-arrow-down sort-arrow"></i>
                     </button>
                 </div>
                 
@@ -928,6 +1019,68 @@
         </div>
     </div>
 
+    <!-- МОДАЛКА БЕЗОПАСНОЙ ОЧИСТКИ СТАРЫХ КОДОВ (выход только по кнопке) -->
+    <div id="cleanup-modal" class="users-modal">
+        <div class="um-content">
+            <div class="um-header">
+                <div class="um-head-info">
+                    <div class="um-title"><i class="fa-solid fa-broom" style="color:#ff6961;"></i> Очистка старых кодов</div>
+                    <div class="um-sub">Удаляются только полностью открытые</div>
+                </div>
+                <button type="button" class="um-close" onclick="closeCleanupModal()"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="um-list">
+                <div>
+                    <label class="field-lbl">Старше какого срока</label>
+                    <div class="clean-days-grid">
+                        <button type="button" class="clean-day-chip" data-days="7" onclick="setCleanupDays(7, this)">7 дн</button>
+                        <button type="button" class="clean-day-chip active" data-days="14" onclick="setCleanupDays(14, this)">14 дн</button>
+                        <button type="button" class="clean-day-chip" data-days="30" onclick="setCleanupDays(30, this)">30 дн</button>
+                        <button type="button" class="clean-day-chip" data-days="60" onclick="setCleanupDays(60, this)">60 дн</button>
+                        <button type="button" class="clean-day-chip" data-days="0" onclick="setCleanupDays(0, this)">Все</button>
+                    </div>
+                </div>
+
+                <div class="toggle-row" style="padding: 4px 0;">
+                    <div class="toggle-info">
+                        <span class="toggle-title" style="font-size:11px;">Только авто-коды</span>
+                        <span class="toggle-desc">WL-коды и кампании (ручные не трогаем)</span>
+                    </div>
+                    <label class="switch">
+                        <input type="checkbox" id="clean-only-auto" checked onchange="previewCleanupCodes()">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+
+                <div class="toggle-row" style="padding: 4px 0; border-top: 1px solid rgba(255,255,255,0.06);">
+                    <div class="toggle-info">
+                        <span class="toggle-title" style="font-size:11px;">Старые без даты</span>
+                        <span class="toggle-desc">Включать полностью открытые коды без даты</span>
+                    </div>
+                    <label class="switch">
+                        <input type="checkbox" id="clean-no-date" onchange="previewCleanupCodes()">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+
+                <div id="clean-preview-box" class="clean-preview-box">
+                    <div style="text-align:center; color:var(--text-muted);"><i class="fa-solid fa-spinner fa-spin"></i> Подсчёт...</div>
+                </div>
+
+                <div class="clean-safe-note">
+                    <i class="fa-solid fa-shield-halved" style="margin-top:2px; flex-shrink:0;"></i>
+                    <span>Активные коды и коды, которые юзер взял, но ещё не открыл кейс — защищены сервером и удалены не будут.</span>
+                </div>
+            </div>
+            <div class="um-footer">
+                <button type="button" id="btn-run-cleanup" class="btn-danger-submit" onclick="executeCleanupCodes()" disabled>
+                    <i class="fa-solid fa-trash-can"></i> УДАЛИТЬ 0 КОДОВ
+                </button>
+                <button type="button" class="btn-modal-close" onclick="closeCleanupModal()">Закрыть</button>
+            </div>
+        </div>
+    </div>
+
 <script>
     const tg = window.Telegram?.WebApp;
     if (tg) {
@@ -946,6 +1099,15 @@
         const msg = String(text);
         if (tg && typeof tg.showAlert === 'function') tg.showAlert(msg);
         else alert(msg);
+    }
+
+    function askConfirm(text, callback) {
+        const msg = String(text);
+        if (tg && typeof tg.showConfirm === 'function') {
+            tg.showConfirm(msg, (ok) => callback(Boolean(ok)));
+        } else {
+            callback(window.confirm(msg));
+        }
     }
 
     function lockBackground(locked) {
@@ -990,6 +1152,11 @@
     let filteredCodesCache = [];
     let renderedCodesCount = 0;
 
+    // Состояние модалки очистки
+    let cleanupDays = 14;
+    let cleanupPreviewCount = 0;
+    let cleanupPreviewReqId = 0;
+
     function goBack() {
         if (window.history.length > 1) window.history.back();
         else window.location.href = '/menu';
@@ -1030,6 +1197,7 @@
             initPromoLengthUI();
             onQtyChange();
             updateSingleCopyBtn();
+            syncSortUI();
             loadCasesForSelect();
             loadCodes();
         } catch (e) {
@@ -1160,28 +1328,40 @@
         filterCodes();
     }
 
+    function syncSortUI() {
+        const icon = document.getElementById('sort-icon');
+        if (icon) {
+            icon.className = sortOrder === 'desc'
+                ? 'fa-solid fa-arrow-down-short-wide'
+                : 'fa-solid fa-arrow-up-wide-short';
+        }
+        document.querySelectorAll('.sort-chip').forEach(btn => {
+            const isActive = btn.dataset.sort === sortMode;
+            btn.classList.toggle('active', isActive);
+            const arrow = btn.querySelector('.sort-arrow');
+            if (arrow) {
+                arrow.className = sortOrder === 'desc'
+                    ? 'fa-solid fa-arrow-down sort-arrow'
+                    : 'fa-solid fa-arrow-up sort-arrow';
+            }
+        });
+    }
+
     function setSortMode(mode, btnElement) {
         if (sortMode === mode) {
             toggleSort();
             return;
         }
         sortMode = mode;
-        document.querySelectorAll('.sort-chip').forEach(b => b.classList.remove('active'));
-        if (btnElement) btnElement.classList.add('active');
+        sortOrder = 'desc';
+        syncSortUI();
         if (tg?.HapticFeedback) tg.HapticFeedback.selectionChanged();
         filterCodes();
     }
 
     function toggleSort() {
         sortOrder = sortOrder === 'desc' ? 'asc' : 'desc';
-        const icon = document.getElementById('sort-icon');
-        const dirIcon = document.getElementById('sort-dir-icon');
-        const dirText = document.getElementById('sort-dir-text');
-
-        if (icon) icon.className = sortOrder === 'desc' ? 'fa-solid fa-arrow-down-short-wide' : 'fa-solid fa-arrow-up-wide-short';
-        if (dirIcon) dirIcon.className = sortOrder === 'desc' ? 'fa-solid fa-arrow-down' : 'fa-solid fa-arrow-up';
-        if (dirText) dirText.innerText = sortOrder === 'desc' ? 'Новые' : 'Старые';
-
+        syncSortUI();
         if (tg?.HapticFeedback) tg.HapticFeedback.selectionChanged();
         filterCodes();
     }
@@ -1202,15 +1382,20 @@
         return { actIds, usdIds, usedCount: usdIds.length, totalTaken, maxUses };
     }
 
-    function getCodeTimestamp(c) {
-        const raw = c.assigned_at || c.created_at || c.copied_at || null;
+    function parseTs(raw) {
         if (!raw) return 0;
         const ts = new Date(raw).getTime();
         return isNaN(ts) ? 0 : ts;
     }
 
-    function formatCodeDate(c) {
-        const ts = getCodeTimestamp(c);
+    function getCodeDates(c) {
+        const lastUsedTs = parseTs(c.last_used_at);
+        const createdTs = parseTs(c.created_at) || parseTs(c.assigned_at) || parseTs(c.copied_at);
+        const latestTs = Math.max(lastUsedTs, createdTs);
+        return { lastUsedTs, createdTs, latestTs };
+    }
+
+    function formatTsShort(ts) {
         if (!ts) return '';
         const d = new Date(ts);
         return d.toLocaleDateString('ru-RU', {
@@ -1221,6 +1406,7 @@
 
     function buildCodeCardHTML(c) {
         const { actIds, usdIds, usedCount, totalTaken, maxUses } = getCodeCounts(c);
+        const { lastUsedTs, createdTs } = getCodeDates(c);
 
         let stClass = 'st-active';
         let stText = 'ДОСТУПЕН';
@@ -1232,7 +1418,13 @@
             stText = 'РАЗОБРАН';
         }
 
-        const dateStr = formatCodeDate(c);
+        // Выбираем, какую дату показывать на карточке
+        let dateHtml = '';
+        if (lastUsedTs && (sortMode === 'used' || usedCount > 0 || totalTaken > 0)) {
+            dateHtml = `<div class="cc-date is-used-ts"><i class="fa-solid fa-fire" style="color:var(--gold);font-size:8px;margin-right:3px;"></i>${formatTsShort(lastUsedTs)}</div>`;
+        } else if (createdTs) {
+            dateHtml = `<div class="cc-date">${formatTsShort(createdTs)}</div>`;
+        }
 
         // Превью последнего юзера, кто открыл или взял код
         let userPreviewHtml = '';
@@ -1268,7 +1460,7 @@
                         <div class="cc-stat-item">Взяли: <b style="color:${totalTaken >= maxUses ? 'var(--orange)' : '#fff'};">${totalTaken}/${maxUses}</b></div>
                         <div class="cc-stat-item">Открыли: <b style="color:${usedCount >= maxUses ? 'var(--danger)' : '#4ade80'};">${usedCount}/${maxUses}</b></div>
                     </div>
-                    ${dateStr ? `<div class="cc-date">${dateStr}</div>` : ''}
+                    ${dateHtml}
                 </div>
             </div>
         `;
@@ -1323,16 +1515,18 @@
             if (cleanText(c.target_case_name).includes(query)) return true;
             if (cleanText(c.description).includes(query)) return true;
 
-            const ts = getCodeTimestamp(c);
-            if (ts > 0) {
-                const d = new Date(ts);
-                const dateFull = d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
-                const dateShort = d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: '2-digit' });
-                if (dateFull.includes(query) || dateShort.includes(query)) return true;
+            const { lastUsedTs, createdTs } = getCodeDates(c);
+            for (const ts of [lastUsedTs, createdTs]) {
+                if (ts > 0) {
+                    const d = new Date(ts);
+                    const dateFull = d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
+                    const dateShort = d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: '2-digit' });
+                    if (dateFull.includes(query) || dateShort.includes(query)) return true;
+                }
             }
 
             const { actIds, usdIds } = getCodeCounts(c);
-            const uids = new Set([...actIds, ...usdIds, ...(c.assigned_to ? [String(c.assigned_to)] : [])]);
+            const uids = new Set([...actIds, ...usdIds, ...(c.assigned_to != null ? [String(c.assigned_to)] : [])]);
             for (const uid of uids) {
                 const u = usersMap[uid];
                 if (uid.includes(query)) return true;
@@ -1376,14 +1570,9 @@
             return 1;
         };
 
-        const compareDates = (a, b) => {
-            const timeA = getCodeTimestamp(a);
-            const timeB = getCodeTimestamp(b);
-            // Коды с датой всегда выше кодов без даты, чтобы при "Старые" не всплывали пустые NULL
-            if ((timeA > 0) !== (timeB > 0)) return timeA > 0 ? -1 : 1;
-            if (timeA !== timeB) {
-                return sortOrder === 'desc' ? timeB - timeA : timeA - timeB;
-            }
+        const compareTs = (tsA, tsB) => {
+            if ((tsA > 0) !== (tsB > 0)) return tsA > 0 ? -1 : 1;
+            if (tsA !== tsB) return sortOrder === 'desc' ? tsB - tsA : tsA - tsB;
             return 0;
         };
 
@@ -1398,15 +1587,25 @@
                 if (aStarts !== bStarts) return bStarts - aStarts;
             }
 
+            const da = getCodeDates(a);
+            const db = getCodeDates(b);
+
             if (sortMode === 'used') {
                 const ca = getCodeCounts(a);
                 const cb = getCodeCounts(b);
+                // 1. Сначала коды с зафиксированным last_used_at
+                if ((da.lastUsedTs > 0) !== (db.lastUsedTs > 0)) return da.lastUsedTs > 0 ? -1 : 1;
+                if (da.lastUsedTs > 0 && db.lastUsedTs > 0) {
+                    const cmp = compareTs(da.lastUsedTs, db.lastUsedTs);
+                    if (cmp !== 0) return cmp;
+                }
+                // 2. Затем открытые/взятые коды по их дате
                 const tierA = ca.usedCount > 0 ? 0 : (ca.totalTaken > 0 ? 1 : 2);
                 const tierB = cb.usedCount > 0 ? 0 : (cb.totalTaken > 0 ? 1 : 2);
                 if (tierA !== tierB) return tierA - tierB;
 
-                const dCmp = compareDates(a, b);
-                if (dCmp !== 0) return dCmp;
+                const cCmp = compareTs(da.createdTs, db.createdTs);
+                if (cCmp !== 0) return cCmp;
 
                 if (ca.usedCount !== cb.usedCount) return cb.usedCount - ca.usedCount;
                 if (ca.totalTaken !== cb.totalTaken) return cb.totalTaken - ca.totalTaken;
@@ -1415,12 +1614,12 @@
                 const statusB = getStatusCode(b);
                 if (statusA !== statusB) return statusA - statusB;
 
-                const dCmp = compareDates(a, b);
-                if (dCmp !== 0) return dCmp;
+                const lCmp = compareTs(da.latestTs, db.latestTs);
+                if (lCmp !== 0) return lCmp;
             } else {
-                // Режим 'date' — чистая сортировка по дате независимо от статуса
-                const dCmp = compareDates(a, b);
-                if (dCmp !== 0) return dCmp;
+                // Режим 'date' — чистая сортировка по самой свежей дате кода (last_used_at / created_at)
+                const lCmp = compareTs(da.latestTs, db.latestTs);
+                if (lCmp !== 0) return lCmp;
             }
 
             return sortOrder === 'desc' ? (a._idx - b._idx) : (b._idx - a._idx);
@@ -1680,17 +1879,21 @@
         const subEl = document.getElementById('um-code-sub');
         const copyBtn = document.getElementById('um-copy-btn');
 
-        const dateStr = formatCodeDate(codeObj);
+        const { lastUsedTs, createdTs } = getCodeDates(codeObj);
         const caseLabel = codeObj.target_case_name || 'Неизвестный кейс';
+        const metaParts = [caseLabel];
+        if (createdTs) metaParts.push(`создан ${formatTsShort(createdTs)}`);
+        if (lastUsedTs) metaParts.push(`актив ${formatTsShort(lastUsedTs)}`);
+
         titleEl.textContent = currentModalCode;
-        subEl.textContent = dateStr ? `${caseLabel} · ${dateStr}` : caseLabel;
+        subEl.textContent = metaParts.join(' · ');
 
         if (copyBtn) {
             copyBtn.classList.remove('copied');
             copyBtn.innerHTML = '<i class="fa-regular fa-copy"></i>';
         }
 
-        // Последние использовавшие/активировавшие — сверху (Postgres добавляет новых в конец массива)
+        // Последние открывшие / взявшие — сверху
         const usdIds = (codeObj.used_by_ids || []).map(String);
         const actIds = (codeObj.activated_by_ids || []).map(String);
         const assignedId = codeObj.assigned_to != null ? String(codeObj.assigned_to) : null;
@@ -1755,6 +1958,147 @@
     function closeUsersModal() {
         document.getElementById('users-modal').classList.remove('active');
         lockBackground(false);
+    }
+
+    // ============================================================
+    // БЕЗОПАСНАЯ ОЧИСТКА СТАРЫХ ИСПОЛЬЗОВАННЫХ КОДОВ
+    // ============================================================
+    function openCleanupModal() {
+        const modal = document.getElementById('cleanup-modal');
+        modal.classList.add('active');
+        lockBackground(true);
+        if (tg?.HapticFeedback) tg.HapticFeedback.impactOccurred('light');
+        previewCleanupCodes();
+    }
+
+    function closeCleanupModal() {
+        document.getElementById('cleanup-modal').classList.remove('active');
+        lockBackground(false);
+    }
+
+    function setCleanupDays(days, btnElement) {
+        cleanupDays = days;
+        document.querySelectorAll('.clean-day-chip').forEach(b => b.classList.remove('active'));
+        if (btnElement) btnElement.classList.add('active');
+        if (tg?.HapticFeedback) tg.HapticFeedback.selectionChanged();
+        previewCleanupCodes();
+    }
+
+    async function previewCleanupCodes() {
+        const reqId = ++cleanupPreviewReqId;
+        const box = document.getElementById('clean-preview-box');
+        const btn = document.getElementById('btn-run-cleanup');
+        const onlyAuto = document.getElementById('clean-only-auto').checked;
+        const includeNoDate = document.getElementById('clean-no-date').checked;
+
+        cleanupPreviewCount = 0;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> ПОДСЧЁТ...';
+        box.innerHTML = '<div style="text-align:center; color:var(--text-muted); padding:6px 0;"><i class="fa-solid fa-spinner fa-spin"></i> Проверяем базу...</div>';
+
+        try {
+            const res = await fetch('/api/v1/admin/codes/cleanup', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    ...getAuthPayload(),
+                    older_than_days: cleanupDays,
+                    only_auto: onlyAuto,
+                    include_no_date: includeNoDate,
+                    dry_run: true
+                })
+            });
+            if (reqId !== cleanupPreviewReqId) return;
+
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                box.innerHTML = `<div style="color:var(--danger); text-align:center;">Ошибка: ${escapeHTML(data.detail || res.status)}</div>`;
+                btn.innerHTML = '<i class="fa-solid fa-trash-can"></i> НЕДОСТУПНО';
+                return;
+            }
+
+            const count = Number(data.count) || 0;
+            const autoCount = Number(data.auto_count) || 0;
+            const manualCount = Number(data.manual_count) || 0;
+            const sample = Array.isArray(data.sample) ? data.sample : [];
+            cleanupPreviewCount = count;
+
+            if (count === 0) {
+                box.innerHTML = '<div style="text-align:center; color:#4ade80; font-weight:700; padding:4px 0;"><i class="fa-solid fa-check"></i> Подходящих старых кодов нет</div>';
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fa-solid fa-trash-can"></i> УДАЛИТЬ 0 КОДОВ';
+                return;
+            }
+
+            const sampleHtml = sample.length > 0
+                ? `<div class="clean-sample-tags">${sample.map(s => `<span class="clean-sample-tag">${escapeHTML(s)}</span>`).join('')}${count > sample.length ? `<span class="clean-sample-tag" style="color:var(--text-muted);">+${count - sample.length}</span>` : ''}</div>`
+                : '';
+
+            box.innerHTML = `
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                    <span style="color:var(--text-muted);">Будет удалено:</span>
+                    <b style="color:#ff6961; font-size:13px;">${count} шт.</b>
+                </div>
+                <div style="font-size:10px; color:var(--text-muted);">
+                    Авто-кодов: <b style="color:#fff;">${autoCount}</b> · Ручных: <b style="color:#fff;">${manualCount}</b>
+                </div>
+                ${sampleHtml}
+            `;
+
+            btn.disabled = false;
+            btn.innerHTML = `<i class="fa-solid fa-trash-can"></i> УДАЛИТЬ ${count} КОДОВ`;
+        } catch (e) {
+            if (reqId !== cleanupPreviewReqId) return;
+            box.innerHTML = '<div style="color:var(--danger); text-align:center;">Ошибка связи с сервером</div>';
+            btn.innerHTML = '<i class="fa-solid fa-trash-can"></i> ОШИБКА';
+        }
+    }
+
+    function executeCleanupCodes() {
+        if (cleanupPreviewCount <= 0) return;
+
+        const onlyAuto = document.getElementById('clean-only-auto').checked;
+        const includeNoDate = document.getElementById('clean-no-date').checked;
+        const periodLabel = cleanupDays > 0 ? `старше ${cleanupDays} дн.` : 'за всё время';
+
+        askConfirm(
+            `Удалить ${cleanupPreviewCount} полностью использованных кодов (${periodLabel})?\nЭто действие нельзя отменить.`,
+            async (ok) => {
+                if (!ok) return;
+
+                const btn = document.getElementById('btn-run-cleanup');
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> УДАЛЕНИЕ...';
+
+                try {
+                    const res = await fetch('/api/v1/admin/codes/cleanup', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({
+                            ...getAuthPayload(),
+                            older_than_days: cleanupDays,
+                            only_auto: onlyAuto,
+                            include_no_date: includeNoDate,
+                            dry_run: false
+                        })
+                    });
+                    const data = await res.json().catch(() => ({}));
+
+                    if (res.ok) {
+                        if (tg?.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+                        closeCleanupModal();
+                        showMsg(`Удалено кодов: ${data.deleted ?? cleanupPreviewCount}`);
+                        await loadCodes();
+                    } else {
+                        showMsg(`Ошибка (${res.status}): ${data.detail || 'Не удалось удалить'}`);
+                        previewCleanupCodes();
+                    }
+                } catch (e) {
+                    showMsg('Ошибка сети: ' + e.message);
+                    previewCleanupCodes();
+                }
+            }
+        );
     }
 
     function escapeHTML(str) {
