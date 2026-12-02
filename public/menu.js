@@ -3561,336 +3561,6 @@ if (extraTasks.length > 0 && completedExtra.size < extraTasks.length && nextTier
 // ================================================================
 
 // ================================================================
-// ЗВУКОВОЙ ДВИЖОК (ПРОЦЕДУРНЫЙ WEB AUDIO — БЕЗ ЗАГРУЗКИ ФАЙЛОВ)
-// ================================================================
-const SoundFX = (() => {
-    let masterGain = null;
-    let compressor = null;
-    let noiseBuffer = null;
-    let muted = AppCache.getRaw('hl_sfx_muted') === 'true';
-    let lastTapTs = 0;
-
-    function getCtx() {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) return null;
-        if (!window._introAudioCtx || window._introAudioCtx.state === 'closed') {
-            window._introAudioCtx = new AudioCtx();
-        }
-        const ctx = window._introAudioCtx;
-        if (!masterGain || masterGain.context !== ctx) {
-            compressor = ctx.createDynamicsCompressor();
-            compressor.threshold.value = -16;
-            compressor.knee.value = 18;
-            compressor.ratio.value = 6;
-            compressor.attack.value = 0.003;
-            compressor.release.value = 0.12;
-
-            masterGain = ctx.createGain();
-            masterGain.gain.value = muted ? 0.0001 : 0.85;
-
-            masterGain.connect(compressor);
-            compressor.connect(ctx.destination);
-        }
-        return ctx;
-    }
-
-    function getNoiseBuffer(ctx) {
-        if (noiseBuffer && noiseBuffer.sampleRate === ctx.sampleRate) return noiseBuffer;
-        const len = Math.floor(ctx.sampleRate * 0.4);
-        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-        const data = buf.getChannelData(0);
-        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-        noiseBuffer = buf;
-        return buf;
-    }
-
-    function unlock() {
-        const ctx = getCtx();
-        if (!ctx) return null;
-        if (ctx.state === 'suspended') {
-            ctx.resume().catch(() => {});
-        }
-        return ctx;
-    }
-
-    // Авто-разблокировка на первом касании (критично для iPhone)
-    const onFirstGesture = () => unlock();
-    document.addEventListener('pointerdown', onFirstGesture, { once: true, capture: true, passive: true });
-    document.addEventListener('touchstart', onFirstGesture, { once: true, capture: true, passive: true });
-
-    // 1. Тихий, дорогой тактильный клик интерфейса
-    function tap(variant = 'soft') {
-        if (muted || document.hidden) return;
-        const nowMs = performance.now();
-        if (nowMs - lastTapTs < 45) return;
-        lastTapTs = nowMs;
-
-        const ctx = unlock();
-        if (!ctx || ctx.state !== 'running') return;
-        const t = ctx.currentTime;
-
-        const isTab = variant === 'tab';
-        const isToggle = variant === 'toggle';
-
-        // Короткий мягкий корпус
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        const fStart = isTab ? 520 : (isToggle ? 460 : 390);
-        const fEnd = isTab ? 220 : (isToggle ? 260 : 155);
-        osc.frequency.setValueAtTime(fStart, t);
-        osc.frequency.exponentialRampToValueAtTime(fEnd, t + 0.024);
-
-        const vol = isTab ? 0.045 : 0.036;
-        gain.gain.setValueAtTime(0.0001, t);
-        gain.gain.linearRampToValueAtTime(vol, t + 0.002);
-        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.028);
-
-        osc.connect(gain);
-        gain.connect(masterGain);
-        osc.start(t);
-        osc.stop(t + 0.032);
-
-        // Микро-щелчок (приглушённое «стекло/карбон»)
-        const src = ctx.createBufferSource();
-        src.buffer = getNoiseBuffer(ctx);
-        const flt = ctx.createBiquadFilter();
-        flt.type = 'bandpass';
-        flt.frequency.setValueAtTime(isTab ? 2800 : 2100, t);
-        flt.Q.value = 2.6;
-
-        const nGain = ctx.createGain();
-        nGain.gain.setValueAtTime(0.0001, t);
-        nGain.gain.linearRampToValueAtTime(0.018, t + 0.0015);
-        nGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.012);
-
-        src.connect(flt);
-        flt.connect(nGain);
-        nGain.connect(masterGain);
-        src.start(t);
-        src.stop(t + 0.016);
-    }
-
-    // 2. Старт прокрута рулетки (тяжёлый замок + плавный воздушный разгон)
-    function rouletteStart() {
-        if (muted || document.hidden) return;
-        const ctx = unlock();
-        if (!ctx) return;
-        const t = ctx.currentTime;
-
-        // Глубокий импульс запуска
-        const sub = ctx.createOscillator();
-        const subGain = ctx.createGain();
-        sub.type = 'sine';
-        sub.frequency.setValueAtTime(135, t);
-        sub.frequency.exponentialRampToValueAtTime(48, t + 0.18);
-        subGain.gain.setValueAtTime(0.0001, t);
-        subGain.gain.linearRampToValueAtTime(0.22, t + 0.012);
-        subGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
-        sub.connect(subGain);
-        subGain.connect(masterGain);
-        sub.start(t);
-        sub.stop(t + 0.24);
-
-        // Щелчок затвора
-        const latch = ctx.createOscillator();
-        const latchGain = ctx.createGain();
-        latch.type = 'triangle';
-        latch.frequency.setValueAtTime(920, t);
-        latch.frequency.exponentialRampToValueAtTime(240, t + 0.045);
-        latchGain.gain.setValueAtTime(0.0001, t);
-        latchGain.gain.linearRampToValueAtTime(0.09, t + 0.003);
-        latchGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
-        latch.connect(latchGain);
-        latchGain.connect(masterGain);
-        latch.start(t);
-        latch.stop(t + 0.055);
-
-        // Мягкий свист разгона барабана
-        const whoosh = ctx.createBufferSource();
-        whoosh.buffer = getNoiseBuffer(ctx);
-        const wFlt = ctx.createBiquadFilter();
-        wFlt.type = 'bandpass';
-        wFlt.Q.value = 1.6;
-        wFlt.frequency.setValueAtTime(260, t);
-        wFlt.frequency.exponentialRampToValueAtTime(1450, t + 0.22);
-        wFlt.frequency.exponentialRampToValueAtTime(520, t + 0.36);
-
-        const wGain = ctx.createGain();
-        wGain.gain.setValueAtTime(0.0001, t);
-        wGain.gain.linearRampToValueAtTime(0.07, t + 0.08);
-        wGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.36);
-
-        whoosh.connect(wFlt);
-        wFlt.connect(wGain);
-        wGain.connect(masterGain);
-        whoosh.start(t);
-        whoosh.stop(t + 0.38);
-    }
-
-    // 3. Тик рулетки, привязанный к реальной скорости (speed01: 1 = максимум, 0 = финиш)
-    function rouletteTick(speed01 = 0.5, rarity = 'common') {
-        if (muted || document.hidden) return;
-        const ctx = unlock();
-        if (!ctx || ctx.state !== 'running') return;
-        const t = ctx.currentTime;
-        const s = Math.max(0, Math.min(1, speed01));
-
-        // Механический корпус: быстрее = выше и суше, медленнее = глубже и весомее
-        const body = ctx.createOscillator();
-        const bodyGain = ctx.createGain();
-        body.type = 'triangle';
-        const baseFreq = 520 + s * 420 + (Math.random() - 0.5) * 18;
-        const endFreq = 140 + s * 130;
-        const decay = 0.022 + (1 - s) * 0.022;
-
-        body.frequency.setValueAtTime(baseFreq, t);
-        body.frequency.exponentialRampToValueAtTime(endFreq, t + decay);
-
-        const vol = 0.07 + (1 - s) * 0.055; // в конце чуть выразительнее для саспенса
-        bodyGain.gain.setValueAtTime(0.0001, t);
-        bodyGain.gain.linearRampToValueAtTime(vol, t + 0.0018);
-        bodyGain.gain.exponentialRampToValueAtTime(0.0001, t + decay + 0.005);
-
-        body.connect(bodyGain);
-        bodyGain.connect(masterGain);
-        body.start(t);
-        body.stop(t + decay + 0.01);
-
-        // Чёткий «зубец» храповика
-        const click = ctx.createBufferSource();
-        click.buffer = getNoiseBuffer(ctx);
-        const flt = ctx.createBiquadFilter();
-        flt.type = 'bandpass';
-        flt.frequency.setValueAtTime(2400 + s * 2200, t);
-        flt.Q.value = 3.2;
-
-        const cGain = ctx.createGain();
-        cGain.gain.setValueAtTime(0.0001, t);
-        cGain.gain.linearRampToValueAtTime(0.045 + (1 - s) * 0.02, t + 0.001);
-        cGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.011);
-
-        click.connect(flt);
-        flt.connect(cGain);
-        cGain.connect(masterGain);
-        click.start(t);
-        click.stop(t + 0.014);
-
-        // Лёгкий дорогой отблеск, когда на замедлении проплывает Red/Gold
-        const r = String(rarity || '').toLowerCase();
-        if (s < 0.45 && (r.includes('gold') || r.includes('red') || r.includes('ancient'))) {
-            const glint = ctx.createOscillator();
-            const gGain = ctx.createGain();
-            glint.type = 'sine';
-            glint.frequency.setValueAtTime(r.includes('gold') ? 2093 : 1568, t);
-            gGain.gain.setValueAtTime(0.0001, t);
-            gGain.gain.linearRampToValueAtTime(0.022, t + 0.004);
-            gGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
-            glint.connect(gGain);
-            gGain.connect(masterGain);
-            glint.start(t);
-            glint.stop(t + 0.1);
-        }
-    }
-
-    // 4. Финальное выпадение (подстраивается под редкость скина)
-    function rouletteWin(rarity = 'blue') {
-        if (muted || document.hidden) return;
-        const ctx = unlock();
-        if (!ctx) return;
-        const t = ctx.currentTime;
-        const r = String(rarity || '').toLowerCase();
-
-        const isGold = r.includes('gold') || r.includes('immortal');
-        const isHigh = isGold || r.includes('red') || r.includes('ancient');
-        const isMid = r.includes('pink') || r.includes('legendary') || r.includes('purple') || r.includes('mythical');
-
-        // Мягкий суб-бас удар на момент остановки
-        const sub = ctx.createOscillator();
-        const subGain = ctx.createGain();
-        sub.type = 'sine';
-        sub.frequency.setValueAtTime(isHigh ? 105 : 90, t);
-        sub.frequency.exponentialRampToValueAtTime(isHigh ? 38 : 48, t + (isHigh ? 0.55 : 0.28));
-        subGain.gain.setValueAtTime(0.0001, t);
-        subGain.gain.linearRampToValueAtTime(isHigh ? 0.26 : 0.14, t + 0.012);
-        subGain.gain.exponentialRampToValueAtTime(0.0001, t + (isHigh ? 0.65 : 0.32));
-        sub.connect(subGain);
-        subGain.connect(masterGain);
-        sub.start(t);
-        sub.stop(t + 0.7);
-
-        // Аккорд по редкости (стеклянный тёплый тембр)
-        const notes = isGold
-            ? [587.33, 739.99, 880.0, 1108.73, 1318.51, 1760.0] // D major 9 — «золотой»
-            : isHigh
-                ? [523.25, 659.25, 783.99, 987.77, 1318.51]     // C major 9 — «тайное»
-                : isMid
-                    ? [440.0, 554.37, 659.25, 880.0]            // A major — «запрещённое/засекреченное»
-                    : [523.25, 659.25, 783.99];                 // C triad — «армейское»
-
-        const step = isHigh ? 0.055 : 0.048;
-        const tail = isHigh ? 1.15 : (isMid ? 0.75 : 0.48);
-
-        notes.forEach((freq, idx) => {
-            const start = t + idx * step;
-            const osc = ctx.createOscillator();
-            const flt = ctx.createBiquadFilter();
-            const gain = ctx.createGain();
-
-            osc.type = idx === notes.length - 1 ? 'sine' : 'triangle';
-            osc.frequency.setValueAtTime(freq, start);
-
-            flt.type = 'lowpass';
-            flt.frequency.setValueAtTime(3400, start);
-            flt.frequency.exponentialRampToValueAtTime(900, start + tail);
-
-            const peak = (isHigh ? 0.085 : 0.06) / (1 + idx * 0.12);
-            gain.gain.setValueAtTime(0.0001, start);
-            gain.gain.linearRampToValueAtTime(peak, start + 0.014);
-            gain.gain.exponentialRampToValueAtTime(0.0001, start + tail);
-
-            osc.connect(flt);
-            flt.connect(gain);
-            gain.connect(masterGain);
-            osc.start(start);
-            osc.stop(start + tail + 0.03);
-        });
-    }
-
-    function setMuted(next) {
-        muted = Boolean(next);
-        AppCache.setRaw('hl_sfx_muted', muted ? 'true' : 'false', 'local');
-        if (masterGain && window._introAudioCtx) {
-            masterGain.gain.setValueAtTime(muted ? 0.0001 : 0.85, window._introAudioCtx.currentTime);
-        }
-        return muted;
-    }
-
-    return {
-        unlock,
-        tap,
-        rouletteStart,
-        rouletteTick,
-        rouletteWin,
-        setMuted,
-        isMuted: () => muted
-    };
-})();
-
-// Глобальный тихий отклик на нажатия кнопок, вкладок и карточек
-if (!window._hlUiTapBound) {
-    window._hlUiTapBound = true;
-    document.addEventListener('pointerdown', (e) => {
-        if (e.button && e.button !== 0) return;
-        const target = e.target.closest('button, .toggle-option, .metro-tile, .case-img-wrap, .rfl-drop-card, .rfl-swap-card, #smart-filter-btn, #open-p2p-modal-btn, #shop-scroll-hint');
-        if (!target || target.disabled) return;
-        if (target.classList.contains('toggle-option')) SoundFX.tap('tab');
-        else if (target.id === 'smart-filter-btn') SoundFX.tap('toggle');
-        else SoundFX.tap('soft');
-    }, { passive: true });
-}
-
-// ================================================================
 // 13. ВИТРИНА МАГАЗИНА И УМНЫЙ ФИЛЬТР
 // ================================================================
 window.openFolder = (id) => loadCategory(id);
@@ -4715,7 +4385,6 @@ window.openCase = async function(id, price, name, imageUrl, currency = 'coins', 
     confirmBtn.onclick = async () => {
         if (window._caseOpenLock) return;
         window._caseOpenLock = true;
-        SoundFX.unlock();
         closeDialog();
 
         const loader = document.getElementById('purchase-loader');
@@ -4855,69 +4524,24 @@ function launchRoulette(items, winner, extraMessages, lacky, rawCaseName, maxLac
         return `<div class="r-card ${rClass}"><img src="${formatInspectImgUrl(item.image_url)}" referrerpolicy="no-referrer"><div class="r-card-name">${escapeHTML((item.name || '').split('|').pop().trim())}</div></div>`;
     }).join('');
 
-    if (window._rouletteSoundRaf) cancelAnimationFrame(window._rouletteSoundRaf);
-    if (window._rouletteWinTimer) clearTimeout(window._rouletteWinTimer);
-
     setTimeout(() => {
         const ANIM_MS = 11000;
-        const CARD_STEP = 148;
-        const finalPos = -((60 * CARD_STEP) + 74 - (window.innerWidth / 2) + ((Math.random() * 100) - 50));
-        const haptic = window.Telegram?.WebApp?.HapticFeedback;
-
-        SoundFX.rouletteStart();
-        haptic?.impactOccurred?.('medium');
-
+        const finalPos = -((60 * 148) + 74 - (window.innerWidth / 2) + ((Math.random() * 100) - 50));
         track.style.transition = `transform ${ANIM_MS}ms cubic-bezier(0.15,0,0.05,1)`;
         track.style.transform = `translateX(${finalPos}px)`;
 
-        const startTs = performance.now();
-        const centerX = window.innerWidth / 2;
-        let lastCardIdx = -1;
-        let prevX = 0;
-        let prevTs = startTs;
-        let lastTickMs = 0;
-
-        const getTrackX = () => {
-            const tr = getComputedStyle(track).transform;
-            if (!tr || tr === 'none') return 0;
-            try {
-                return new DOMMatrixReadOnly(tr).m41;
-            } catch {
-                const m = tr.match(/matrix\(([^)]+)\)/);
-                return m ? (parseFloat(m[1].split(',')[4]) || 0) : 0;
-            }
+        let tick = 50, elapsed = 0;
+        const haptic = window.Telegram?.WebApp?.HapticFeedback;
+        const ticker = () => {
+            if (elapsed >= ANIM_MS - 300) return;
+            haptic?.selectionChanged?.();
+            elapsed += tick;
+            tick = elapsed < ANIM_MS * 0.6 ? 50 : (elapsed < ANIM_MS * 0.8 ? 120 : tick + 50);
+            setTimeout(ticker, tick);
         };
+        ticker();
 
-        const syncSpinSound = (now) => {
-            if (modal.style.display === 'none') return;
-            const elapsed = now - startTs;
-            const x = getTrackX();
-            const dt = Math.max(1, now - prevTs);
-            const speedPxPerMs = Math.abs(x - prevX) / dt;
-            const speed01 = Math.min(1, speedPxPerMs / 2.6);
-
-            const cardIdx = Math.floor((centerX - x) / CARD_STEP);
-            if (cardIdx !== lastCardIdx && cardIdx >= 0 && elapsed < ANIM_MS - 120) {
-                lastCardIdx = cardIdx;
-                // Защита от каши на пике скорости (не чаще 1 тика в 34 мс)
-                if (now - lastTickMs >= 34) {
-                    lastTickMs = now;
-                    SoundFX.rouletteTick(speed01, items[cardIdx]?.rarity);
-                    haptic?.selectionChanged?.();
-                }
-            }
-
-            prevX = x;
-            prevTs = now;
-            if (elapsed < ANIM_MS) {
-                window._rouletteSoundRaf = requestAnimationFrame(syncSpinSound);
-            }
-        };
-        window._rouletteSoundRaf = requestAnimationFrame(syncSpinSound);
-
-        window._rouletteWinTimer = setTimeout(() => {
-            cancelAnimationFrame(window._rouletteSoundRaf);
-            SoundFX.rouletteWin(winner.rarity);
+        setTimeout(() => {
             haptic?.impactOccurred?.('heavy');
             setTimeout(() => haptic?.notificationOccurred?.('success'), 800);
             area.style.display = 'none';
@@ -4931,14 +4555,6 @@ winScreen.innerHTML = `<h2 style="color:#ffcc00;margin-bottom:10px;text-transfor
 }
 
 window.closeRoulette = function() {
-    if (window._rouletteSoundRaf) {
-        cancelAnimationFrame(window._rouletteSoundRaf);
-        window._rouletteSoundRaf = null;
-    }
-    if (window._rouletteWinTimer) {
-        clearTimeout(window._rouletteWinTimer);
-        window._rouletteWinTimer = null;
-    }
     const rModal = document.getElementById('r-modal');
     if (rModal) {
         if (rModal.dataset.origBg !== undefined) rModal.style.background = rModal.dataset.origBg;
