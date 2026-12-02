@@ -2695,6 +2695,107 @@ async def get_supabase_client() -> httpx.AsyncClient:
     
     return _lazy_supabase_client
 
+# Кэш банов в памяти: {telegram_id: (is_banned, expire_timestamp)}
+_BAN_CACHE: dict[int, tuple[bool, float]] = {}
+_BAN_CACHE_TTL = 30.0  # секунд
+
+# Эндпоинты, которые пропускаем без проверки (статус, логин, вебхуки оплат и т.д.)
+_BAN_SKIP_PREFIXES = (
+    "/api/v1/status",
+    "/api/v1/auth/",
+    "/api/v1/payment/",
+    "/api/v1/telegram-js",
+    "/api/v1/stats/general",
+)
+
+def invalidate_ban_cache(telegram_id: int):
+    """Вызывай в админке при бане/разбане, чтобы сработало мгновенно без ожидания 30 сек."""
+    _BAN_CACHE.pop(int(telegram_id), None)
+
+async def _is_user_banned_cached(telegram_id: int) -> bool:
+    now = time.monotonic()
+    cached = _BAN_CACHE.get(telegram_id)
+    if cached and cached[1] > now:
+        return cached[0]
+
+    is_banned = False
+    try:
+        # Если get_supabase_client() — обычный генератор (yield client), берём клиент через anext/async for,
+        # если возвращает клиент напрямую — просто вызываем.
+        sb_obj = get_supabase_client()
+        if hasattr(sb_obj, "__aiter__"):
+            async for client in sb_obj:
+                res = await client.get("/users", params={"telegram_id": f"eq.{telegram_id}", "select": "is_banned"})
+                data = res.json()
+                is_banned = bool(data and data[0].get("is_banned") is True)
+                break
+        else:
+            client = await sb_obj if hasattr(sb_obj, "__await__") else sb_obj
+            res = await client.get("/users", params={"telegram_id": f"eq.{telegram_id}", "select": "is_banned"})
+            data = res.json()
+            is_banned = bool(data and data[0].get("is_banned") is True)
+    except Exception as e:
+        logging.error(f"[BAN_MW] Ошибка проверки бана для {telegram_id}: {e}")
+        return False
+
+    _BAN_CACHE[telegram_id] = (is_banned, now + _BAN_CACHE_TTL)
+    return is_banned
+
+@app.middleware("http")
+async def global_ban_guard_middleware(request: Request, call_next):
+    path = request.url.path
+
+    # Проверяем только /api/... и пропускаем служебные роуты и CORS preflight
+    if (
+        request.method == "OPTIONS"
+        or not path.startswith("/api/")
+        or path.startswith(_BAN_SKIP_PREFIXES)
+    ):
+        return await call_next(request)
+
+    init_data = ""
+    platform = "tg"
+
+    # 1. Пробуем достать initData из query-параметров (для GET)
+    if "initData" in request.query_params:
+        init_data = request.query_params.get("initData", "")
+        platform = request.query_params.get("platform", "tg")
+    # 2. Или из JSON-тела (для POST/PUT/PATCH). request.body() кэшируется внутри Starlette — эндпоинты не сломаются
+    elif request.method in ("POST", "PUT", "PATCH"):
+        content_type = request.headers.get("content-type", "")
+        if "application/json" in content_type:
+            try:
+                raw_body = await request.body()
+                if raw_body:
+                    payload = json.loads(raw_body)
+                    if isinstance(payload, dict):
+                        init_data = payload.get("initData") or ""
+                        platform = payload.get("platform") or "tg"
+            except Exception:
+                pass
+
+    if init_data:
+        telegram_id = None
+        try:
+            if platform == "vk":
+                user_info = is_valid_vk_query(init_data, VK_APP_SECRET)
+                if user_info and "id" in user_info:
+                    telegram_id = -1 * abs(int(user_info["id"]))
+            else:
+                user_info = is_valid_init_data(init_data, ALL_VALID_TOKENS)
+                if user_info and "id" in user_info:
+                    telegram_id = int(user_info["id"])
+        except Exception:
+            telegram_id = None
+
+        # Админов не блочим на всякий случай, остальных проверяем
+        if telegram_id and telegram_id not in ADMIN_IDS:
+            if await _is_user_banned_cached(telegram_id):
+                logging.warning(f"⛔ [BAN_MW] Заблокированный юзер {telegram_id} отбит на {path}")
+                return JSONResponse(status_code=403, content={"detail": "BANNED"})
+
+    return await call_next(request)
+
 async def verify_user_not_banned(telegram_id: int, supabase: httpx.AsyncClient):
     """
     Железобетонная проверка на бан. 
@@ -9373,9 +9474,10 @@ async def check_cs_code(
     )
 
     return {
-        "valid": True, 
-        "message": "Код активирован! Теперь бесплатное открытие доступно на всех ваших устройствах.",
-        "target_case_name": promo.get("target_case_name")
+        "valid": True,
+        "message": "Код активирован!",
+        "target_case_name": promo.get("target_case_name"),
+        "bypass_lock": bool(promo.get("bypass_lock", False))
     }
 
 
@@ -20127,8 +20229,9 @@ async def simulate_transaction(
 SKINSBACK_CLIENT_ID = os.getenv("SKINSBACK_CLIENT_ID", "d6864fe5-b1d1-45ea-aaa6-c51c671a0867")
 SKINSBACK_SECRET = os.getenv("SKINSBACK_SECRET", "")
 
-# Память для защиты от дублей вебхуков SkinsBack
+# Память для быстрой защиты от дублей вебхуков SkinsBack
 PROCESSED_SKINSBACK_INVOICES = set()
+
 
 def build_skinsback_signature(params: dict, client_secret: str) -> str:
     """
@@ -20137,18 +20240,48 @@ def build_skinsback_signature(params: dict, client_secret: str) -> str:
     sorted_params = dict(sorted(params.items()))
     params_string = ""
     for k, v in sorted_params.items():
-        if k == "sign":
-            continue
-        if isinstance(v, (list, dict)):
+        # Игнорируем sign, вложенные объекты и PHP-массивы вида amount_in_currencies[RUB]
+        if k == "sign" or "[" in str(k) or isinstance(v, (list, dict)):
             continue
         params_string += f"{k}:{v};"
-    
+
     hashed = hmac.new(
         client_secret.encode("utf-8"),
         params_string.encode("utf-8"),
         hashlib.sha1
     )
     return hashed.hexdigest()
+
+
+async def approve_skinsback_hold(transaction_id: str, order_id: str) -> bool:
+    """Мгновенное подтверждение депозита в холде (метод offer_approve)."""
+    params = {
+        "method": "offer_approve",
+        "transaction_id": transaction_id,
+        "order_id": order_id,
+    }
+    headers = {
+        "Accept": "application/json",
+        "Content-Type": "application/x-www-form-urlencoded",
+        "X-CLIENT-ID": SKINSBACK_CLIENT_ID,
+        "X-CLIENT-SECRET": SKINSBACK_SECRET,
+    }
+    async with httpx.AsyncClient() as client:
+        try:
+            resp = await client.post(
+                "https://skinsback.com/api.php",
+                data=params,
+                headers=headers,
+                timeout=10.0,
+            )
+            data = resp.json()
+            if data.get("status") == "success":
+                logging.info(f"[SKINSBACK] offer_approve успешен для {order_id} (tx={transaction_id})")
+                return True
+            logging.error(f"[SKINSBACK] Ошибка offer_approve для {order_id}: {data}")
+        except Exception as e:
+            logging.error(f"[SKINSBACK] Сбой запроса offer_approve: {e}")
+    return False
 
 
 @app.post("/api/v1/payment/skinsback/create")
@@ -20163,7 +20296,7 @@ async def create_skinsback_link(
 
     tg_id = str(user_info["id"])
     exp_amount = float(req.exp_amount) if req.exp_amount else 0.0
-    
+
     # ВАЖНО: Зашиваем tg_id, тип покупки и опыт в order_id
     # Формат: tgid-action-exp_amount-timestamp (например: 477521935-exp-10.0-1710000000)
     inv_id = f"{tg_id}-{req.action_type}-{exp_amount}-{int(time.time())}"
@@ -20216,7 +20349,7 @@ async def create_skinsback_link(
     if data.get("status") != "success":
         logging.error(f"[SKINSBACK] Ошибка создания платежа: {data}")
         raise HTTPException(status_code=400, detail=data.get("message", "Не удалось создать платеж скинами"))
-    
+
     return {
         "status": "success",
         "url": data.get("url"),
@@ -20229,71 +20362,89 @@ async def create_skinsback_link(
 async def skinsback_callback(
     request: Request, supabase: httpx.AsyncClient = Depends(get_supabase_client)
 ):
-    """Вебхук от SkinsBack при успешном депозите"""
+    """Вебхук от SkinsBack"""
     if request.method == "POST":
-        form_data = await request.form()
-        params = dict(form_data)
+        content_type = request.headers.get("content-type", "")
+        if "application/json" in content_type:
+            params = await request.json()
+        else:
+            params = dict(await request.form())
     else:
         params = dict(request.query_params)
-
-    # Проверка подписи двумя способами (по докам)
-    incoming_sign = params.get("sign", "")
-    calculated_sign = build_skinsback_signature(params, SKINSBACK_SECRET)
-
-    if calculated_sign != incoming_sign:
-        # Резервная проверка через заголовок X-SIGN: md5(clientId + clientSecret)
-        x_sign = request.headers.get("X-SIGN", "")
-        fallback_check = hashlib.md5((SKINSBACK_CLIENT_ID + SKINSBACK_SECRET).encode()).hexdigest()
-        if x_sign != fallback_check:
-            logging.error(f"[SKINSBACK WEBHOOK] Неверная подпись! Пришла: {incoming_sign}")
-            return PlainTextResponse(content="bad sign", status_code=400)
 
     status = params.get("status")
     order_id = str(params.get("order_id", ""))
     transaction_id = str(params.get("transaction_id", ""))
 
-    # 1. Если статус pending, in_hold или fail — мы просто отвечаем OK.
-    # Товар еще НЕ выдаем, ждем окончательного success.
-    if status in ["pending", "in_hold", "fail", "hold_returned"]:
-        logging.info(f"[SKINSBACK] Получен статус {status} для заказа {order_id}. Ждем успеха.")
+    logging.info(f"[SKINSBACK WEBHOOK] status={status} order_id={order_id} tx={transaction_id}")
+
+    # Проверка подписи (HMAC-SHA1 или заголовок X-SIGN)
+    incoming_sign = str(params.get("sign", ""))
+    calculated_sign = build_skinsback_signature(params, SKINSBACK_SECRET)
+
+    if calculated_sign != incoming_sign:
+        x_sign = request.headers.get("X-SIGN", "")
+        fallback_check = hashlib.md5((SKINSBACK_CLIENT_ID + SKINSBACK_SECRET).encode()).hexdigest()
+        if x_sign != fallback_check:
+            logging.error(f"[SKINSBACK WEBHOOK] Неверная подпись! sign={incoming_sign}, X-SIGN={x_sign}")
+            return PlainTextResponse(content="bad sign", status_code=400)
+
+    # 1. При in_hold сразу подтверждаем трейд для всех, чтобы выдать товар мгновенно
+    if status == "in_hold":
+        await approve_skinsback_hold(transaction_id, order_id)
         return PlainTextResponse(content="OK", status_code=200)
 
-    # 2. Продолжаем обработку ТОЛЬКО для финальных успешных статусов
+    # 2. Пропускаем промежуточные и отмененные статусы
+    if status in ["pending", "fail", "hold_returned"]:
+        logging.info(f"[SKINSBACK] Статус {status} для {order_id}. Пропускаем.")
+        return PlainTextResponse(content="OK", status_code=200)
+
+    # 3. Выдаем товар только на hold_approved (сразу) или success (после 8 дней)
     if status not in ["success", "hold_approved"]:
         return PlainTextResponse(content="OK", status_code=200)
 
-    # 3. Защита от дублей (все еще в памяти, но теперь работает только для success)
-    if transaction_id in PROCESSED_SKINSBACK_INVOICES or order_id in PROCESSED_SKINSBACK_INVOICES:
-        logging.info(f"[SKINSBACK] Дубль успешного вебхука для {order_id}. Игнорируем.")
+    # Быстрая проверка дубля в памяти
+    if transaction_id in PROCESSED_SKINSBACK_INVOICES:
+        logging.info(f"[SKINSBACK] Дубль в памяти для {order_id} (tx={transaction_id}). Игнорируем.")
         return PlainTextResponse(content="OK", status_code=200)
 
     try:
         # Расшифровываем order_id (формат: tgid-action-exp_amount-timestamp)
         parts = order_id.split("-")
-        if len(parts) >= 3:
-            tgid = parts[0]
-            action = parts[1]
-            try:
-                exp_value = float(parts[2])
-            except ValueError:
-                exp_value = 0.0
-        elif len(parts) == 2:
-            tgid = parts[0]
-            action = parts[1]
-            exp_value = 0.0
-        else:
+        if len(parts) < 2:
             logging.error(f"[SKINSBACK WEBHOOK] Неверный формат order_id: {order_id}")
             return PlainTextResponse(content="OK", status_code=200)
 
+        tgid = parts[0]
+        action = parts[1]
+        try:
+            exp_value = float(parts[2]) if len(parts) >= 3 else 0.0
+        except ValueError:
+            exp_value = 0.0
+
+        # Надежная проверка дубля в таблице users
+        user_resp = await supabase.get(
+            f"/users?telegram_id=eq.{tgid}&select=processed_skinsback_txs"
+        )
+        processed_txs = []
+        if user_resp.is_success and user_resp.json():
+            processed_txs = user_resp.json()[0].get("processed_skinsback_txs") or []
+            if transaction_id in processed_txs:
+                logging.info(f"[SKINSBACK] Заказ {order_id} (tx={transaction_id}) уже выдан в БД. Игнорируем.")
+                PROCESSED_SKINSBACK_INVOICES.add(transaction_id)
+                return PlainTextResponse(content="OK", status_code=200)
+
         # Выдаем товар в зависимости от action
+        granted = False
         if action == "raffles_premium":
             res = await grant_raffles_premium_direct(supabase, str(tgid), is_fallback=False)
             if res.get("status") == "success":
-                PROCESSED_SKINSBACK_INVOICES.add(transaction_id)
-                PROCESSED_SKINSBACK_INVOICES.add(order_id)
-                logging.info(f"[SKINSBACK] Успешно выдана подписка для {tgid}")
+                granted = True
+                logging.info(f"[SKINSBACK] Успешно выдана подписка raffles_premium для {tgid}")
+            else:
+                logging.error(f"[SKINSBACK] Ошибка grant_raffles_premium_direct для {tgid}: {res}")
+                return PlainTextResponse(content="grant error", status_code=500)
         else:
-            # Для premium / exp батлпасса передаем p_value
             rpc_resp = await supabase.post(
                 "/rpc/handle_robokassa_fulfillment",
                 json={
@@ -20303,15 +20454,28 @@ async def skinsback_callback(
                 },
             )
             if rpc_resp.is_success:
-                PROCESSED_SKINSBACK_INVOICES.add(transaction_id)
-                PROCESSED_SKINSBACK_INVOICES.add(order_id)
+                granted = True
                 logging.info(f"[SKINSBACK] Успешно выдан товар {action} (опыт: {exp_value}) для {tgid}")
+            else:
+                logging.error(f"[SKINSBACK] Ошибка RPC Supabase ({rpc_resp.status_code}): {rpc_resp.text}")
+                return PlainTextResponse(content="rpc error", status_code=500)
+
+        # Сохраняем transaction_id в users.processed_skinsback_txs, чтобы через 8 дней не выдать повторно
+        if granted:
+            PROCESSED_SKINSBACK_INVOICES.add(transaction_id)
+            updated_txs = list(set(processed_txs + [transaction_id]))
+            patch_resp = await supabase.patch(
+                f"/users?telegram_id=eq.{tgid}",
+                json={"processed_skinsback_txs": updated_txs},
+            )
+            if not patch_resp.is_success:
+                logging.error(f"[SKINSBACK] Не удалось сохранить tx {transaction_id} в users: {patch_resp.text}")
 
     except Exception as e:
         logging.error(f"[SKINSBACK WEBHOOK] Ошибка обработки выдачи: {e}", exc_info=True)
+        return PlainTextResponse(content="internal error", status_code=500)
 
     return PlainTextResponse(content="OK", status_code=200)
-
 # # # # # # # # # # # # # # # # # # # # # # # # # # # # SKINSBACK  # # # # # # # # # # # # # # # # # # # # # # # # # # # #
 # # # # # # # # # # # # # # # # # # # # # # # # # # # # SKINSBACK  # # # # # # # # # # # # # # # # # # # # # # # # # # # #
 # # # # # # # # # # # # # # # # # # # # # # # # # # # # SKINSBACK  # # # # # # # # # # # # # # # # # # # # # # # # # # # #
@@ -23858,79 +24022,41 @@ async def claim_grind_reward_endpoint(
     await verify_user_not_banned(telegram_id, supabase)
 
     try:
-        # 1. ЗАПУСКАЕМ ЗАДАЧИ (но НЕ ждем их тут!)
+        # 1. Запускаем задачи (рефералы и VIP уже считаются внутри RPC claim_grind_reward)
         task_rpc = supabase.post("/rpc/claim_grind_reward", json={"p_user_id": telegram_id})
-        task_user = supabase.get("/users", params={"telegram_id": f"eq.{telegram_id}", "select": "twitch_status, referral_activated_at"})
+        task_user = supabase.get("/users", params={"telegram_id": f"eq.{telegram_id}", "select": "twitch_status"})
         task_settings = get_grind_settings_async_global()
-        
-        # 🔥 ЗАДАЧА НА ПОДСЧЕТ РЕФЕРАЛОВ (head=true возвращает только кол-во в заголовках)
-        task_refs = supabase.get("/users", params={"referrer_id": f"eq.{telegram_id}", "select": "id", "count": "exact", "head": "true"})
 
-        # 2. Ждем ВСЕ результаты ОДИН РАЗ в одной точке
-        rpc_resp, user_resp, settings, refs_resp = await asyncio.gather(task_rpc, task_user, task_settings, task_refs)
+        # 2. Ждем результаты
+        rpc_resp, user_resp, settings = await asyncio.gather(task_rpc, task_user, task_settings)
 
-        # 3. Проверяем ошибки
         rpc_resp.raise_for_status()
-        user_resp.raise_for_status() # Важно проверить и это!
-        # refs_resp.raise_for_status() # (Можно не проверять жестко, если ошибка - просто 0 рефералов)
+        user_resp.raise_for_status()
 
         result = rpc_resp.json()
-        
-        # Берем данные пользователя
         user_data_list = user_resp.json()
         user_data = user_data_list[0] if user_data_list else {}
 
-        # 🔥 Парсим количество рефералов из заголовка
-        referrals_count = 0
-        content_range = refs_resp.headers.get("Content-Range") # Пример: "0-5/6" (где 6 - общее кол-во)
-        if content_range:
-            try:
-                referrals_count = int(content_range.split('/')[-1])
-            except:
-                pass
-
+        # 3. Доп. бонус в Python — ТОЛЬКО за статус Twitch (остальное уже начислил SQL)
         extra_bonus = 0.0
-
-        # --- A. Бонус за Рефералов (+0.1 за каждого) ---
-        if referrals_count > 0:
-            ref_bonus = referrals_count * 0.1
-            extra_bonus += ref_bonus
-            logging.info(f"🚀 Бонус за {referrals_count} рефералов: +{ref_bonus}")
-
-        # --- B. Бонус за VIP ---
-        ref_date_str = user_data.get('referral_activated_at')
-        if ref_date_str:
-            try:
-                ref_dt = datetime.fromisoformat(ref_date_str.replace('Z', '+00:00'))
-                if (datetime.now(timezone.utc) - ref_dt) < timedelta(days=7):
-                    extra_bonus += 0.2
-            except ValueError:
-                pass
-
-        # --- C. Бонус за Twitch ---
         t_status = user_data.get('twitch_status')
         if t_status in ['vip', 'subscriber']:
             extra_bonus += settings.twitch_status_boost_coins
 
-        # 4. Доначисляем бонус
+        # 4. Доначисляем бонус за Twitch, если есть
         if extra_bonus > 0:
-            logging.info(f"💰 Доп. бонус +{extra_bonus} для {telegram_id}")
+            logging.info(f"💰 Доп. бонус Twitch +{extra_bonus} для {telegram_id}")
             current_coins = float(result.get('new_coins', 0))
             final_coins = round(current_coins + extra_bonus, 4)
 
-            # Обновляем базу
             await supabase.patch(
                 "/users",
                 params={"telegram_id": f"eq.{telegram_id}"},
                 json={"coins": final_coins}
             )
 
-            # Обновляем ответ
             result['new_coins'] = final_coins
             result['reward_claimed'] = round(float(result.get('reward_claimed', 0)) + extra_bonus, 4)
-        
-        # Добавляем кол-во рефералов в ответ, чтобы фронт мог отрисовать "🚀 Друзья (N)"
-        result['active_referrals_count'] = referrals_count
 
         # 🔥 ПИШЕМ СОБЫТИЕ В ИСТОРИЮ 🔥
         # Достаем итоговую награду из результата (сколько всего начислили)
@@ -24099,34 +24225,43 @@ async def get_bott_goods_proxy(
     category_id: int = Query(...),
     supabase: httpx.AsyncClient = Depends(get_supabase_client)
 ):
-    # 🔥 МАГИЯ VERCEL: Включаем Edge-кэш на 60 секунд.
-    response.headers["Cache-Control"] = "public, s-maxage=60, stale-while-revalidate=120"
+    response.headers["Cache-Control"] = "public, s-maxage=10, stale-while-revalidate=20"
 
     current_time = time.time()
+    cached_goods = None
 
-    # 1. Читаем из ОЗУ
+    # 1. Читаем сырой список товаров из ОЗУ
     if category_id in RAM_SHOP_CACHE:
         cache_entry = RAM_SHOP_CACHE[category_id]
-        if current_time - cache_entry['time'] < RAM_CACHE_TTL:
-            return cache_entry['data']
+        if current_time - cache_entry["time"] < RAM_CACHE_TTL:
+            cached_goods = cache_entry["data"]
 
-    # 2. Читаем из БД (ТОЛЬКО ЧТЕНИЕ, БЕЗ ФОНОВЫХ ЗАДАЧ)
-    try:
-        resp = await supabase.get("/shop_cache", params={"category_id": f"eq.{category_id}", "select": "data,updated_at"})
-        db_data = resp.json()
-    except Exception as e:
-        logging.error(f"[SHOP_PROXY] Ошибка БД: {e}")
-        db_data = []
+    # 2. Если в ОЗУ нет — читаем из БД и кладём сырой список в ОЗУ
+    if cached_goods is None:
+        try:
+            resp = await supabase.get(
+                "/shop_cache",
+                params={"category_id": f"eq.{category_id}", "select": "data,updated_at"}
+            )
+            db_data = resp.json()
+        except Exception as e:
+            logging.error(f"[SHOP_PROXY] Ошибка БД: {e}")
+            db_data = []
 
-    cached_goods = []
+        cached_goods = []
+        if db_data:
+            row = db_data[0]
+            cached_goods = row.get("data") or []
+            if isinstance(cached_goods, str):
+                cached_goods = json.loads(cached_goods)
 
-    if db_data:
-        row = db_data[0]
-        cached_goods = row.get("data") or []
-        if isinstance(cached_goods, str):
-            cached_goods = json.loads(cached_goods)
+        if cached_goods:
+            RAM_SHOP_CACHE[category_id] = {
+                "time": current_time,
+                "data": cached_goods
+            }
 
-    # 2.5. Подмешиваем категории, порядок и вступления из settings для витрины кейсов
+    # 3. Всегда подмешиваем свежие категории, порядок и вступления
     if cached_goods and category_id == CASES_CATEGORY_ID:
         cfg = await _load_case_categories_async(supabase)
         enriched = []
@@ -24142,14 +24277,7 @@ async def get_bott_goods_proxy(
             new_item["ui_category_order"] = int(cat.get("sort_order", 100))
             new_item["ui_intro"] = intro
             enriched.append(new_item)
-        cached_goods = enriched
-
-    # 3. Сохраняем в ОЗУ для следующих быстрых запросов
-    if cached_goods:
-        RAM_SHOP_CACHE[category_id] = {
-            'time': current_time,
-            'data': cached_goods
-        }
+        return enriched
 
     return cached_goods
     
@@ -24242,7 +24370,7 @@ def _normalize_categories_config(raw) -> dict:
     links = {}
     for k, v in raw_links.items():
         try:
-            links[str(k)] = int(v)
+            links[_norm_case_name(str(k))] = int(v)
         except (TypeError, ValueError):
             continue
 
@@ -24935,6 +25063,146 @@ async def sync_user_referral(
         logging.error(f"[REF DEBUG] 💀 КРИТИЧЕСКАЯ ОШИБКА: {e}", exc_info=True)
         
     return {"status": "no_change"}
+
+
+# ==========================================
+# 🚀 МОДЕЛИ ДЛЯ АПГРЕЙДА КЕЙСОВ (ЛЕСЕНКА)
+# ==========================================
+from datetime import datetime, timedelta, timezone
+
+class UpgradeAuthRequest(BaseModel):
+    initData: str = ""
+
+class UpgradeRuleSaveRequest(BaseModel):
+    initData: str = ""
+    case_tag: str
+    enabled: bool = False
+    target_case_tag: str = ""
+    msg_source: str = "both"   # twitch | telegram | both
+    period: str = "day"        # day | week | month | global
+    target_count: int = 50
+# ==========================================
+# 🧠 ХЕЛПЕРЫ ПОДСЧЁТА ПРОГРЕССА (TWITCH / TG / BOTH)
+# ==========================================    
+def _get_user_total_msgs(user_row: dict, msg_source: str) -> int:
+    tw = int(user_row.get("total_message_count") or 0)
+    tg = int(user_row.get("telegram_total_message_count") or 0)
+    if msg_source == "twitch":
+        return tw
+    if msg_source == "telegram":
+        return tg
+    return tw + tg  # both
+
+
+def _calc_upgrade_expires_at(period: str) -> str | None:
+    now = datetime.now(timezone.utc)
+    if period == "day":
+        return (now + timedelta(days=1)).isoformat()
+    if period == "week":
+        return (now + timedelta(days=7)).isoformat()
+    if period == "month":
+        return (now + timedelta(days=30)).isoformat()
+    return None  # global
+
+async def _resolve_case_meta(
+    case_title: str,
+    supabase: httpx.AsyncClient
+) -> dict | None:
+    """Находит кейс в shop_cache строго по названию и возвращает его price, id и is_secret."""
+    target_low = (case_title or "").strip().lower()
+    if not target_low:
+        return None
+
+    res = await supabase.get("/shop_cache", params={"select": "data"})
+    if res.status_code != 200:
+        return None
+
+    rows = res.json() if isinstance(res.json(), list) else []
+    for row in rows:
+        raw_data = row.get("data")
+        if isinstance(raw_data, str):
+            try:
+                items = json.loads(raw_data)
+            except Exception:
+                continue
+        else:
+            items = raw_data or []
+
+        for item in items:
+            if not isinstance(item, dict) or item.get("is_folder"):
+                continue
+            if str(item.get("name") or "").strip().lower() == target_low:
+                return {
+                    "id": item.get("id"),
+                    "price": float(item.get("price") or 0),
+                    "is_secret": bool(item.get("is_secret", False))
+                }
+    return None
+
+
+def enrich_upgrade_with_progress(upgrade_row: dict, user_row: dict, telegram_id: int) -> dict:
+    """Добавляет актуальный прогресс, флаг просрочки и кнопку симуляции для админа."""
+    item = dict(upgrade_row)
+    current_total = _get_user_total_msgs(user_row, item.get("msg_source", "both"))
+    start_val = int(item.get("start_value") or 0)
+    target = max(1, int(item.get("target_count") or 1))
+
+    if item.get("status") == "ready":
+        progress = target
+    else:
+        progress = max(0, current_total - start_val)
+
+    is_expired = False
+    exp_raw = item.get("expires_at")
+    if exp_raw and item.get("status") == "active":
+        try:
+            exp_dt = datetime.fromisoformat(str(exp_raw).replace("Z", "+00:00"))
+            if datetime.now(timezone.utc) >= exp_dt:
+                is_expired = True
+        except ValueError:
+            pass
+
+    item["progress"] = min(progress, target)
+    item["is_expired"] = is_expired
+    item["can_simulate"] = int(telegram_id) in ADMIN_IDS
+    return item
+
+
+async def get_active_case_upgrade(
+    telegram_id: int,
+    user_row: dict,
+    supabase: httpx.AsyncClient
+) -> dict | None:
+    """Возвращает текущее активное/готовое испытание юзера с посчитанным прогрессом."""
+    try:
+        res = await supabase.get(
+            "/user_case_upgrades",
+            params={
+                "telegram_id": f"eq.{int(telegram_id)}",
+                "status": "in.(active,ready)",
+                "order": "id.desc",
+                "limit": "1"
+            }
+        )
+        rows = res.json() if res.status_code == 200 else []
+        if not rows or not isinstance(rows, list):
+            return None
+
+        upg = enrich_upgrade_with_progress(rows[0], user_row, telegram_id)
+
+        # Если юзер уже набил цель, но статус ещё active — переводим в ready
+        if upg["status"] == "active" and not upg["is_expired"] and upg["progress"] >= upg["target_count"]:
+            await supabase.patch(
+                "/user_case_upgrades",
+                params={"id": f"eq.{upg['id']}"},
+                json={"status": "ready", "updated_at": datetime.now(timezone.utc).isoformat()}
+            )
+            upg["status"] = "ready"
+
+        return upg
+    except Exception as e:
+        logging.error(f"[UPGRADE] Ошибка чтения активного испытания: {e}")
+        return None
         
 # --- ЭТОТ БЛОК ЗАМЕНЯЕТ ТВОЙ ТЕКУЩИЙ API ENDPOINT ---
 
@@ -24961,31 +25229,36 @@ async def buy_bott_item_proxy(
     # Если юзер в бане, функция выкинет 403, и весь код ниже просто не выполнится
     await verify_user_not_banned(telegram_id, supabase)
 
-    price = request_data.price
     item_id = request_data.item_id
 
-    item_title = getattr(request_data, 'title', "") or "Товар"
+    item_title = (getattr(request_data, 'title', "") or "").strip() or "Товар"
     item_image = getattr(request_data, 'image_url', "") or ""
     currency = getattr(request_data, 'currency', 'coins')
 
-    # =========================================================================
-    # 🔥 ЖЕЛЕЗОБЕТОННАЯ ЗАЩИТА ОТ API-АБУЗЕРОВ (ПРОВЕРКА СЕКРЕТНОСТИ) 🔥
-    # =========================================================================
-    try:
-        # Название таблицы может отличаться (например, shop_items или goods), подставь свое
-        goods_res = await supabase.get("/goods", params={"id": f"eq.{item_id}", "select": "is_secret"})
-        goods_data = goods_res.json()
+    if currency not in ("coins", "tickets"):
+        raise HTTPException(status_code=400, detail="Некорректная валюта оплаты")
 
-        if goods_data and isinstance(goods_data, list) and len(goods_data) > 0:
-            is_secret = goods_data[0].get("is_secret", False)
+    # =========================================================================
+    # 🔥 ЖЕЛЕЗОБЕТОННАЯ ЗАЩИТА ОТ API-АБУЗЕРОВ (ЦЕНА, ID И СЕКРЕТНОСТЬ С СЕРВЕРА) 🔥
+    # =========================================================================
+    item_meta = await _resolve_case_meta(item_title, supabase)
+    db_base_price = float(item_meta["price"] or 0) if item_meta else None
+    if item_meta and item_meta.get("id"):
+        item_id = item_meta["id"]
 
-            # Если кейс секретный, но фронтенд НЕ прислал флаг бесплатного открытия по купону
-            if is_secret and getattr(request_data, 'coupon_code', None) != "FREE_BY_ID":
-                raise HTTPException(status_code=403, detail="⛔ Этот кейс скрыт и открывается только по купону!")
-    except HTTPException:
-        raise
-    except Exception as e:
-        logging.error(f"[SHOP] Ошибка проверки is_secret для товара {item_id}: {e}")
+    is_secret = bool(item_meta["is_secret"]) if item_meta else False
+    if not is_secret and item_id:
+        try:
+            goods_res = await supabase.get("/goods", params={"id": f"eq.{item_id}", "select": "is_secret"})
+            goods_data = goods_res.json() if goods_res.status_code == 200 else []
+            if isinstance(goods_data, list) and goods_data and goods_data[0].get("is_secret", False):
+                is_secret = True
+        except Exception as e:
+            logging.error(f"[SHOP] Ошибка проверки is_secret для товара {item_id}: {e}")
+
+    raw_coupon = getattr(request_data, 'coupon_code', None)
+    if is_secret and not (raw_coupon and str(raw_coupon).strip()):
+        raise HTTPException(status_code=403, detail="⛔ Этот кейс скрыт и открывается только по купону!")
     # =========================================================================
 
     # 1. Получаем данные юзера (ДОБАВИЛ last_balance_sync + total_spent + total_extracted)
@@ -25064,17 +25337,18 @@ async def buy_bott_item_proxy(
             code_data.sort(key=lambda c: bool(c.get('bypass_lock', False)), reverse=True)
 
             # 🛠 ХИРУРГИЧЕСКИЙ ПЕРЕБОР: Ищем первый ВАЛИДНЫЙ и НЕИСПОЛЬЗОВАННЫЙ код
+            user_id_str = str(user_id_int)
             for candidate in code_data:
-                c_used = candidate.get('used_by_ids') or []
-                c_activated = candidate.get('activated_by_ids') or []
-                c_assigned = candidate.get('assigned_to')
-                c_current_uses = candidate.get('current_uses', 0)
-                c_max_uses = candidate.get('max_uses', 1)
+                c_used = [str(x) for x in (candidate.get('used_by_ids') or [])]
+                c_activated = [str(x) for x in (candidate.get('activated_by_ids') or [])]
+                c_assigned = str(candidate.get('assigned_to')) if candidate.get('assigned_to') is not None else None
+                c_current_uses = int(candidate.get('current_uses') or 0)
+                c_max_uses = int(candidate.get('max_uses') or 1)
 
                 # Код подходит, если юзер получил право (в activated или assigned) И еще не открывал (нет в used)
-                has_rights = (user_id_int in c_activated) or (c_assigned == user_id_int)
+                has_rights = (user_id_str in c_activated) or (c_assigned == user_id_str)
 
-                if has_rights and (user_id_int not in c_used) and c_current_uses < c_max_uses:
+                if has_rights and (user_id_str not in c_used) and c_current_uses < c_max_uses:
                     promo_data = candidate
                     break
 
@@ -25139,6 +25413,14 @@ async def buy_bott_item_proxy(
     if not bott_internal_id or not bott_secret_key:
          raise HTTPException(status_code=400, detail="Ошибка авторизации. Перезайдите в бот.")
 
+    if is_secret and not is_free_purchase:
+        raise HTTPException(status_code=403, detail="⛔ Этот кейс скрыт и открывается только по купону!")
+
+    if db_base_price is not None:
+        price = (db_base_price * 2.0) if currency == 'tickets' else db_base_price
+    else:
+        price = 9999.0
+
     # =========================================================================
     # БЛОК ОПЛАТЫ (ОБХОДИМ, ЕСЛИ ЕСТЬ ВАЛИДНЫЙ КУПОН)
     # =========================================================================
@@ -25169,8 +25451,11 @@ async def buy_bott_item_proxy(
                 logging.error(f"[SHOP] Ошибка проверки coins_purchases_enabled: {e}")
         # =======================================================
 
+        if db_base_price is None or db_base_price <= 0:
+            raise HTTPException(status_code=400, detail="Товар не найден в магазине.")
+
         # 🔥 НОВАЯ ПРОВЕРКА ДЛЯ ИВЕНТОВЫХ КЕЙСОВ 🔥
-        if float(price) == 9999:
+        if db_base_price == 9999:
             raise HTTPException(
                 status_code=403, 
                 detail="Этот кейс нельзя купить. Он выдается только за участие в ивентах!"
@@ -25235,6 +25520,9 @@ async def buy_bott_item_proxy(
                                 logging.info(f"[SHOP] Smart Sync успешен. Актуальный баланс из Bot-T: {current_balance_kopecks}")
                 except Exception as e:
                     logging.error(f"[SHOP] Ошибка синхронизации с Bot-T перед покупкой: {e}")
+
+            if not bott_internal_id or not bott_secret_key:
+                raise HTTPException(status_code=400, detail="Ошибка авторизации Bot-T. Перезайдите в бот.")
 
         # =========================================================================
         # 2. ЖЕСТКАЯ ПРОВЕРКА БАЛАНСА И АТОМАРНОЕ СПИСАНИЕ (ЗАЩИТА ОТ DOUBLE-CLICK)
@@ -25330,6 +25618,16 @@ async def buy_bott_item_proxy(
         if u_id in activated_ids:
             activated_ids.remove(u_id)
 
+        max_uses_db = int(promo_data.get('max_uses', 1))
+        new_uses = int(current_uses_db) + 1
+        coupon_patch_body = {
+            "current_uses": new_uses,
+            "used_by_ids": used_ids,
+            "activated_by_ids": activated_ids
+        }
+        if new_uses >= max_uses_db:
+            coupon_patch_body["is_active"] = False
+
         # 🔥 АТОМАРНАЯ СМЕНА СТАТУСА КУПОНА 🔥
         patch_coupon = await supabase.patch(
             "/cs_codes", 
@@ -25337,19 +25635,15 @@ async def buy_bott_item_proxy(
                 "code": f"eq.{coupon_code}",
                 "current_uses": f"eq.{current_uses_db}" # 🔥 Обновит только если кол-во использований не изменилось
             }, 
-            json={
-                "current_uses": current_uses_db + 1,
-                "used_by_ids": used_ids,
-                "activated_by_ids": activated_ids
-            },
+            json=coupon_patch_body,
             headers={"Prefer": "return=representation"}
         )
 
         coupon_updated_data = patch_coupon.json()
 
-        # Защита от дабл-клика по купону
-        if not coupon_updated_data or len(coupon_updated_data) == 0:
-            logging.warning(f"[SHOP RACE CONDITION] Двойной клик на купон {coupon_code} от {u_id}.")
+        # Защита от дабл-клика по купону и ошибок БД
+        if patch_coupon.status_code >= 400 or not isinstance(coupon_updated_data, list) or len(coupon_updated_data) == 0:
+            logging.warning(f"[SHOP RACE CONDITION] Ошибка БД или двойной клик на купон {coupon_code} от {u_id}. Ответ: {coupon_updated_data}")
             raise HTTPException(status_code=400, detail="Купон уже в процессе использования. Подождите!")
 
         logging.info(f"[SHOP] Купон {coupon_code} успешно потрачен юзером {u_id}. Списки обновлены.")
@@ -25383,8 +25677,8 @@ async def buy_bott_item_proxy(
         if not rows or not isinstance(rows, list):
             raise HTTPException(status_code=500, detail="Кейс не настроен в базе.")
 
-        # 🔥 ПРОВЕРЯЕМ, ЯВЛЯЕТСЯ ЛИ КЕЙС ИВЕНТОВЫМ (9999) 🔥
-        is_event_case = float(price) == 9999
+        # 🔥 ПРОВЕРЯЕМ, ЯВЛЯЕТСЯ ЛИ КЕЙС ИВЕНТОВЫМ (9999) ИЛИ КУПОННЫМ 🔥
+        is_event_case = (db_base_price == 9999) or is_free_purchase
 
         # Считаем базовую цену кейса ДО расчета гаранта, чтобы понять, какой порог ставить
         base_case_price = float(price) / 2.0 if currency == 'tickets' else float(price)
@@ -25415,6 +25709,9 @@ async def buy_bott_item_proxy(
             if skin and skin.get('is_active', True):
                 all_items.append(skin)
                 weights.append(float(row.get('chance_weight', 10)))
+
+        if not all_items:
+            raise HTTPException(status_code=500, detail="В кейсе нет активных скинов.")
 
         target_value = base_case_price * 0.70 if currency == 'tickets' else base_case_price * 0.66
 
@@ -35006,112 +35303,6 @@ async def cancel_tg_challenge_paid(request: Request):
             raise e
         raise HTTPException(status_code=500, detail=str(e))
 
-
-# ==========================================
-# 🚀 МОДЕЛИ ДЛЯ АПГРЕЙДА КЕЙСОВ (ЛЕСЕНКА)
-# ==========================================
-from datetime import datetime, timedelta, timezone
-
-class UpgradeAuthRequest(BaseModel):
-    initData: str = ""
-
-class UpgradeRuleSaveRequest(BaseModel):
-    initData: str = ""
-    case_tag: str
-    enabled: bool = False
-    target_case_tag: str = ""
-    msg_source: str = "both"   # twitch | telegram | both
-    period: str = "day"        # day | week | month | global
-    target_count: int = 50
-# ==========================================
-# 🧠 ХЕЛПЕРЫ ПОДСЧЁТА ПРОГРЕССА (TWITCH / TG / BOTH)
-# ==========================================
-def _get_user_total_msgs(user_row: dict, msg_source: str) -> int:
-    tw = int(user_row.get("total_message_count") or 0)
-    tg = int(user_row.get("telegram_total_message_count") or 0)
-    if msg_source == "twitch":
-        return tw
-    if msg_source == "telegram":
-        return tg
-    return tw + tg  # both
-
-
-def _calc_upgrade_expires_at(period: str) -> str | None:
-    now = datetime.now(timezone.utc)
-    if period == "day":
-        return (now + timedelta(days=1)).isoformat()
-    if period == "week":
-        return (now + timedelta(days=7)).isoformat()
-    if period == "month":
-        return (now + timedelta(days=30)).isoformat()
-    return None  # global
-
-
-def enrich_upgrade_with_progress(upgrade_row: dict, user_row: dict, telegram_id: int) -> dict:
-    """Добавляет актуальный прогресс, флаг просрочки и кнопку симуляции для админа."""
-    item = dict(upgrade_row)
-    current_total = _get_user_total_msgs(user_row, item.get("msg_source", "both"))
-    start_val = int(item.get("start_value") or 0)
-    target = max(1, int(item.get("target_count") or 1))
-
-    if item.get("status") == "ready":
-        progress = target
-    else:
-        progress = max(0, current_total - start_val)
-
-    is_expired = False
-    exp_raw = item.get("expires_at")
-    if exp_raw and item.get("status") == "active":
-        try:
-            exp_dt = datetime.fromisoformat(str(exp_raw).replace("Z", "+00:00"))
-            if datetime.now(timezone.utc) >= exp_dt:
-                is_expired = True
-        except ValueError:
-            pass
-
-    item["progress"] = min(progress, target)
-    item["is_expired"] = is_expired
-    item["can_simulate"] = int(telegram_id) in ADMIN_IDS
-    return item
-
-
-async def get_active_case_upgrade(
-    telegram_id: int,
-    user_row: dict,
-    supabase: httpx.AsyncClient
-) -> dict | None:
-    """Возвращает текущее активное/готовое испытание юзера с посчитанным прогрессом."""
-    try:
-        res = await supabase.get(
-            "/user_case_upgrades",
-            params={
-                "telegram_id": f"eq.{int(telegram_id)}",
-                "status": "in.(active,ready)",
-                "order": "id.desc",
-                "limit": "1"
-            }
-        )
-        rows = res.json() if res.status_code == 200 else []
-        if not rows or not isinstance(rows, list):
-            return None
-
-        upg = enrich_upgrade_with_progress(rows[0], user_row, telegram_id)
-
-        # Если юзер уже набил цель, но статус ещё active — переводим в ready
-        if upg["status"] == "active" and not upg["is_expired"] and upg["progress"] >= upg["target_count"]:
-            await supabase.patch(
-                "/user_case_upgrades",
-                params={"id": f"eq.{upg['id']}"},
-                json={"status": "ready", "updated_at": datetime.now(timezone.utc).isoformat()}
-            )
-            upg["status"] = "ready"
-
-        return upg
-    except Exception as e:
-        logging.error(f"[UPGRADE] Ошибка чтения активного испытания: {e}")
-        return None
-
-
 # ==========================================
 # 🛠 АДМИНКА: СПИСОК И СОХРАНЕНИЕ ПРАВИЛ
 # ==========================================
@@ -35272,6 +35463,8 @@ async def start_case_upgrade(
 
     if not item_title:
         raise HTTPException(status_code=400, detail="Не указано название кейса")
+    if currency not in ("coins", "tickets"):
+        raise HTTPException(status_code=400, detail="Некорректная валюта оплаты")
 
     # 1. Проверяем, нет ли уже активного испытания у юзера
     existing_res = await supabase.get(
@@ -35295,17 +35488,23 @@ async def start_case_upgrade(
         raise HTTPException(status_code=400, detail="Для этого кейса апгрейд сейчас отключён.")
     rule = rule_list[0]
 
-    # 3. Защита секретного кейса
-    try:
+    # 3. Берём реальный кейс из shop_cache строго по названию (защита от подмены item_id и price)
+    case_meta = await _resolve_case_meta(item_title, supabase)
+    if not case_meta:
+        raise HTTPException(status_code=400, detail="Кейс не найден в магазине.")
+
+    item_id = case_meta["id"] or item_id
+    db_base_price = case_meta["price"]
+
+    is_secret_case = case_meta["is_secret"]
+    if not is_secret_case and item_id:
         goods_res = await supabase.get("/goods", params={"id": f"eq.{item_id}", "select": "is_secret"})
-        goods_data = goods_res.json()
-        if goods_data and isinstance(goods_data, list) and goods_data[0].get("is_secret", False):
-            if not coupon_code:
-                raise HTTPException(status_code=403, detail="⛔ Этот кейс скрыт и открывается только по купону!")
-    except HTTPException:
-        raise
-    except Exception as e:
-        logging.error(f"[UPGRADE START] Ошибка проверки is_secret: {e}")
+        goods_data = goods_res.json() if goods_res.status_code == 200 else []
+        if isinstance(goods_data, list) and goods_data and goods_data[0].get("is_secret", False):
+            is_secret_case = True
+
+    if is_secret_case and not (coupon_code and coupon_code.strip()):
+        raise HTTPException(status_code=403, detail="⛔ Этот кейс скрыт и открывается только по купону!")
 
     # 4. Читаем данные юзера (включая total-счётчики сообщений)
     user_db_resp = await supabase.get(
@@ -35376,12 +35575,10 @@ async def start_case_upgrade(
 
     bott_internal_id = user_record.get("bott_internal_id")
     bott_secret_key = user_record.get("bott_secret_key")
+    # Преобразуем балансы в числа, чтобы избежать ошибок типов
     current_balance_kopecks = float(user_record.get("bot_t_coins", 0))
-    current_tickets = float(user_record.get("tickets", 0))
+    current_tickets = float(user_record.get("tickets", 0)) # 🔥 МЕНЯЕМ int НА float 🔥
     current_trust = user_record.get("trust_level", "gray")
-
-    if not bott_internal_id or not bott_secret_key:
-        raise HTTPException(status_code=400, detail="Ошибка авторизации. Перезайдите в бот.")
 
     # 7. Атомарное списание валюты ИЛИ трата купона
     if not is_free_purchase:
@@ -35391,9 +35588,12 @@ async def start_case_upgrade(
                 if settings_res.json()[0].get("value", {}).get("coins_purchases_enabled", True) is False:
                     raise HTTPException(status_code=403, detail="🛠 Покупки за монеты в данный момент отключены!")
 
-        if price == 9999:
+        if db_base_price <= 0:
+            raise HTTPException(status_code=400, detail="Некорректная цена кейса.")
+        if db_base_price == 9999:
             raise HTTPException(status_code=403, detail="Этот кейс нельзя купить. Он выдается только по купону!")
 
+        price = (db_base_price * 2.0) if currency == "tickets" else db_base_price
         multipliers = {"green": 1.0, "gray": 2.0, "red": 3.0}
         final_price = price * multipliers.get(current_trust, 2.0)
 
@@ -35731,7 +35931,15 @@ async def open_current_upgrading_case(
 
     # 4. Математика рулетки (1-в-1 с /api/v1/shop/buy)
     is_event_case = (paid_price == 9999) or (paid_currency == "coupon")
-    base_case_price = paid_price / 2.0 if paid_currency == "tickets" else paid_price
+    original_tag = (upg.get("original_case_tag") or "").strip().lower()
+    is_upgraded = bool(original_tag and case_title.strip().lower() != original_tag)
+
+    final_meta = await _resolve_case_meta(case_title, supabase)
+    final_db_price = final_meta["price"] if final_meta else None
+    if final_db_price is not None and 0 < final_db_price < 9999:
+        base_case_price = final_db_price
+    else:
+        base_case_price = paid_price / 2.0 if paid_currency == "tickets" else paid_price
 
     if base_case_price >= 250:
         target_lacky = 10
@@ -35740,7 +35948,8 @@ async def open_current_upgrading_case(
     else:
         target_lacky = 5
 
-    if is_event_case or current_trust == "red":
+    disable_guarantee = is_event_case or is_upgraded or current_trust == "red"
+    if disable_guarantee:
         current_lacky = 0
         db_lacky = last_lacky
     else:
@@ -35784,7 +35993,7 @@ async def open_current_upgrading_case(
         weights = new_weights
 
     final_items, final_weights = [], []
-    if current_lacky == target_lacky and not is_event_case:
+    if current_lacky == target_lacky and not disable_guarantee:
         if is_shadow_nerfed:
             pity_candidates = [s for s in all_items if float(s.get("price_rub", 0)) > base_case_price]
             pity_candidates.sort(key=lambda x: float(x.get("price_rub", 0)))
@@ -35875,7 +36084,7 @@ async def open_current_upgrading_case(
         "winner": winner_output,
         "roulette_strip": roulette_strip,
         "history_id": history_id,
-        "lacky": 0 if (is_event_case or current_trust == "red") else current_lacky,
+        "lacky": 0 if disable_guarantee else current_lacky,
         "max_lacky": target_lacky,
         "messages": [f"Выпало: {winner['name']}"]
     }
@@ -36627,7 +36836,7 @@ async def admin_save_case_category(request: Request):
             cats.append(saved_cat)
 
         _save_case_categories_sync(cfg)
-        return {"status": "ok", "case_key": case_key, "category_id": target_cat_id}
+        return {"status": "ok", "category_id": saved_cat["id"], "category": saved_cat}
     except HTTPException:
         raise
     except Exception as e:
@@ -37900,6 +38109,9 @@ async def admin_manage_status(
 
         resp = await supabase.patch("/users", params={"telegram_id": f"eq.{req.user_id}"}, json=update_data)
         resp.raise_for_status()
+
+        if req.is_banned is not None:
+            invalidate_ban_cache(req.user_id)
 
         return {"message": "Статусы успешно обновлены!"}
     except Exception as e:
