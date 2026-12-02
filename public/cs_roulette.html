@@ -152,18 +152,18 @@
             border-radius: 5px;
         }
 
-        /* === ПОИСК И ФИЛЬТРЫ === */
-        .search-box { position: relative; margin-bottom: 8px; }
+        /* === ПОИСК, СОРТИРОВКА И ФИЛЬТРЫ === */
+        .search-box { position: relative; margin-bottom: 7px; }
         .search-box i.fa-magnifying-glass {
             position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
-            color: var(--text-muted); font-size: 11px;
+            color: var(--text-muted); font-size: 11px; pointer-events: none;
         }
         .search-box input {
             width: 100%;
             background: rgba(0, 0, 0, 0.38);
             border: 1px solid rgba(255, 255, 255, 0.1);
             border-radius: 9px;
-            padding: 8px 34px 8px 30px;
+            padding: 8px 62px 8px 30px;
             color: #fff;
             font-size: 11.5px;
             font-weight: 600;
@@ -172,12 +172,71 @@
             -webkit-appearance: none;
         }
         .search-box input:focus { border-color: rgba(192, 132, 252, 0.55); }
+        .search-clear-btn {
+            position: absolute; right: 32px; top: 50%; transform: translateY(-50%);
+            background: transparent; border: none; color: var(--text-muted);
+            font-size: 11px; padding: 6px; cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+        }
         .sort-btn {
             position: absolute; right: 3px; top: 50%; transform: translateY(-50%);
             background: transparent; border: none; color: var(--primary-purple-light);
             font-size: 13px; padding: 6px 8px; cursor: pointer;
             display: flex; align-items: center; justify-content: center;
         }
+        .sort-btn:active { transform: translateY(-50%) scale(0.9); }
+
+        .sort-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            margin-bottom: 7px;
+        }
+        .sort-chips {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+        .sort-chips::-webkit-scrollbar { display: none; }
+        .sort-chip {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            color: var(--text-muted);
+            border-radius: 7px;
+            padding: 4px 8px;
+            font-size: 9.5px;
+            font-weight: 700;
+            white-space: nowrap;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            transition: 0.15s;
+        }
+        .sort-chip.active {
+            background: rgba(251, 191, 36, 0.14);
+            border-color: rgba(251, 191, 36, 0.42);
+            color: var(--gold);
+        }
+        .sort-dir-pill {
+            flex-shrink: 0;
+            background: rgba(139, 92, 246, 0.14);
+            border: 1px solid rgba(196, 181, 253, 0.3);
+            color: var(--primary-purple-light);
+            border-radius: 7px;
+            padding: 4px 7px;
+            font-size: 9.5px;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            white-space: nowrap;
+        }
+        .sort-dir-pill:active { transform: scale(0.94); }
 
         .filters-scroll {
             display: flex; gap: 5px; overflow-x: auto; -webkit-overflow-scrolling: touch;
@@ -237,7 +296,23 @@
         .st-used { background: rgba(255, 69, 58, 0.15); color: var(--danger); }
 
         .cc-case { font-size: 11px; font-weight: 700; color: #fff; margin-bottom: 3px; }
-        .cc-desc { font-size: 9.5px; color: var(--text-muted); margin-bottom: 6px; }
+        .cc-desc { font-size: 9.5px; color: var(--text-muted); margin-bottom: 5px; }
+        .cc-users-preview {
+            font-size: 9.5px;
+            color: var(--text-secondary);
+            margin-bottom: 5px;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .cc-users-preview span.u-more {
+            color: var(--text-muted);
+            font-weight: 600;
+            flex-shrink: 0;
+        }
         .cc-stats {
             display: flex;
             justify-content: space-between;
@@ -316,6 +391,25 @@
             display: flex; align-items: center; justify-content: center;
         }
         .btn-dice:active { transform: scale(0.92); }
+
+        .btn-copy-inline {
+            background: rgba(251, 191, 36, 0.16);
+            border: 1px solid rgba(251, 191, 36, 0.42);
+            color: var(--gold);
+            border-radius: 9px;
+            padding: 0 11px;
+            font-size: 13px;
+            cursor: pointer;
+            flex-shrink: 0;
+            display: flex; align-items: center; justify-content: center;
+            transition: 0.15s ease;
+        }
+        .btn-copy-inline:active { transform: scale(0.92); }
+        .btn-copy-inline.copied {
+            background: rgba(52, 199, 89, 0.2);
+            border-color: rgba(74, 222, 128, 0.55);
+            color: #4ade80;
+        }
 
         /* ЧИПЫ ДЛИНЫ И КОЛИЧЕСТВА */
         .chips-row { display: flex; gap: 4px; }
@@ -479,9 +573,57 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
+            gap: 8px;
             border-bottom: 1px solid rgba(255, 255, 255, 0.07);
         }
-        .um-title { font-weight: 800; font-size: 13px; color: #fff; }
+        .um-head-info { min-width: 0; flex: 1; }
+        .um-title {
+            font-weight: 800;
+            font-size: 13px;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .um-code-pill {
+            color: var(--gold);
+            font-family: 'SF Mono', Consolas, monospace;
+            font-size: 13px;
+            font-weight: 800;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .um-sub {
+            font-size: 10px;
+            color: var(--text-muted);
+            margin-top: 2px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .um-head-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+        .um-copy {
+            background: rgba(251, 191, 36, 0.14);
+            border: 1px solid rgba(251, 191, 36, 0.35);
+            color: var(--gold);
+            width: 26px; height: 26px;
+            border-radius: 7px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 11px;
+            cursor: pointer;
+        }
+        .um-copy:active { transform: scale(0.92); }
+        .um-copy.copied {
+            background: rgba(52, 199, 89, 0.2);
+            border-color: rgba(74, 222, 128, 0.5);
+            color: #4ade80;
+        }
         .um-close {
             background: rgba(255, 255, 255, 0.08);
             border: 1px solid rgba(255, 255, 255, 0.12);
@@ -517,13 +659,15 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
+            gap: 8px;
         }
-        .u-names { display: flex; flex-direction: column; gap: 2px; }
-        .u-tg { font-size: 11.5px; font-weight: 700; color: #fff; }
-        .u-tw { font-size: 9.5px; color: var(--primary-purple-light); display: flex; align-items: center; gap: 4px; }
-        .u-badge { font-size: 8.5px; font-weight: 800; padding: 3px 6px; border-radius: 5px; }
+        .u-names { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+        .u-tg { font-size: 11.5px; font-weight: 700; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .u-tw { font-size: 9.5px; color: var(--primary-purple-light); display: flex; align-items: center; gap: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .u-badge { font-size: 8.5px; font-weight: 800; padding: 3px 6px; border-radius: 5px; flex-shrink: 0; }
         .b-activated { background: rgba(255, 149, 0, 0.16); color: var(--orange); }
         .b-used { background: rgba(52, 199, 89, 0.16); color: #4ade80; }
+        .b-assigned { background: rgba(139, 92, 246, 0.18); color: var(--primary-purple-light); }
 
         /* === РЕЗУЛЬТАТ МАССОВОГО СОЗДАНИЯ === */
         .bulk-result-textarea {
@@ -613,19 +757,40 @@
             <div id="view-list">
                 <div class="search-box">
                     <i class="fa-solid fa-magnifying-glass"></i>
-                    <input type="text" id="search-input" placeholder="Поиск (код, кейс, дата)..." oninput="filterCodes()">
-                    <button class="sort-btn" onclick="toggleSort()" title="Сортировка">
+                    <input type="text" id="search-input" placeholder="Поиск (код, кейс, ник, дата)..." oninput="onSearchInput()">
+                    <button type="button" id="search-clear-btn" class="search-clear-btn hidden" onclick="clearSearch()" title="Очистить">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                    <button type="button" class="sort-btn" onclick="toggleSort()" title="Направление сортировки">
                         <i id="sort-icon" class="fa-solid fa-arrow-down-short-wide"></i>
+                    </button>
+                </div>
+
+                <div class="sort-bar">
+                    <div class="sort-chips">
+                        <button type="button" class="sort-chip active" data-sort="date" onclick="setSortMode('date', this)">
+                            <i class="fa-regular fa-clock"></i> По дате
+                        </button>
+                        <button type="button" class="sort-chip" data-sort="used" onclick="setSortMode('used', this)">
+                            <i class="fa-solid fa-fire"></i> Использованные
+                        </button>
+                        <button type="button" class="sort-chip" data-sort="status" onclick="setSortMode('status', this)">
+                            <i class="fa-solid fa-layer-group"></i> По статусу
+                        </button>
+                    </div>
+                    <button type="button" class="sort-dir-pill" onclick="toggleSort()">
+                        <i id="sort-dir-icon" class="fa-solid fa-arrow-down"></i>
+                        <span id="sort-dir-text">Новые</span>
                     </button>
                 </div>
                 
                 <div class="filters-scroll">
-                    <button class="filter-chip active" onclick="setFilter('all', this)">Все</button>
-                    <button class="filter-chip" onclick="setFilter('bypass', this)"><i class="fa-solid fa-bolt" style="color:var(--gold);"></i> Без лока</button>
-                    <button class="filter-chip" onclick="setFilter('manual', this)">Мои коды</button>
-                    <button class="filter-chip" onclick="setFilter('active', this)">Доступны</button>
-                    <button class="filter-chip" onclick="setFilter('full', this)">Разобраны</button>
-                    <button class="filter-chip" onclick="setFilter('used', this)">Использованы</button>
+                    <button type="button" class="filter-chip active" onclick="setFilter('all', this)">Все</button>
+                    <button type="button" class="filter-chip" onclick="setFilter('bypass', this)"><i class="fa-solid fa-bolt" style="color:var(--gold);"></i> Без лока</button>
+                    <button type="button" class="filter-chip" onclick="setFilter('manual', this)">Мои коды</button>
+                    <button type="button" class="filter-chip" onclick="setFilter('active', this)">Доступны</button>
+                    <button type="button" class="filter-chip" onclick="setFilter('full', this)">Разобраны</button>
+                    <button type="button" class="filter-chip" onclick="setFilter('used', this)">Использованы</button>
                 </div>
 
                 <div id="codes-container"></div>
@@ -640,11 +805,11 @@
                         <div class="field-head">
                             <label class="field-lbl">Количество купонов (1–50)</label>
                             <div class="chips-row">
-                                <button class="qty-chip active" data-qty="1" onclick="setBulkQty(1, this)">1</button>
-                                <button class="qty-chip" data-qty="5" onclick="setBulkQty(5, this)">5</button>
-                                <button class="qty-chip" data-qty="10" onclick="setBulkQty(10, this)">10</button>
-                                <button class="qty-chip" data-qty="25" onclick="setBulkQty(25, this)">25</button>
-                                <button class="qty-chip" data-qty="50" onclick="setBulkQty(50, this)">50</button>
+                                <button type="button" class="qty-chip active" data-qty="1" onclick="setBulkQty(1, this)">1</button>
+                                <button type="button" class="qty-chip" data-qty="5" onclick="setBulkQty(5, this)">5</button>
+                                <button type="button" class="qty-chip" data-qty="10" onclick="setBulkQty(10, this)">10</button>
+                                <button type="button" class="qty-chip" data-qty="25" onclick="setBulkQty(25, this)">25</button>
+                                <button type="button" class="qty-chip" data-qty="50" onclick="setBulkQty(50, this)">50</button>
                             </div>
                         </div>
                         <input type="number" id="new-qty" class="inp" value="1" min="1" max="50" oninput="onQtyChange()">
@@ -654,15 +819,16 @@
                         <div class="field-head">
                             <label class="field-lbl">Код купона / Длина</label>
                             <div class="chips-row">
-                                <button class="len-chip" data-len="4" onclick="setPromoLength(4, this)">4</button>
-                                <button class="len-chip" data-len="6" onclick="setPromoLength(6, this)">6</button>
-                                <button class="len-chip" data-len="8" onclick="setPromoLength(8, this)">8</button>
+                                <button type="button" class="len-chip" data-len="4" onclick="setPromoLength(4, this)">4</button>
+                                <button type="button" class="len-chip" data-len="6" onclick="setPromoLength(6, this)">6</button>
+                                <button type="button" class="len-chip" data-len="8" onclick="setPromoLength(8, this)">8</button>
                             </div>
                         </div>
                         
                         <div id="single-code-row" class="form-row">
-                            <input type="text" id="new-code" class="inp" style="color: var(--gold); font-weight: 800; letter-spacing: 0.6px;" placeholder="aB3d... (8 симв.)">
-                            <button class="btn-dice" onclick="generateCode()" title="Сгенерировать"><i class="fa-solid fa-dice"></i></button>
+                            <input type="text" id="new-code" class="inp" style="color: var(--gold); font-weight: 800; letter-spacing: 0.6px;" placeholder="aB3d... (8 симв.)" oninput="updateSingleCopyBtn()">
+                            <button type="button" class="btn-dice" onclick="generateCode()" title="Сгенерировать"><i class="fa-solid fa-dice"></i></button>
+                            <button type="button" id="btn-copy-single" class="btn-copy-inline hidden" onclick="copySingleCode()" title="Скопировать код"><i class="fa-regular fa-copy"></i></button>
                         </div>
 
                         <div id="bulk-code-hint" class="bulk-hint hidden">
@@ -714,7 +880,7 @@
 
         <!-- НИЖНЯЯ КНОПКА СОЗДАНИЯ -->
         <div class="bottom-bar hidden" id="create-bottom-bar">
-            <button class="btn-submit" id="submit-btn" onclick="submitCode()">СОЗДАТЬ КУПОН</button>
+            <button type="button" class="btn-submit" id="submit-btn" onclick="submitCode()">СОЗДАТЬ КУПОН</button>
         </div>
     </div>
 
@@ -722,12 +888,20 @@
     <div id="users-modal" class="users-modal">
         <div class="um-content">
             <div class="um-header">
-                <div class="um-title">Статистика кода</div>
-                <button class="um-close" onclick="closeUsersModal()"><i class="fa-solid fa-xmark"></i></button>
+                <div class="um-head-info">
+                    <div class="um-title">
+                        <span id="um-code-title" class="um-code-pill">Статистика кода</span>
+                    </div>
+                    <div id="um-code-sub" class="um-sub"></div>
+                </div>
+                <div class="um-head-actions">
+                    <button type="button" id="um-copy-btn" class="um-copy" onclick="copyModalCode()" title="Скопировать код"><i class="fa-regular fa-copy"></i></button>
+                    <button type="button" class="um-close" onclick="closeUsersModal()"><i class="fa-solid fa-xmark"></i></button>
+                </div>
             </div>
             <div class="um-list" id="users-list"></div>
             <div class="um-footer">
-                <button class="btn-modal-close" onclick="closeUsersModal()">Закрыть</button>
+                <button type="button" class="btn-modal-close" onclick="closeUsersModal()">Закрыть</button>
             </div>
         </div>
     </div>
@@ -736,20 +910,20 @@
     <div id="bulk-result-modal" class="users-modal">
         <div class="um-content">
             <div class="um-header">
-                <div>
+                <div class="um-head-info">
                     <div class="um-title">Созданные купоны</div>
                     <div id="bulk-result-subtitle" style="font-size: 10px; color: #4ade80; margin-top: 2px;"></div>
                 </div>
-                <button class="um-close" onclick="closeBulkModal()"><i class="fa-solid fa-xmark"></i></button>
+                <button type="button" class="um-close" onclick="closeBulkModal()"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <div class="um-list">
                 <textarea id="bulk-result-text" class="bulk-result-textarea" readonly></textarea>
             </div>
             <div class="um-footer">
-                <button id="btn-copy-bulk" class="btn-copy-all" onclick="copyBulkCodes()">
+                <button type="button" id="btn-copy-bulk" class="btn-copy-all" onclick="copyBulkCodes()">
                     <i class="fa-regular fa-copy"></i> СКОПИРОВАТЬ ВСЕ
                 </button>
-                <button class="btn-modal-close" onclick="closeBulkModal()">Закрыть</button>
+                <button type="button" class="btn-modal-close" onclick="closeBulkModal()">Закрыть</button>
             </div>
         </div>
     </div>
@@ -778,11 +952,39 @@
         document.body.classList.toggle('modal-open', locked);
     }
 
+    async function copyTextToClipboard(text) {
+        if (!text) return false;
+        try {
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                await navigator.clipboard.writeText(text);
+                return true;
+            }
+        } catch {}
+
+        try {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0;';
+            document.body.appendChild(ta);
+            ta.focus();
+            ta.select();
+            ta.setSelectionRange(0, text.length);
+            const ok = document.execCommand('copy');
+            ta.remove();
+            return ok;
+        } catch {
+            return false;
+        }
+    }
+
     let allCodes = [];
     let usersMap = {};
     let currentFilter = 'all';
-    let sortOrder = 'desc';
-    let currentPromoLength = parseInt(localStorage.getItem('promo_length')) || 8;
+    let sortMode = 'date'; // 'date' | 'used' | 'status'
+    let sortOrder = 'desc'; // 'desc' | 'asc'
+    let currentPromoLength = parseInt(localStorage.getItem('promo_length'), 10) || 8;
+    let currentModalCode = '';
 
     const CODES_PAGE_SIZE = 100;
     let filteredCodesCache = [];
@@ -810,7 +1012,9 @@
     async function initApp() {
         try {
             const res = await fetch('/api/v1/user/me', {
-                method: 'POST', body: JSON.stringify(getAuthPayload()), headers: {'Content-Type': 'application/json'}
+                method: 'POST',
+                body: JSON.stringify(getAuthPayload()),
+                headers: {'Content-Type': 'application/json'}
             });
             const user = await res.json();
 
@@ -825,6 +1029,7 @@
             document.getElementById('main-app').classList.remove('hidden');
             initPromoLengthUI();
             onQtyChange();
+            updateSingleCopyBtn();
             loadCasesForSelect();
             loadCodes();
         } catch (e) {
@@ -842,7 +1047,7 @@
 
     function onQtyChange() {
         const input = document.getElementById('new-qty');
-        let qty = parseInt(input.value);
+        let qty = parseInt(input.value, 10);
         if (isNaN(qty) || qty < 1) qty = 1;
         if (qty > 50) {
             qty = 50;
@@ -850,7 +1055,7 @@
         }
 
         document.querySelectorAll('.qty-chip').forEach(b => {
-            b.classList.toggle('active', parseInt(b.dataset.qty) === qty);
+            b.classList.toggle('active', parseInt(b.dataset.qty, 10) === qty);
         });
 
         const singleRow = document.getElementById('single-code-row');
@@ -867,6 +1072,7 @@
             singleRow.classList.remove('hidden');
             bulkHint.classList.add('hidden');
             submitBtn.innerText = 'СОЗДАТЬ КУПОН';
+            updateSingleCopyBtn();
         }
     }
 
@@ -895,15 +1101,18 @@
 
         try {
             const res = await fetch('/api/v1/admin/cases_list', {
-                method: 'POST', body: JSON.stringify(getAuthPayload()), headers: {'Content-Type': 'application/json'}
+                method: 'POST',
+                body: JSON.stringify(getAuthPayload()),
+                headers: {'Content-Type': 'application/json'}
             });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
             const data = await res.json();
             
             if (data.cases && data.cases.length > 0) {
                 textBtn.innerText = "-- Выберите кейс --";
                 textBtn.style.color = "var(--text-muted)";
                 menu.innerHTML = data.cases.map(c => {
-                    const safeName = c.replace(/'/g, "\\'");
+                    const safeName = String(c).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
                     return `<div class="custom-option" onclick="selectCase('${safeName}')">${escapeHTML(c)}</div>`;
                 }).join('');
             } else {
@@ -922,10 +1131,13 @@
 
         try {
             const res = await fetch('/api/v1/admin/codes/list', {
-                method: 'POST', body: JSON.stringify(getAuthPayload()), headers: {'Content-Type': 'application/json'}
+                method: 'POST',
+                body: JSON.stringify(getAuthPayload()),
+                headers: {'Content-Type': 'application/json'}
             });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
             const data = await res.json();
-            allCodes = data.codes || [];
+            allCodes = (data.codes || []).map((c, i) => ({ ...c, _idx: i }));
             usersMap = data.users_map || {};
             document.getElementById('cnt-codes').innerText = allCodes.length;
             filterCodes();
@@ -934,10 +1146,42 @@
         }
     }
 
+    function onSearchInput() {
+        const val = document.getElementById('search-input').value;
+        document.getElementById('search-clear-btn').classList.toggle('hidden', !val);
+        filterCodes();
+    }
+
+    function clearSearch() {
+        const inp = document.getElementById('search-input');
+        inp.value = '';
+        document.getElementById('search-clear-btn').classList.add('hidden');
+        if (tg?.HapticFeedback) tg.HapticFeedback.selectionChanged();
+        filterCodes();
+    }
+
+    function setSortMode(mode, btnElement) {
+        if (sortMode === mode) {
+            toggleSort();
+            return;
+        }
+        sortMode = mode;
+        document.querySelectorAll('.sort-chip').forEach(b => b.classList.remove('active'));
+        if (btnElement) btnElement.classList.add('active');
+        if (tg?.HapticFeedback) tg.HapticFeedback.selectionChanged();
+        filterCodes();
+    }
+
     function toggleSort() {
         sortOrder = sortOrder === 'desc' ? 'asc' : 'desc';
         const icon = document.getElementById('sort-icon');
-        icon.className = sortOrder === 'desc' ? 'fa-solid fa-arrow-down-short-wide' : 'fa-solid fa-arrow-up-wide-short';
+        const dirIcon = document.getElementById('sort-dir-icon');
+        const dirText = document.getElementById('sort-dir-text');
+
+        if (icon) icon.className = sortOrder === 'desc' ? 'fa-solid fa-arrow-down-short-wide' : 'fa-solid fa-arrow-up-wide-short';
+        if (dirIcon) dirIcon.className = sortOrder === 'desc' ? 'fa-solid fa-arrow-down' : 'fa-solid fa-arrow-up';
+        if (dirText) dirText.innerText = sortOrder === 'desc' ? 'Новые' : 'Старые';
+
         if (tg?.HapticFeedback) tg.HapticFeedback.selectionChanged();
         filterCodes();
     }
@@ -945,7 +1189,7 @@
     function setFilter(filter, btnElement) {
         currentFilter = filter;
         document.querySelectorAll('.filter-chip').forEach(b => b.classList.remove('active'));
-        btnElement.classList.add('active');
+        if (btnElement) btnElement.classList.add('active');
         if (tg?.HapticFeedback) tg.HapticFeedback.selectionChanged();
         filterCodes();
     }
@@ -958,8 +1202,25 @@
         return { actIds, usdIds, usedCount: usdIds.length, totalTaken, maxUses };
     }
 
+    function getCodeTimestamp(c) {
+        const raw = c.assigned_at || c.created_at || c.copied_at || null;
+        if (!raw) return 0;
+        const ts = new Date(raw).getTime();
+        return isNaN(ts) ? 0 : ts;
+    }
+
+    function formatCodeDate(c) {
+        const ts = getCodeTimestamp(c);
+        if (!ts) return '';
+        const d = new Date(ts);
+        return d.toLocaleDateString('ru-RU', {
+            day: '2-digit', month: '2-digit', year: '2-digit',
+            hour: '2-digit', minute: '2-digit'
+        });
+    }
+
     function buildCodeCardHTML(c) {
-        const { usedCount, totalTaken, maxUses } = getCodeCounts(c);
+        const { actIds, usdIds, usedCount, totalTaken, maxUses } = getCodeCounts(c);
 
         let stClass = 'st-active';
         let stText = 'ДОСТУПЕН';
@@ -971,19 +1232,24 @@
             stText = 'РАЗОБРАН';
         }
 
-        let dateStr = '';
-        if (c.assigned_at || c.created_at) {
-            const d = new Date(c.assigned_at || c.created_at);
-            if (!isNaN(d.getTime())) {
-                dateStr = d.toLocaleDateString('ru-RU', {
-                    day: '2-digit', month: '2-digit', year: '2-digit',
-                    hour: '2-digit', minute: '2-digit'
-                });
-            }
+        const dateStr = formatCodeDate(c);
+
+        // Превью последнего юзера, кто открыл или взял код
+        let userPreviewHtml = '';
+        const lastUid = usdIds.length > 0
+            ? usdIds[usdIds.length - 1]
+            : (actIds.length > 0 ? actIds[actIds.length - 1] : null);
+
+        if (lastUid) {
+            const u = usersMap[lastUid];
+            const nameLabel = u ? (u.twitch && u.twitch !== 'Не привязан' ? `${u.tg_name} (${u.twitch})` : u.tg_name) : `ID ${lastUid}`;
+            const actionPrefix = usdIds.length > 0 ? 'Открыл:' : 'Взял:';
+            const extraCount = totalTaken > 1 ? ` <span class="u-more">+${totalTaken - 1}</span>` : '';
+            userPreviewHtml = `<div class="cc-users-preview"><i class="fa-solid fa-user" style="color:${usdIds.length > 0 ? '#4ade80' : 'var(--orange)'}; font-size:9px; flex-shrink:0;"></i><span style="overflow:hidden;text-overflow:ellipsis;"><span style="color:var(--text-muted);">${actionPrefix}</span> ${escapeHTML(nameLabel)}</span>${extraCount}</div>`;
         }
 
         const codeStr = String(c.code || '');
-        const safeCode = codeStr.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        const safeCode = codeStr.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
 
         return `
             <div class="code-card" onclick="openUsersModal('${safeCode}')">
@@ -996,6 +1262,7 @@
                 </div>
                 <div class="cc-case"><i class="fa-solid fa-box" style="color:var(--primary-purple-light); margin-right:4px; font-size:10px;"></i> ${escapeHTML(c.target_case_name || 'Неизвестный кейс')}</div>
                 ${c.description ? `<div class="cc-desc">${escapeHTML(c.description)}</div>` : ''}
+                ${userPreviewHtml}
                 <div class="cc-stats">
                     <div style="display:flex; gap:12px;">
                         <div class="cc-stat-item">Взяли: <b style="color:${totalTaken >= maxUses ? 'var(--orange)' : '#fff'};">${totalTaken}/${maxUses}</b></div>
@@ -1056,13 +1323,12 @@
             if (cleanText(c.target_case_name).includes(query)) return true;
             if (cleanText(c.description).includes(query)) return true;
 
-            if (c.assigned_at || c.created_at) {
-                const d = new Date(c.assigned_at || c.created_at);
-                if (!isNaN(d.getTime())) {
-                    const dateFull = d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
-                    const dateShort = d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: '2-digit' });
-                    if (dateFull.includes(query) || dateShort.includes(query)) return true;
-                }
+            const ts = getCodeTimestamp(c);
+            if (ts > 0) {
+                const d = new Date(ts);
+                const dateFull = d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
+                const dateShort = d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: '2-digit' });
+                if (dateFull.includes(query) || dateShort.includes(query)) return true;
             }
 
             const { actIds, usdIds } = getCodeCounts(c);
@@ -1110,6 +1376,17 @@
             return 1;
         };
 
+        const compareDates = (a, b) => {
+            const timeA = getCodeTimestamp(a);
+            const timeB = getCodeTimestamp(b);
+            // Коды с датой всегда выше кодов без даты, чтобы при "Старые" не всплывали пустые NULL
+            if ((timeA > 0) !== (timeB > 0)) return timeA > 0 ? -1 : 1;
+            if (timeA !== timeB) {
+                return sortOrder === 'desc' ? timeB - timeA : timeA - timeB;
+            }
+            return 0;
+        };
+
         filtered.sort((a, b) => {
             if (queryCompact) {
                 const aExact = compactCode(a.code) === queryCompact ? 1 : 0;
@@ -1121,16 +1398,32 @@
                 if (aStarts !== bStarts) return bStarts - aStarts;
             }
 
-            const statusA = getStatusCode(a);
-            const statusB = getStatusCode(b);
-            if (statusA !== statusB) return statusA - statusB;
+            if (sortMode === 'used') {
+                const ca = getCodeCounts(a);
+                const cb = getCodeCounts(b);
+                const tierA = ca.usedCount > 0 ? 0 : (ca.totalTaken > 0 ? 1 : 2);
+                const tierB = cb.usedCount > 0 ? 0 : (cb.totalTaken > 0 ? 1 : 2);
+                if (tierA !== tierB) return tierA - tierB;
 
-            const timeA = new Date(a.assigned_at || a.created_at || 0).getTime();
-            const timeB = new Date(b.assigned_at || b.created_at || 0).getTime();
-            if (timeA !== timeB && (timeA > 0 || timeB > 0)) {
-                return sortOrder === 'desc' ? timeB - timeA : timeA - timeB;
+                const dCmp = compareDates(a, b);
+                if (dCmp !== 0) return dCmp;
+
+                if (ca.usedCount !== cb.usedCount) return cb.usedCount - ca.usedCount;
+                if (ca.totalTaken !== cb.totalTaken) return cb.totalTaken - ca.totalTaken;
+            } else if (sortMode === 'status') {
+                const statusA = getStatusCode(a);
+                const statusB = getStatusCode(b);
+                if (statusA !== statusB) return statusA - statusB;
+
+                const dCmp = compareDates(a, b);
+                if (dCmp !== 0) return dCmp;
+            } else {
+                // Режим 'date' — чистая сортировка по дате независимо от статуса
+                const dCmp = compareDates(a, b);
+                if (dCmp !== 0) return dCmp;
             }
-            return sortOrder === 'desc' ? (b.idx || 0) - (a.idx || 0) : (a.idx || 0) - (b.idx || 0);
+
+            return sortOrder === 'desc' ? (a._idx - b._idx) : (b._idx - a._idx);
         });
 
         filteredCodesCache = filtered;
@@ -1151,84 +1444,9 @@
         appendNextCodesBatch();
     }
 
-        function getStatusCode(c) {
-            const actCount = (c.activated_by_ids || []).length;
-            const usedCount = (c.used_by_ids || []).length;
-            const maxUses = c.max_uses || 1;
-            const totalTaken = actCount + usedCount;
-            if (usedCount >= maxUses) return 3;
-            if (totalTaken >= maxUses) return 2;
-            return 1;
-        }
-
-        filtered.sort((a, b) => {
-            const statusA = getStatusCode(a);
-            const statusB = getStatusCode(b);
-            if (statusA !== statusB) return statusA - statusB;
-
-            const timeA = new Date(a.assigned_at || a.created_at || 0).getTime();
-            const timeB = new Date(b.assigned_at || b.created_at || 0).getTime();
-            if (timeA !== timeB && (timeA > 0 || timeB > 0)) {
-                return sortOrder === 'desc' ? timeB - timeA : timeA - timeB;
-            }
-            return sortOrder === 'desc' ? (b.idx || 0) - (a.idx || 0) : (a.idx || 0) - (b.idx || 0);
-        });
-
-        if (filtered.length === 0) {
-            container.innerHTML = '<div style="text-align:center; padding:24px; color:var(--text-muted); font-size:11px;">Ничего не найдено</div>';
-            return;
-        }
-
-        container.innerHTML = filtered.map(c => {
-            const actCount = (c.activated_by_ids || []).length;
-            const usedCount = (c.used_by_ids || []).length;
-            const maxUses = c.max_uses || 1;
-            const totalTaken = actCount + usedCount;
-
-            let stClass = 'st-active';
-            let stText = 'ДОСТУПЕН';
-            if (usedCount >= maxUses) {
-                stClass = 'st-used';
-                stText = 'ИСПОЛЬЗОВАН';
-            } else if (totalTaken >= maxUses) {
-                stClass = 'st-full';
-                stText = 'РАЗОБРАН';
-            }
-
-            let dateStr = '';
-            if (c.assigned_at || c.created_at) {
-                const d = new Date(c.assigned_at || c.created_at);
-                dateStr = d.toLocaleDateString('ru-RU', {day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit'});
-            }
-
-            const safeCode = c.code.replace(/'/g, "\\'");
-
-            return `
-                <div class="code-card" onclick="openUsersModal('${safeCode}')">
-                    <div class="cc-header">
-                        <div class="cc-code">
-                            ${escapeHTML(c.code)}
-                            ${c.bypass_lock ? '<i class="fa-solid fa-bolt" style="color: var(--gold); font-size: 11px;" title="Вывод без лимитов"></i>' : ''}
-                        </div>
-                        <div class="cc-status ${stClass}">${stText}</div>
-                    </div>
-                    <div class="cc-case"><i class="fa-solid fa-box" style="color:var(--primary-purple-light); margin-right:4px; font-size:10px;"></i> ${escapeHTML(c.target_case_name || 'Неизвестный кейс')}</div>
-                    ${c.description ? `<div class="cc-desc">${escapeHTML(c.description)}</div>` : ''}
-                    <div class="cc-stats">
-                        <div style="display:flex; gap:12px;">
-                            <div class="cc-stat-item">Взяли: <b style="color:${totalTaken >= maxUses ? 'var(--orange)' : '#fff'};">${actCount}/${maxUses}</b></div>
-                            <div class="cc-stat-item">Открыли: <b style="color:${usedCount >= maxUses ? 'var(--danger)' : '#4ade80'};">${usedCount}/${maxUses}</b></div>
-                        </div>
-                        ${dateStr ? `<div class="cc-date">${dateStr}</div>` : ''}
-                    </div>
-                </div>
-            `;
-        }).join('');
-    }
-
     function initPromoLengthUI() {
         document.querySelectorAll('.len-chip').forEach(btn => {
-            btn.classList.toggle('active', parseInt(btn.dataset.len) === currentPromoLength);
+            btn.classList.toggle('active', parseInt(btn.dataset.len, 10) === currentPromoLength);
         });
         updateCodePlaceholder();
     }
@@ -1240,7 +1458,7 @@
         if (btnElement) btnElement.classList.add('active');
         updateCodePlaceholder();
         onQtyChange();
-        if ((parseInt(document.getElementById('new-qty').value) || 1) === 1) generateCode();
+        if ((parseInt(document.getElementById('new-qty').value, 10) || 1) === 1) generateCode();
     }
 
     function updateCodePlaceholder() {
@@ -1276,8 +1494,38 @@
         return result;
     }
 
+    function updateSingleCopyBtn() {
+        const inp = document.getElementById('new-code');
+        const btn = document.getElementById('btn-copy-single');
+        if (!inp || !btn) return;
+        const hasVal = inp.value.trim().length > 0;
+        btn.classList.toggle('hidden', !hasVal);
+        if (!hasVal) {
+            btn.classList.remove('copied');
+            btn.innerHTML = '<i class="fa-regular fa-copy"></i>';
+        }
+    }
+
+    async function copySingleCode() {
+        const val = (document.getElementById('new-code')?.value || '').trim();
+        const btn = document.getElementById('btn-copy-single');
+        if (!val || !btn) return;
+
+        await copyTextToClipboard(val);
+        if (tg?.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+
+        btn.classList.add('copied');
+        btn.innerHTML = '<i class="fa-solid fa-check"></i>';
+        clearTimeout(btn._copyTimer);
+        btn._copyTimer = setTimeout(() => {
+            btn.classList.remove('copied');
+            btn.innerHTML = '<i class="fa-regular fa-copy"></i>';
+        }, 1600);
+    }
+
     function generateCode() {
         document.getElementById('new-code').value = makeRandomCode(currentPromoLength);
+        updateSingleCopyBtn();
         if (tg?.HapticFeedback) tg.HapticFeedback.selectionChanged();
     }
 
@@ -1290,14 +1538,15 @@
         const caseText = document.getElementById('custom-case-text');
         caseText.innerText = '-- Выберите кейс --';
         caseText.style.color = 'var(--text-muted)';
+        updateSingleCopyBtn();
         onQtyChange();
     }
 
     async function submitCode() {
-        const qty = Math.min(50, Math.max(1, parseInt(document.getElementById('new-qty').value) || 1));
+        const qty = Math.min(50, Math.max(1, parseInt(document.getElementById('new-qty').value, 10) || 1));
         const singleCode = document.getElementById('new-code').value.trim();
         const caseName = document.getElementById('new-case').value;
-        const maxUses = parseInt(document.getElementById('new-max').value);
+        const maxUses = parseInt(document.getElementById('new-max').value, 10);
         const desc = document.getElementById('new-desc').value.trim();
         const bypassLock = Boolean(document.getElementById('new-bypass-lock').checked);
         const auth = getAuthPayload();
@@ -1411,13 +1660,7 @@
         const textarea = document.getElementById('bulk-result-text');
         const btn = document.getElementById('btn-copy-bulk');
 
-        try {
-            await navigator.clipboard.writeText(textarea.value);
-        } catch {
-            textarea.focus();
-            textarea.select();
-            document.execCommand('copy');
-        }
+        await copyTextToClipboard(textarea.value);
 
         if (tg?.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
         btn.innerHTML = '<i class="fa-solid fa-check"></i> СКОПИРОВАНО';
@@ -1430,21 +1673,52 @@
         const codeObj = allCodes.find(c => c.code === codeStr);
         if (!codeObj) return;
 
+        currentModalCode = String(codeObj.code || '');
         const modal = document.getElementById('users-modal');
         const list = document.getElementById('users-list');
+        const titleEl = document.getElementById('um-code-title');
+        const subEl = document.getElementById('um-code-sub');
+        const copyBtn = document.getElementById('um-copy-btn');
 
-        const actIds = codeObj.activated_by_ids || [];
-        const usdIds = codeObj.used_by_ids || [];
-        const allIds = [...new Set([...actIds, ...usdIds])];
+        const dateStr = formatCodeDate(codeObj);
+        const caseLabel = codeObj.target_case_name || 'Неизвестный кейс';
+        titleEl.textContent = currentModalCode;
+        subEl.textContent = dateStr ? `${caseLabel} · ${dateStr}` : caseLabel;
 
-        if (allIds.length === 0) {
+        if (copyBtn) {
+            copyBtn.classList.remove('copied');
+            copyBtn.innerHTML = '<i class="fa-regular fa-copy"></i>';
+        }
+
+        // Последние использовавшие/активировавшие — сверху (Postgres добавляет новых в конец массива)
+        const usdIds = (codeObj.used_by_ids || []).map(String);
+        const actIds = (codeObj.activated_by_ids || []).map(String);
+        const assignedId = codeObj.assigned_to != null ? String(codeObj.assigned_to) : null;
+
+        const usdSet = new Set(usdIds);
+        const actSet = new Set(actIds);
+
+        const orderedIds = [...new Set([
+            ...[...usdIds].reverse(),
+            ...[...actIds].reverse(),
+            ...(assignedId ? [assignedId] : [])
+        ])];
+
+        if (orderedIds.length === 0) {
             list.innerHTML = '<div style="text-align:center; color:var(--text-muted); padding: 16px; font-size: 11px;">Пока никто не активировал</div>';
         } else {
-            list.innerHTML = allIds.map(id => {
-                const user = usersMap[String(id)] || { tg_name: "Неизвестно", twitch: "Не привязан" };
-                const hasOpened = usdIds.includes(id);
-                const badgeClass = hasOpened ? 'b-used' : 'b-activated';
-                const badgeText = hasOpened ? 'ОТКРЫЛ КЕЙС' : 'ВЗЯЛ КОД';
+            list.innerHTML = orderedIds.map(id => {
+                const user = usersMap[id] || { tg_name: `ID ${id}`, twitch: "Не привязан" };
+                let badgeClass = 'b-assigned';
+                let badgeText = 'НАЗНАЧЕН';
+
+                if (usdSet.has(id)) {
+                    badgeClass = 'b-used';
+                    badgeText = 'ОТКРЫЛ КЕЙС';
+                } else if (actSet.has(id)) {
+                    badgeClass = 'b-activated';
+                    badgeText = 'ВЗЯЛ КОД';
+                }
 
                 return `
                     <div class="u-card">
@@ -1460,6 +1734,22 @@
 
         modal.classList.add('active');
         lockBackground(true);
+    }
+
+    async function copyModalCode() {
+        const btn = document.getElementById('um-copy-btn');
+        if (!currentModalCode || !btn) return;
+
+        await copyTextToClipboard(currentModalCode);
+        if (tg?.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+
+        btn.classList.add('copied');
+        btn.innerHTML = '<i class="fa-solid fa-check"></i>';
+        clearTimeout(btn._copyTimer);
+        btn._copyTimer = setTimeout(() => {
+            btn.classList.remove('copied');
+            btn.innerHTML = '<i class="fa-regular fa-copy"></i>';
+        }, 1600);
     }
 
     function closeUsersModal() {
