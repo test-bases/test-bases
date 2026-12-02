@@ -784,6 +784,10 @@
     let sortOrder = 'desc';
     let currentPromoLength = parseInt(localStorage.getItem('promo_length')) || 8;
 
+    const CODES_PAGE_SIZE = 100;
+    let filteredCodesCache = [];
+    let renderedCodesCount = 0;
+
     function goBack() {
         if (window.history.length > 1) window.history.back();
         else window.location.href = '/menu';
@@ -946,41 +950,206 @@
         filterCodes();
     }
 
+    function getCodeCounts(c) {
+        const actIds = Array.isArray(c.activated_by_ids) ? c.activated_by_ids.map(String) : [];
+        const usdIds = Array.isArray(c.used_by_ids) ? c.used_by_ids.map(String) : [];
+        const maxUses = Math.max(1, Number(c.max_uses) || 1);
+        const totalTaken = new Set([...actIds, ...usdIds]).size;
+        return { actIds, usdIds, usedCount: usdIds.length, totalTaken, maxUses };
+    }
+
+    function buildCodeCardHTML(c) {
+        const { usedCount, totalTaken, maxUses } = getCodeCounts(c);
+
+        let stClass = 'st-active';
+        let stText = 'ДОСТУПЕН';
+        if (usedCount >= maxUses) {
+            stClass = 'st-used';
+            stText = 'ИСПОЛЬЗОВАН';
+        } else if (totalTaken >= maxUses) {
+            stClass = 'st-full';
+            stText = 'РАЗОБРАН';
+        }
+
+        let dateStr = '';
+        if (c.assigned_at || c.created_at) {
+            const d = new Date(c.assigned_at || c.created_at);
+            if (!isNaN(d.getTime())) {
+                dateStr = d.toLocaleDateString('ru-RU', {
+                    day: '2-digit', month: '2-digit', year: '2-digit',
+                    hour: '2-digit', minute: '2-digit'
+                });
+            }
+        }
+
+        const codeStr = String(c.code || '');
+        const safeCode = codeStr.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+
+        return `
+            <div class="code-card" onclick="openUsersModal('${safeCode}')">
+                <div class="cc-header">
+                    <div class="cc-code">
+                        ${escapeHTML(codeStr)}
+                        ${c.bypass_lock ? '<i class="fa-solid fa-bolt" style="color: var(--gold); font-size: 11px;" title="Вывод без лимитов"></i>' : ''}
+                    </div>
+                    <div class="cc-status ${stClass}">${stText}</div>
+                </div>
+                <div class="cc-case"><i class="fa-solid fa-box" style="color:var(--primary-purple-light); margin-right:4px; font-size:10px;"></i> ${escapeHTML(c.target_case_name || 'Неизвестный кейс')}</div>
+                ${c.description ? `<div class="cc-desc">${escapeHTML(c.description)}</div>` : ''}
+                <div class="cc-stats">
+                    <div style="display:flex; gap:12px;">
+                        <div class="cc-stat-item">Взяли: <b style="color:${totalTaken >= maxUses ? 'var(--orange)' : '#fff'};">${totalTaken}/${maxUses}</b></div>
+                        <div class="cc-stat-item">Открыли: <b style="color:${usedCount >= maxUses ? 'var(--danger)' : '#4ade80'};">${usedCount}/${maxUses}</b></div>
+                    </div>
+                    ${dateStr ? `<div class="cc-date">${dateStr}</div>` : ''}
+                </div>
+            </div>
+        `;
+    }
+
+    function appendNextCodesBatch() {
+        const container = document.getElementById('codes-container');
+        if (!container) return;
+
+        document.getElementById('codes-load-more-wrap')?.remove();
+
+        const nextSlice = filteredCodesCache.slice(renderedCodesCount, renderedCodesCount + CODES_PAGE_SIZE);
+        if (nextSlice.length > 0) {
+            container.insertAdjacentHTML('beforeend', nextSlice.map(buildCodeCardHTML).join(''));
+            renderedCodesCount += nextSlice.length;
+        }
+
+        const remaining = filteredCodesCache.length - renderedCodesCount;
+        if (remaining > 0) {
+            const step = Math.min(CODES_PAGE_SIZE, remaining);
+            container.insertAdjacentHTML('beforeend', `
+                <div id="codes-load-more-wrap" style="padding: 6px 0 4px;">
+                    <button type="button" onclick="loadMoreCodes()" style="width:100%;padding:10px 12px;border-radius:11px;background:rgba(139,92,246,0.16);border:1px solid rgba(196,181,253,0.35);color:#fff;font-size:11px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;">
+                        <i class="fa-solid fa-angles-down" style="color:var(--primary-purple-light);font-size:10px;"></i>
+                        <span>Показать ещё ${step}</span>
+                        <span style="color:var(--text-muted);font-weight:600;">(осталось ${remaining})</span>
+                    </button>
+                </div>
+            `);
+        }
+    }
+
+    function loadMoreCodes() {
+        if (tg?.HapticFeedback) tg.HapticFeedback.selectionChanged();
+        appendNextCodesBatch();
+    }
+
     function filterCodes() {
-        const query = document.getElementById('search-input').value.toLowerCase().trim();
+        const cleanText = (v) => String(v ?? '').replace(/[\u200B-\u200D\uFEFF\u00A0]/g, ' ').trim().toLowerCase();
+        const compactCode = (v) => cleanText(v).replace(/[\s\-_]+/g, '');
+
+        const query = cleanText(document.getElementById('search-input').value);
+        const queryCompact = compactCode(query);
         const container = document.getElementById('codes-container');
 
-        let filtered = allCodes.filter(c => {
-            let dateStr = '';
+        const matchesQuery = (c) => {
+            if (!query) return true;
+            const codeText = cleanText(c.code);
+            const codeCompact = compactCode(c.code);
+
+            if (codeText.includes(query) || (queryCompact && codeCompact.includes(queryCompact))) return true;
+            if (cleanText(c.target_case_name).includes(query)) return true;
+            if (cleanText(c.description).includes(query)) return true;
+
             if (c.assigned_at || c.created_at) {
                 const d = new Date(c.assigned_at || c.created_at);
-                dateStr = d.toLocaleDateString('ru-RU', {day: '2-digit', month: '2-digit', year: 'numeric'});
+                if (!isNaN(d.getTime())) {
+                    const dateFull = d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
+                    const dateShort = d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: '2-digit' });
+                    if (dateFull.includes(query) || dateShort.includes(query)) return true;
+                }
             }
 
-            const matchQuery = c.code.toLowerCase().includes(query) ||
-                               (c.target_case_name || "").toLowerCase().includes(query) ||
-                               (c.description || "").toLowerCase().includes(query) ||
-                               dateStr.includes(query);
+            const { actIds, usdIds } = getCodeCounts(c);
+            const uids = new Set([...actIds, ...usdIds, ...(c.assigned_to ? [String(c.assigned_to)] : [])]);
+            for (const uid of uids) {
+                const u = usersMap[uid];
+                if (uid.includes(query)) return true;
+                if (u && (cleanText(u.tg_name).includes(query) || cleanText(u.twitch).includes(query))) return true;
+            }
+            return false;
+        };
 
-            const actCount = (c.activated_by_ids || []).length;
-            const usedCount = (c.used_by_ids || []).length;
-            const maxUses = c.max_uses || 1;
-            const totalTaken = actCount + usedCount;
-
+        const matchesStatus = (c) => {
+            const { usedCount, totalTaken, maxUses } = getCodeCounts(c);
             const isUsed = usedCount >= maxUses;
             const isFull = totalTaken >= maxUses && !isUsed;
             const isActive = totalTaken < maxUses;
-            const isManual = !c.code.includes('-');
+            const isManual = !String(c.code || '').includes('-');
 
-            let matchStatus = true;
-            if (currentFilter === 'active') matchStatus = isActive && c.is_active;
-            if (currentFilter === 'full') matchStatus = isFull;
-            if (currentFilter === 'used') matchStatus = isUsed;
-            if (currentFilter === 'manual') matchStatus = isManual;
-            if (currentFilter === 'bypass') matchStatus = c.bypass_lock === true;
+            if (currentFilter === 'active') return isActive && c.is_active !== false;
+            if (currentFilter === 'full') return isFull;
+            if (currentFilter === 'used') return isUsed;
+            if (currentFilter === 'manual') return isManual;
+            if (currentFilter === 'bypass') return c.bypass_lock === true;
+            return true;
+        };
 
-            return matchQuery && matchStatus;
+        const queryMatched = allCodes.filter(matchesQuery);
+        let filtered = queryMatched.filter(matchesStatus);
+        let bypassedFilter = false;
+
+        if (query && currentFilter !== 'all') {
+            const exactInAll = queryMatched.some(c => compactCode(c.code) === queryCompact);
+            const exactInFiltered = filtered.some(c => compactCode(c.code) === queryCompact);
+            if (filtered.length === 0 || (exactInAll && !exactInFiltered)) {
+                filtered = queryMatched;
+                bypassedFilter = filtered.length > 0;
+            }
+        }
+
+        const getStatusCode = (c) => {
+            const { usedCount, totalTaken, maxUses } = getCodeCounts(c);
+            if (usedCount >= maxUses) return 3;
+            if (totalTaken >= maxUses) return 2;
+            return 1;
+        };
+
+        filtered.sort((a, b) => {
+            if (queryCompact) {
+                const aExact = compactCode(a.code) === queryCompact ? 1 : 0;
+                const bExact = compactCode(b.code) === queryCompact ? 1 : 0;
+                if (aExact !== bExact) return bExact - aExact;
+
+                const aStarts = compactCode(a.code).startsWith(queryCompact) ? 1 : 0;
+                const bStarts = compactCode(b.code).startsWith(queryCompact) ? 1 : 0;
+                if (aStarts !== bStarts) return bStarts - aStarts;
+            }
+
+            const statusA = getStatusCode(a);
+            const statusB = getStatusCode(b);
+            if (statusA !== statusB) return statusA - statusB;
+
+            const timeA = new Date(a.assigned_at || a.created_at || 0).getTime();
+            const timeB = new Date(b.assigned_at || b.created_at || 0).getTime();
+            if (timeA !== timeB && (timeA > 0 || timeB > 0)) {
+                return sortOrder === 'desc' ? timeB - timeA : timeA - timeB;
+            }
+            return sortOrder === 'desc' ? (b.idx || 0) - (a.idx || 0) : (a.idx || 0) - (b.idx || 0);
         });
+
+        filteredCodesCache = filtered;
+        renderedCodesCount = 0;
+
+        if (filtered.length === 0) {
+            container.innerHTML = '<div style="text-align:center; padding:24px; color:var(--text-muted); font-size:11px;">Ничего не найдено</div>';
+            return;
+        }
+
+        container.innerHTML = bypassedFilter
+            ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:rgba(251,191,36,0.08);border:1px solid rgba(251,191,36,0.28);border-radius:9px;padding:6px 10px;margin-bottom:8px;font-size:10px;color:var(--gold);">
+                <span>Скрыто фильтром — показано из всех кодов</span>
+                <button type="button" onclick="setFilter('all', document.querySelector('.filter-chip'))" style="background:rgba(251,191,36,0.18);border:none;color:#fff;font-size:9.5px;font-weight:700;padding:3px 7px;border-radius:6px;cursor:pointer;">Все</button>
+               </div>`
+            : '';
+
+        appendNextCodesBatch();
+    }
 
         function getStatusCode(c) {
             const actCount = (c.activated_by_ids || []).length;
