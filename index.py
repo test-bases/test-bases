@@ -26122,85 +26122,109 @@ async def buy_dynamic_promo_endpoint(
     if not user_info or "id" not in user_info:
         raise HTTPException(status_code=401, detail="Unauthorized")
 
-    # =========================================================================
-    # 🔥 БРОНЕБОЙНАЯ ПРОВЕРКА: ОТКЛЮЧЕНЫ ЛИ ПОКУПКИ ЗА МОНЕТЫ? 🔥
-    # =========================================================================
+    telegram_id = user_info["id"]
+    await verify_user_not_banned(telegram_id, supabase)
+
+    if request_data.reward_value <= 0:
+        raise HTTPException(status_code=400, detail="Некорректный номинал обмена.")
+
+    # Проверка глобального рубильника покупок за гринд-монеты
     try:
         settings_res = await supabase.get(
-            "/settings", 
-            params={"key": "eq.admin_controls", "select": "value"}
+            "/settings",
+            params={"key": "in.(coins_purchases_enabled,admin_controls)", "select": "key,value"}
         )
-        
         if settings_res.status_code == 200:
-            settings_data = settings_res.json()
-            if settings_data and isinstance(settings_data, list) and len(settings_data) > 0:
-                admin_controls = settings_data[0].get("value", {})
-                
-                # Достаем флаг (по умолчанию True)
-                is_enabled = admin_controls.get("coins_purchases_enabled", True)
-                
-                if is_enabled is False:
+            for row in (settings_res.json() or []):
+                k = row.get("key")
+                val = row.get("value")
+                if k == "coins_purchases_enabled" and val is False:
                     raise HTTPException(
-                        status_code=403, 
+                        status_code=403,
+                        detail="🛠 Обмен на основные монеты временно отключен разработчиком!"
+                    )
+                if k == "admin_controls" and isinstance(val, dict) and val.get("coins_purchases_enabled") is False:
+                    raise HTTPException(
+                        status_code=403,
                         detail="🛠 Обмен на основные монеты временно отключен разработчиком!"
                     )
     except HTTPException:
         raise
     except Exception as e:
         logging.error(f"[GRIND] Ошибка проверки coins_purchases_enabled: {e}")
-    # =========================================================================
 
     try:
         response = await supabase.post(
             "/rpc/buy_dynamic_promo",
             json={
-                "p_user_id": user_info["id"],
+                "p_user_id": telegram_id,
                 "p_reward_value": request_data.reward_value
             }
         )
-        
+
         if response.status_code != 200:
-            msg = response.json().get("message", "Ошибка покупки")
+            try:
+                msg = response.json().get("message", "Недостаточно гринд-монет или товар закончился")
+            except Exception:
+                msg = "Недостаточно гринд-монет или товар закончился"
             raise HTTPException(status_code=400, detail=msg)
 
-        purchase_data = response.json()
-        
-        promo_id = purchase_data[0].get('id') if isinstance(purchase_data, list) else purchase_data.get('id')
-        promo_code_text = purchase_data[0].get('promo_code') if isinstance(purchase_data, list) else purchase_data.get('promo_code')
+        raw_data = response.json()
+        purchase_data = (
+            raw_data[0] if isinstance(raw_data, list) and raw_data
+            else (raw_data if isinstance(raw_data, dict) else {})
+        )
+
+        promo_id = purchase_data.get("id")
+        promo_code_text = purchase_data.get("promo_code")
 
         if not promo_id and promo_code_text:
-            find_id_resp = await supabase.get("/promocodes", params={"code": f"eq.{promo_code_text}", "select": "id"})
+            find_id_resp = await supabase.get(
+                "/promocodes",
+                params={"code": f"eq.{promo_code_text}", "select": "id"}
+            )
             if find_id_resp.status_code == 200 and find_id_resp.json():
-                promo_id = find_id_resp.json()[0]['id']
+                promo_id = find_id_resp.json()[0]["id"]
 
         if promo_id:
-            # 🔥 ВМЕСТО asyncio.create_task ИСПОЛЬЗУЕМ ПРЯМОЙ AWAIT 🔥
-            
-            # 1. Сначала реально зачисляем монеты (ждем ответа от Bot-t)
             await activate_single_promocode(
                 promo_id=promo_id,
-                telegram_id=user_info["id"],
+                telegram_id=telegram_id,
                 reward_value=request_data.reward_value,
                 description=f"Покупка: {request_data.reward_value}"
             )
 
-            # 2. Только когда Bot-t ответил "ОК", шлем колокольчик
             await create_in_app_notification(
                 supabase=supabase,
-                user_id=user_info["id"],
+                user_id=telegram_id,
                 title="🛍️ Успешная покупка",
                 message=f"На баланс зачислено {request_data.reward_value} монет!",
                 notif_type="system"
             )
-            
         else:
-            logging.error(f"Не найден ID динамического кода. Данные: {purchase_data}")
+            logging.error(f"[GRIND] Не найден ID динамического кода. Данные: {raw_data}")
 
-        return purchase_data
+        # Гарантируем актуальный баланс new_coins в ответе для фронтенда
+        new_coins = purchase_data.get("new_coins")
+        if new_coins is None:
+            u_res = await supabase.get(
+                "/users",
+                params={"telegram_id": f"eq.{telegram_id}", "select": "coins"}
+            )
+            if u_res.status_code == 200 and u_res.json():
+                new_coins = float(u_res.json()[0].get("coins", 0))
 
+        return {
+            **purchase_data,
+            "success": True,
+            "new_coins": new_coins
+        }
+
+    except HTTPException:
+        raise
     except Exception as e:
-        logging.error(f"Buy promo error: {e}")
-        raise HTTPException(status_code=500, detail="Internal Server Error")
+        logging.error(f"Buy promo error: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Внутренняя ошибка сервера.")
 
 @app.get("/api/v1/debug/test_all_tokens")
 async def debug_test_all_tokens():
@@ -27528,34 +27552,43 @@ def calculate_daily_reward(total_amount, total_days, current_day):
 
 @app.post("/api/v1/telegram/claim_daily")
 async def claim_daily_task(
-    request: Request, 
-    data: dict = Body(...), 
+    request: Request,
+    data: dict = Body(...),
     supabase: httpx.AsyncClient = Depends(get_supabase_client)
 ):
     try:
-        # === 1. ВАЛИДАЦИЯ ID ===
-        try:
-            user_id = int(data.get("user_id"))
-        except (ValueError, TypeError):
-            return JSONResponse({"success": False, "error": "Некорректный user_id"})
+        # === 1. АВТОРИЗАЦИЯ И ВАЛИДАЦИЯ ID ===
+        init_data_raw = data.get("initData", "")
+        user_info = is_valid_init_data(init_data_raw, ALL_VALID_TOKENS) if init_data_raw else None
+
+        if user_info and "id" in user_info:
+            user_id = int(user_info["id"])
+        else:
+            try:
+                user_id = int(data.get("user_id"))
+            except (ValueError, TypeError):
+                return JSONResponse({"success": False, "error": "Некорректный user_id"})
+
+        await verify_user_not_banned(user_id, supabase)
 
         task_key = data.get("task_key")
-        
+        reward_choice = data.get("reward_choice")  # "case" или "coins" на 7-й день
+
         # === 2. ПОЛУЧАЕМ ЗАДАНИЕ ===
         task_resp = await supabase.get(
-            "/telegram_tasks", 
+            "/telegram_tasks",
             params={"task_key": f"eq.{task_key}", "select": "*", "limit": 1}
         )
         task_data = task_resp.json()
-        
+
         if not task_data:
-             return JSONResponse({"success": False, "error": "Задание не найдено"})
-        
+            return JSONResponse({"success": False, "error": "Задание не найдено"})
+
         task = task_data[0]
 
-        # === 3. ПОЛУЧАЕМ ПРОГРЕСС ===
+        # === 3. ПОЛУЧАЕМ ИЛИ СОЗДАЁМ ПРОГРЕСС ===
         progress_resp = await supabase.get(
-            "/user_telegram_progress", 
+            "/user_telegram_progress",
             params={"user_id": f"eq.{user_id}", "task_key": f"eq.{task_key}", "select": "*"}
         )
         progress_list = progress_resp.json()
@@ -27563,25 +27596,45 @@ async def claim_daily_task(
         if progress_list:
             progress = progress_list[0]
         else:
-            progress = {"user_id": user_id, "task_key": task_key, "current_day": 0, "completed": False}
+            progress = {
+                "user_id": user_id,
+                "task_key": task_key,
+                "current_day": 0,
+                "completed": False
+            }
             await supabase.post("/user_telegram_progress", json=progress)
 
-        # === 4. БАЗОВЫЕ ПРОВЕРКИ ===
-        if progress["completed"]:
+        # === 4. БАЗОВЫЕ ПРОВЕРКИ И КУЛДАУНЫ ===
+        if progress.get("completed") and task_key != "tg_vote":
             return JSONResponse({"success": False, "error": "Задание уже выполнено!"})
 
-        current_day_val = progress.get("current_day", 0)
-        is_golden_claim = (current_day_val == 7)
+        now_dt = datetime.now(timezone.utc)
+        total_days = int(task.get("total_days") or 7)
+        current_day_val = int(progress.get("current_day") or 0)
+        is_golden_claim = bool(task.get("is_daily") and current_day_val == total_days)
 
+        # Кулдаун 31 день для голосования (tg_vote)
+        if task_key == "tg_vote" and progress.get("last_claimed_at"):
+            last_vote_dt = parser.isoparse(progress["last_claimed_at"])
+            if now_dt - last_vote_dt < timedelta(days=31):
+                return JSONResponse({
+                    "success": False,
+                    "error": "Награда за голос уже получена! Повторно забрать можно через 31 день."
+                })
+
+        # Кулдаун 20 часов для ежедневной серии (кроме 7-го дня с выбором суперприза)
         if task.get("is_daily") and progress.get("last_claimed_at") and not is_golden_claim:
-            last_claim = parser.isoparse(progress["last_claimed_at"])
-            if datetime.now(timezone.utc) - last_claim < timedelta(hours=20):
-                return JSONResponse({"success": False, "error": "Награда уже получена сегодня. Приходи завтра!"})
+            last_claim_dt = parser.isoparse(progress["last_claimed_at"])
+            if now_dt - last_claim_dt < timedelta(hours=20):
+                return JSONResponse({
+                    "success": False,
+                    "error": "Награда уже получена сегодня. Приходи завтра!"
+                })
 
-       # === 5. ЛОГИКА ПРОВЕРКИ ===
+        # === 5. ПРОВЕРКА УСЛОВИЙ В TELEGRAM ===
         check_passed = False
         main_bot = Bot(token=BOTT_BOT_TOKEN)
-        
+
         try:
             if task_key == "tg_sub":
                 try:
@@ -27601,7 +27654,7 @@ async def claim_daily_task(
                     else:
                         return JSONResponse({"success": False, "error": "Голос не найден!"})
                 except Exception:
-                     return JSONResponse({"success": False, "error": "Бот не может проверить голос."})
+                    return JSONResponse({"success": False, "error": "Бот не может проверить голос."})
 
             else:
                 try:
@@ -27618,11 +27671,11 @@ async def claim_daily_task(
                         if phrase and phrase in bio:
                             check_passed = True
                     else:
-                        check_passed = True 
+                        check_passed = True
                 except Exception as e:
                     logger.error(f"Ошибка проверки профиля для юзера {user_id}: {e}")
                     return JSONResponse({
-                        "success": False, 
+                        "success": False,
                         "error": "Не удалось проверить профиль. Попробуйте снова через минуту."
                     })
         finally:
@@ -27631,104 +27684,138 @@ async def claim_daily_task(
         if not check_passed:
             target = "фамилии" if task.get("check_type") == "surname" else "описании (BIO)"
             return JSONResponse({
-                "success": False, 
+                "success": False,
                 "error": f"Условие не выполнено! Проверьте наличие '{task.get('check_phrase')}' в {target}."
             })
-            
-        # === 6. ГЛАВНАЯ ЛОГИКА ДНЕЙ ===
+
+        # === 6. РАСЧЁТ НАГРАДЫ, ДНЕЙ И СУПЕРПРИЗОВ ===
         last_claimed_str = progress.get("last_claimed_at")
         next_day = 1
-        streak_reset = False 
-        reward = task.get("reward_amount", 0)
-        secret_code = None
-        custom_message = None 
+        streak_reset = False
+        reward_coins = float(task.get("reward_amount") or 0)
+        custom_message = None
+        case_image_url = None
+        event_title = f"Задание TG ({task.get('title', task_key)})"
 
-        if last_claimed_str and not is_golden_claim:
+        if last_claimed_str and not is_golden_claim and task.get("is_daily"):
             last_claim_dt = parser.isoparse(last_claimed_str)
-            now_dt = datetime.now(timezone.utc)
-            delta = now_dt - last_claim_dt
-            if delta.days >= 2:
-                next_day = 1 
-                streak_reset = True 
-                current_day_val = 1 
-                is_golden_claim = False 
+            if now_dt - last_claim_dt >= timedelta(hours=48):
+                streak_reset = True
+                current_day_val = 0
 
-        # 🔥 ЗОЛОТАЯ КНОПКА (7 ДЕНЬ)
+        # Сценарий А: 7-й день ежедневной серии (Суперприз: Кейс | TELEGRAM или +10 монет)
         if is_golden_claim and not streak_reset:
-            unique_code = f"DAY7-{user_id}-{uuid.uuid4().hex[:4].upper()}"
-            coupon_data = {
+            choice = (reward_choice or "case").lower()
+            next_day = 1
+            event_title = "Серия заданий (Суперприз)"
+
+            if choice == "coins":
+                reward_coins = 10.0
+                custom_message = "Успешная серия! Вы выбрали суперприз: +10 гринд-монет 🔥!"
+            else:
+                unique_code = f"DAY7-{user_id}-{uuid.uuid4().hex[:4].upper()}"
+                await supabase.post("/cs_codes", json={
+                    "code": unique_code,
+                    "max_uses": 1,
+                    "current_uses": 0,
+                    "is_active": True,
+                    "description": "Авто-код: Награда за 7 дней (Telegram Серия)",
+                    "is_copied": False,
+                    "assigned_to": user_id,
+                    "assigned_at": now_dt.isoformat(),
+                    "target_case_name": "Кейс | TELEGRAM",
+                    "used_by_ids": [],
+                    "activated_by_ids": [str(user_id)],
+                    "campaign_id": 777
+                })
+                reward_coins = 0.0
+                case_image_url = "https://storage.bot-t.com/bot/233790/photos/tgkeys.png"
+                custom_message = "Успешная серия! Вам выдан бесплатный Кейс | TELEGRAM. Он уже ждёт в разделе Кейсы!"
+
+        # Сценарий Б: Голосование за канал (+10 гринд-монет и Кейс | Первооткрыватель)
+        elif task_key == "tg_vote":
+            unique_code = f"VOTE-{user_id}-{uuid.uuid4().hex[:4].upper()}"
+            await supabase.post("/cs_codes", json={
                 "code": unique_code,
                 "max_uses": 1,
                 "current_uses": 0,
                 "is_active": True,
-                "description": "Авто-код: Награда за 7 дней (Telegram Серия)",
+                "description": "Авто-код: Награда за голос (Boost канала)",
                 "is_copied": False,
                 "assigned_to": user_id,
-                "assigned_at": datetime.now(timezone.utc).isoformat(),
-                "target_case_name": "Кейс | TELEGRAM", 
+                "assigned_at": now_dt.isoformat(),
+                "target_case_name": "Кейс | Первооткрыватель",
                 "used_by_ids": [],
                 "activated_by_ids": [str(user_id)],
-                "campaign_id": 777
-            }
-            await supabase.post("/cs_codes", json=coupon_data)
-            reward = 0 
-            secret_code = None 
-            custom_message = "Успешная серия! Вам выдан бесплатный Кейс | TELEGRAM. Он уже ждёт в разделе Кейсы!"
-            next_day = 1 
+                "campaign_id": 778
+            })
+            reward_coins = 10.0
+            next_day = current_day_val + 1
+            case_image_url = "https://storage.bot-t.com/bot/233790/photos/keysikblin.png"
+            custom_message = "Голос учтён! Вам начислено +10 🔥 гринд-монет и выдан Кейс | Первооткрыватель!"
+            event_title = "Голос за канал (Boost)"
 
-        # 🔥 ОБЫЧНЫЙ ДЕНЬ (1-6)
+        # Сценарий В: Обычный день серии (1–6) или разовое задание
         else:
-            if streak_reset:
-                next_day = 1 
-            else:
-                next_day = current_day_val + 1
-        
-        is_done = False if task.get("is_daily") else True 
+            next_day = 1 if streak_reset else (current_day_val + 1)
+            if task.get("is_daily"):
+                event_title = f"Задание TG (День {next_day})"
 
-        # 7. Обновляем баланс
-        user_resp = await supabase.get("/users", params={"telegram_id": f"eq.{user_id}", "select": "tickets"})
-        current_tickets = user_resp.json()[0].get("tickets", 0)
-        new_balance = current_tickets + reward
+        is_done = False if (task.get("is_daily") or task_key == "tg_vote") else True
 
-        await supabase.patch("/users", params={"telegram_id": f"eq.{user_id}"}, json={"tickets": new_balance})
+        # === 7. ОБНОВЛЕНИЕ БАЛАНСА ГРИНД-МОНЕТ (coins) ===
+        user_resp = await supabase.get(
+            "/users",
+            params={"telegram_id": f"eq.{user_id}", "select": "coins"}
+        )
+        user_rows = user_resp.json()
+        current_coins = float(user_rows[0].get("coins", 0)) if user_rows else 0.0
+        new_coins = round(current_coins + reward_coins, 4)
 
-        # 8. Обновляем прогресс
-        update_data = {
-            "current_day": next_day,
-            "last_claimed_at": datetime.now(timezone.utc).isoformat(),
-            "completed": is_done
-        }
+        if reward_coins > 0:
+            await supabase.patch(
+                "/users",
+                params={"telegram_id": f"eq.{user_id}"},
+                json={"coins": new_coins}
+            )
+
+        # === 8. СОХРАНЕНИЕ ПРОГРЕССА ===
         await supabase.patch(
-            "/user_telegram_progress", 
+            "/user_telegram_progress",
             params={"user_id": f"eq.{user_id}", "task_key": f"eq.{task_key}"},
-            json=update_data
+            json={
+                "current_day": next_day,
+                "last_claimed_at": now_dt.isoformat(),
+                "completed": is_done
+            }
         )
 
-        # 🔥 ПИШЕМ СОБЫТИЕ В ИСТОРИЮ 🔥
-        event_title = "Серия заданий (Суперприз)" if secret_code or custom_message else f"Задание TG (День {next_day})"
+        # === 9. ЛОГИРОВАНИЕ СОБЫТИЯ ===
         await log_user_event(
             supabase=supabase,
             user_id=user_id,
             event_type="trial",
             title=event_title,
             description="Награда за активность в Telegram.",
-            coins_reward=0
+            coins_reward=reward_coins
         )
 
         return JSONResponse({
-            "success": True, 
-            "reward": reward,
-            "day": next_day, 
-            "total_days": task.get("total_days", 7),
-            "is_completed": is_done, 
-            "tickets": new_balance, 
-            "streak_reset": streak_reset, 
-            "secret_code": secret_code, 
-            "message": custom_message if custom_message else (f"Секретный код получен!" if secret_code else f"Задание выполнено! +{reward} билетов")
+            "success": True,
+            "reward": reward_coins,
+            "new_coins": new_coins,
+            "day": next_day,
+            "total_days": total_days,
+            "is_completed": is_done,
+            "streak_reset": streak_reset,
+            "image_url": case_image_url,
+            "message": custom_message or f"Задание выполнено! Получено +{reward_coins} гринд-монет 🔥"
         })
 
+    except HTTPException as he:
+        return JSONResponse({"success": False, "error": he.detail}, status_code=he.status_code)
     except Exception as e:
-        logger.error(f"Global Error in claim_daily: {e}")
+        logger.error(f"Global Error in claim_daily: {e}", exc_info=True)
         return JSONResponse({"success": False, "error": f"Ошибка сервера: {str(e)}"})
 
 
