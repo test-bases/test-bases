@@ -1258,7 +1258,7 @@
         </div>
 
         <div id="close-btn-container" class="close-container hidden" style="position: fixed; bottom: 80px; width: 100%; text-align: center; z-index: 99; left: 0;">
-            <button class="btn-main" style="width: auto; padding: 8px 24px;" onclick="tg.close()">Закрыть</button>
+            <button class="btn-main" style="width: auto; padding: 8px 24px;" onclick="tg.close()">Закрыть приложение</button>
         </div>
     </main>
 
@@ -1314,9 +1314,10 @@
                     <span>Я принимаю условия <a href="/agreement.html" onclick="event.preventDefault(); event.stopPropagation(); window.location.href = '/agreement.html';" style="color: var(--primary-purple-light); text-decoration: none; border-bottom: 1px dashed var(--primary-purple-light);">соглашения</a>, подтверждаю, что мне есть 18 лет, и даю согласие на обработку персональных данных.</span>
                 </label>
 
-                <button id="raffles-next-stage-btn" class="m-btn m-btn-primary disabled-terms" style="margin-top: 15px;" disabled onclick="acceptRafflesTermsAndContinue()">
+                <button id="raffles-next-stage-btn" class="m-btn m-btn-primary disabled-terms" style="margin-top: 15px; margin-bottom: 4px;" disabled onclick="acceptRafflesTermsAndContinue()">
                     Продолжить <i class="fa-solid fa-arrow-right" style="margin-left: 5px;"></i>
                 </button>
+                <button class="m-btn" style="background: transparent; border: none; box-shadow: none; color: #a1a1aa; margin-bottom: 0;" onclick="closePremiumModal()">Закрыть</button>
             </div>
 
             <!-- ЭТАП 0: Главный экран (презентация) -->
@@ -1353,10 +1354,12 @@
                     <span class="prem-price-period">/ 30 дней</span>
                 </div>
 
-                <button class="m-btn m-btn-primary" onclick="showPaymentMethods()">
+                <button id="modal-premium-action-btn" class="m-btn m-btn-primary" onclick="showPaymentMethods()">
                     <i class="fa-solid fa-bolt"></i> Подключить
                 </button>
-                <button class="m-btn" style="background: transparent; border: none; box-shadow: none; color: #a1a1aa;" onclick="closePremiumModal()">Отмена</button>
+                <div id="modal-premium-extend-text" style="display: none; text-align: center; font-size: 9.5px; color: #a1a1aa; margin-bottom: 8px;"></div>
+                
+                <button class="m-btn" style="background: transparent; border: none; box-shadow: none; color: #a1a1aa; margin-bottom: 0;" onclick="closePremiumModal()">Отмена</button>
             </div>
 
             <!-- ЭТАП 1: Выбор способа оплаты -->
@@ -1446,8 +1449,8 @@
                 <i class="fa-brands fa-telegram"></i> Подписаться в Telegram
             </button>
 
-            <!-- Кнопка настройки профиля (привязка Twitch / Trade URL) -->
-            <button id="btn-profile" class="m-btn m-btn-primary" style="display:none;" onclick="location.href='/profile'">
+           <!-- Кнопка настройки профиля (привязка Twitch / Trade URL) -->
+            <button id="btn-profile" class="m-btn m-btn-primary" style="display:none;" onclick="location.href='/public/profile/profile_menu.html'">
                 <i class="fa-solid fa-sliders"></i> Настроить профиль
             </button>
 
@@ -1456,15 +1459,45 @@
                 <i class="fa-solid fa-star" style="color:var(--gold);"></i> Открыть Battle Pass
             </button>
 
+            <!-- Кнопка ввода Trade-ссылки -->
+            <button id="btn-trade" class="m-btn m-btn-primary" style="display:none;" onclick="openTradeLinkPopup()">
+                <i class="fa-brands fa-steam"></i> Указать Trade-ссылку
+            </button>
+
             <button class="m-btn" onclick="document.getElementById('modal').style.display='none'">Понятно</button>
+        </div>
+    </div>
+
+    <!-- МОДАЛКА ВВОДА ТРЕЙД ССЫЛКИ -->
+    <div id="trade-link-popup" class="modal-overlay" onclick="if(event.target===this) document.getElementById('trade-link-popup').style.display='none'">
+        <div class="modal-box">
+            <div class="modal-icon-badge" style="color: var(--gold);">
+                <i class="fa-brands fa-steam"></i>
+            </div>
+            <div class="m-head">Steam Trade Ссылка</div>
+            <div class="m-desc">Укажите ссылку для обмена. По ней мы сможем отправлять вам предметы.</div>
+        
+            <input type="url" id="popup-trade-link-input" placeholder="https://steamcommunity.com/tradeoffer/new/..." style="width: 100%; margin-bottom: 8px; font-size: 10.5px; padding: 12px 10px; background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.18); border-radius: 10px; color: #fff; outline: none; font-family: monospace; box-sizing: border-box;" autocomplete="off" spellcheck="false">
+            
+            <!-- НОВЫЙ БЛОК: Кнопка перехода в Steam (теперь ПОД вводом и ПО ЦЕНТРУ) -->
+            <div style="display: flex; justify-content: center; margin-bottom: 15px;">
+                <button onclick="const url='https://steamcommunity.com/id/325345432/tradeoffers/privacy#trade_offer_access_url'; if(window.Telegram?.WebApp?.openLink) Telegram.WebApp.openLink(url); else window.open(url, '_blank');" style="background: rgba(102, 192, 244, 0.1); border: 1px solid rgba(102, 192, 244, 0.3); color: #66c0f4; font-size: 9.5px; font-weight: 700; border-radius: 6px; padding: 5px 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;">
+                    <i class="fa-solid fa-arrow-up-right-from-square"></i> Узнать свою ссылку
+                </button>
+            </div>
+            
+            <div class="modal-btns">
+                <button class="m-btn-cancel" onclick="document.getElementById('trade-link-popup').style.display='none'">Отмена</button>
+                <button id="trade-link-save-btn" class="m-btn-confirm" onclick="saveTradeLink()">Сохранить</button>
+            </div>
         </div>
     </div>
 
     <div id="verify-modal" class="modal-overlay" style="z-index: 3000;">
         <div class="verify-modal-content">
             <div class="verify-loader"></div>
-            <div class="verify-text">Проверка...</div>
-            <span class="verify-subtext">Сверяем данные</span>
+            <div class="verify-text">Обработка запроса</div>
+            <span class="verify-subtext">Пожалуйста, подождите...</span>
         </div>
     </div>
 
@@ -1487,6 +1520,55 @@
         tg.expand();
         tg.BackButton.hide();
 
+        // Логика динамической смены текста
+        let verifyInterval = null;
+        const verifyPhrases = [
+            "Сверяем данные...",
+            "Проверяем участников...",
+            "Анализируем условия...",
+            "Подсчитываем билеты...",
+            "Связываемся с Twitch API...",
+            "Проверяем подписку...",
+            "Шифруем трафик...",
+            "Подключаемся к серверу...",
+            "Почти готово..."
+        ];
+
+        function startVerifyAnimation() {
+            const vModal = document.getElementById('verify-modal');
+            if (!vModal) return;
+            vModal.style.display = 'flex';
+            
+            const subtext = vModal.querySelector('.verify-subtext');
+            if (!subtext) return;
+            
+            let idx = 0;
+            subtext.innerText = verifyPhrases[0];
+            
+            if (verifyInterval) clearInterval(verifyInterval);
+            verifyInterval = setInterval(() => {
+                idx = (idx + 1) % verifyPhrases.length;
+                subtext.innerText = verifyPhrases[idx];
+            }, 600); // Меняем текст каждые 600мс
+        }
+
+        function stopVerifyAnimation() {
+            const vModal = document.getElementById('verify-modal');
+            if (vModal) vModal.style.display = 'none';
+            if (verifyInterval) {
+                clearInterval(verifyInterval);
+                verifyInterval = null;
+            }
+        }
+
+        // Сразу же показываем окно сверки и запускаем анимацию при авто-входе
+        if (tg.initDataUnsafe && tg.initDataUnsafe.start_param && tg.initDataUnsafe.start_param.startsWith('raffle_')) {
+            const raffleId = tg.initDataUnsafe.start_param.split('_')[1];
+            if (!sessionStorage.getItem('checked_raffle_' + raffleId)) {
+                startVerifyAnimation();
+            }
+        }
+
         const TWITCH_CHANNEL_URL = 'https://www.twitch.tv/hatelove_ttv';
         const TG_CHANNEL_URL = 'https://t.me/hatelove_ttv';
 
@@ -1494,6 +1576,7 @@
         let userHasRafflesPremium = false;
         let userFreePasses = 0;
         let userPremiumUntil = null;
+        let userAcceptedOferta = false;
         let userTotalRaffledFromProfile = 0;
         let topWinnersData = [];
         let currentTab = 'active';
@@ -1508,7 +1591,7 @@
                     window.clearGlobalFastCache();
                 }
                 sessionStorage.removeItem('__hl_fast_api_cache__');
-                sessionStorage.removeItem('rfl_fast_cache');
+                localStorage.removeItem('rfl_fast_cache');
                 if (window.__hlFastCacheStore && typeof window.__hlFastCacheStore.clear === 'function') {
                     window.__hlFastCacheStore.clear();
                 }
@@ -1697,6 +1780,45 @@
 
         function closeConfirm() { document.getElementById('confirm-modal').style.display = 'none'; }
         
+        function initSwipeTabs() {
+            const content = document.getElementById('main-content');
+            if (!content) return;
+            
+            let touchStartX = 0;
+            let touchStartY = 0;
+            const swipeThreshold = 60; // Минимальная длина свайпа
+
+            content.addEventListener('touchstart', (e) => {
+                // Игнорируем, если свайп начат на модалке или кнопках переключения вкладок
+                if (e.target.closest('.modal-overlay, .tab-btn')) return;
+                touchStartX = e.changedTouches[0].screenX;
+                touchStartY = e.changedTouches[0].screenY;
+            }, { passive: true });
+
+            content.addEventListener('touchend', (e) => {
+                if (e.target.closest('.modal-overlay, .tab-btn')) return;
+                
+                const touchEndX = e.changedTouches[0].screenX;
+                const touchEndY = e.changedTouches[0].screenY;
+                
+                const deltaX = touchEndX - touchStartX;
+                const deltaY = touchEndY - touchStartY;
+                
+                // Проверяем, что свайп был именно горизонтальным (сильнее, чем вертикальный) и нужной длины
+                if (Math.abs(deltaX) > Math.abs(deltaY) && Math.abs(deltaX) > swipeThreshold) {
+                    if (deltaX < 0 && currentTab === 'active') {
+                        // Свайп влево -> Завершенные
+                        switchTab('completed');
+                        if (tg && tg.HapticFeedback) tg.HapticFeedback.selectionChanged();
+                    } else if (deltaX > 0 && currentTab === 'completed') {
+                        // Свайп вправо -> Активные
+                        switchTab('active');
+                        if (tg && tg.HapticFeedback) tg.HapticFeedback.selectionChanged();
+                    }
+                }
+            }, { passive: true });
+        }
+
         // --- ЛОГИКА ОФЕРТЫ ДЛЯ RAFFLES ---
         window.toggleRafflesAgreementNext = function(isAgreed) {
             const nextBtn = document.getElementById('raffles-next-stage-btn');
@@ -1723,7 +1845,13 @@
                     body: JSON.stringify({ initData: tg.initData })
                 });
                 
-                if (res.ok) {
+               if (res.ok) {
+                    userAcceptedOferta = true;
+                    try {
+                        const rawPrem = JSON.parse(localStorage.getItem('rfl_prem_banner_cache') || '{}');
+                        rawPrem.has_accepted_oferta = true;
+                        localStorage.setItem('rfl_prem_banner_cache', JSON.stringify(rawPrem));
+                    } catch (e) {}
                     // Сохраняем в кэш
                     let bestUser = null;
                     const rawBoot = localStorage.getItem('cache_bootstrap');
@@ -1758,14 +1886,21 @@
         };
 
         function openPremiumModal() { 
-            // Получаем пользователя из кэша
-            let isAccepted = false;
-            const rawBoot = localStorage.getItem('cache_bootstrap');
-            if (rawBoot) {
-                const parsedBoot = JSON.parse(rawBoot);
-                if (parsedBoot && parsedBoot.user) {
-                    isAccepted = parsedBoot.user.has_accepted_oferta === true || parsedBoot.user.has_accepted_oferta === 'true' || parsedBoot.user.has_accepted_oferta === 1;
-                }
+            // Проверяем оферту в памяти, в прямом кэше баннера и в cache_bootstrap
+            let isAccepted = Boolean(userAcceptedOferta);
+            if (!isAccepted) {
+                try {
+                    const rawPrem = JSON.parse(localStorage.getItem('rfl_prem_banner_cache') || '{}');
+                    if (rawPrem.has_accepted_oferta) isAccepted = true;
+                } catch (e) {}
+            }
+            if (!isAccepted) {
+                try {
+                    const parsedBoot = JSON.parse(localStorage.getItem('cache_bootstrap') || '{}');
+                    if (parsedBoot && parsedBoot.user) {
+                        isAccepted = parsedBoot.user.has_accepted_oferta === true || parsedBoot.user.has_accepted_oferta === 'true' || parsedBoot.user.has_accepted_oferta === 1;
+                    }
+                } catch (e) {}
             }
 
             // Сбрасываем все этапы
@@ -1791,6 +1926,9 @@
         }
 
         function updatePremiumBannerUI(uData) {
+            if (uData.has_accepted_oferta !== undefined) {
+                userAcceptedOferta = Boolean(uData.has_accepted_oferta);
+            }
             userFreePasses = Math.max(0, parseInt(uData.free_raffle_passes ?? 0, 10) || 0);
             userPremiumUntil = uData.raffles_premium_until || null;
             userHasRafflesPremium = false;
@@ -1830,8 +1968,32 @@
                 `;
                 actionBtn.className = 'prem-btn active-badge';
                 actionBtn.innerHTML = `<i class="fa-solid fa-ticket" style="font-size:8.5px;"></i> ${userFreePasses} проп.`;
+                
+                // Обновляем кнопку в модалке на "Продлить"
+                const modalBtn = document.getElementById('modal-premium-action-btn');
+                const modalExtendText = document.getElementById('modal-premium-extend-text');
+                if (modalBtn && modalExtendText) {
+                    modalBtn.innerHTML = '<i class="fa-solid fa-rotate-right"></i> Продлить';
+                    modalExtendText.style.display = 'block';
+                    
+                    let extendDateStr = "30 дней";
+                    if (userPremiumUntil) {
+                        const extendDate = new Date(new Date(userPremiumUntil).getTime() + 30 * 24 * 60 * 60 * 1000);
+                        extendDateStr = extendDate.toLocaleDateString('ru-RU');
+                    }
+                    modalExtendText.innerText = `Подписка будет продлена до ${extendDateStr}`;
+                }
             } else {
                 banner.classList.remove('active-sub');
+                
+                // Возвращаем кнопку в исходное состояние "Подключить"
+                const modalBtn = document.getElementById('modal-premium-action-btn');
+                const modalExtendText = document.getElementById('modal-premium-extend-text');
+                if (modalBtn && modalExtendText) {
+                    modalBtn.innerHTML = '<i class="fa-solid fa-bolt"></i> Подключить';
+                    modalExtendText.style.display = 'none';
+                }
+                
                 descText.innerHTML = `
                     <div class="prem-title-line">
                         <span class="prem-dot"></span>
@@ -1854,6 +2016,7 @@
                     free_raffle_passes: userFreePasses,
                     raffles_premium_until: userPremiumUntil,
                     has_raffles_premium: userHasRafflesPremium,
+                    has_accepted_oferta: userAcceptedOferta,
                     tickets: userTickets,
                     total_raffled: userTotalRaffledFromProfile,
                     _ts: nowTs
@@ -1867,6 +2030,7 @@
                         parsedBoot.user.has_raffles_premium = userHasRafflesPremium;
                         parsedBoot.user.raffles_premium_until = userPremiumUntil;
                         parsedBoot.user.free_raffle_passes = userFreePasses;
+                        parsedBoot.user.has_accepted_oferta = userAcceptedOferta;
                         parsedBoot.user.tickets = userTickets;
                         localStorage.setItem('cache_bootstrap', JSON.stringify(parsedBoot));
                     }
@@ -1907,7 +2071,7 @@
                 }
 
                 // 3. Мгновенно рендерим закэшированный список розыгрышей без ожидания спиннера
-                const rawRaffles = sessionStorage.getItem('rfl_fast_cache');
+                const rawRaffles = localStorage.getItem('rfl_fast_cache');
                 if (rawRaffles && !lastRafflesData) {
                     const parsedRaffles = JSON.parse(rawRaffles);
                     if (Array.isArray(parsedRaffles) && parsedRaffles.length) {
@@ -2205,8 +2369,22 @@
                 const diff = item.endTime - now;
                 if (diff <= 0) {
                     if (!item.expired) {
-                        item.el.innerHTML = '<span style="color:var(--danger); font-weight:800; font-size:9.5px;">ЗАВЕРШАЕТСЯ...</span>';
+                        item.el.innerHTML = '<span style="color:var(--danger); font-weight:800; font-size:9.5px;">ЗАВЕРШЁН</span>';
                         item.expired = true;
+                        
+                        // Делаем кнопку неактивной, если время вышло
+                        const card = item.el.closest('.card');
+                        if (card) {
+                            const btn = card.querySelector('.btn-main');
+                            if (btn && !btn.classList.contains('joined')) {
+                                btn.disabled = true;
+                                btn.innerHTML = 'Завершён';
+                                btn.style.background = 'rgba(255, 255, 255, 0.1)';
+                                btn.style.borderColor = 'rgba(255, 255, 255, 0.1)';
+                                btn.style.color = '#a1a1aa';
+                                btn.style.boxShadow = 'none';
+                            }
+                        }
                     }
                     continue;
                 }
@@ -2250,14 +2428,19 @@
                     return r.json();
                 })
                 .then(uData => {
-                    if (uData) {
-                        userTickets = uData.tickets ?? userTickets;
-                        updatePremiumBannerUI(uData);
-                        if (typeof window.renderBalanceUI === 'function') {
-                            window.renderBalanceUI(uData.balance, uData.tickets);
-                        }
-                    }
-                })
+    if (uData) {
+        userTickets = uData.tickets ?? userTickets;
+        updatePremiumBannerUI(uData);
+        
+        if (typeof window.renderBalanceUI === 'function') {
+            // Достаём баланс из кэша шапки, чтобы не передать undefined и не триггернуть лоадер
+            const cachedBal = JSON.parse(localStorage.getItem('smart_balance_cache') || '{}');
+            const coinsToRender = uData.balance !== undefined ? uData.balance : cachedBal.balance;
+            
+            window.renderBalanceUI(coinsToRender, uData.tickets);
+        }
+    }
+})
                 .catch(() => {});
 
             const rafflesPromise = fetch('/api/v1/raffles/active', {
@@ -2275,12 +2458,55 @@
                     const arr = Array.isArray(val) ? val : [];
                     lastRafflesData = arr;
                     renderAll(arr, isSilentRefresh);
-                    try { sessionStorage.setItem('rfl_fast_cache', JSON.stringify(arr)); } catch (err) {}
+                    try { localStorage.setItem('rfl_fast_cache', JSON.stringify(lastRafflesData)); } catch (e) {}
+                    
+                    // АВТО-ВХОД ДЛЯ ПРЕМИУМ ПОЛЬЗОВАТЕЛЕЙ ЧЕРЕЗ /api/v1/raffles/join
+                    if (userHasRafflesPremium) {
+                        const activeUnjoinedRaffles = arr.filter(r => r.status !== 'completed' && !r.is_joined && !(r.type && r.type.includes('twitch')));
+                        if (activeUnjoinedRaffles.length > 0) {
+                            Promise.allSettled(
+                                activeUnjoinedRaffles.map(r =>
+                                    fetch('/api/v1/raffles/join', {
+                                        method: 'POST',
+                                        headers: reqHeaders,
+                                        body: JSON.stringify({
+                                            initData: tg.initData,
+                                            raffle_id: r.id,
+                                            is_auto: true,
+                                            confirm_pass: false
+                                        }),
+                                        cache: 'no-store',
+                                        __bypassFastCache: true
+                                    }).then(res => res.ok ? res.json() : null)
+                                )
+                            ).then(results => {
+                                const joinedSome = results.some(res => res.status === 'fulfilled' && res.value && !res.value.status);
+                                if (joinedSome) {
+                                    return fetch('/api/v1/raffles/active', {
+                                        method: 'POST',
+                                        headers: reqHeaders,
+                                        body: payload,
+                                        cache: 'no-store',
+                                        __bypassFastCache: true
+                                    });
+                                }
+                            }).then(refreshRes => {
+                                if (refreshRes && refreshRes.ok) return refreshRes.json();
+                            }).then(refreshedData => {
+                                if (refreshedData) {
+                                    lastRafflesData = Array.isArray(refreshedData) ? refreshedData : [];
+                                    renderAll(lastRafflesData, true);
+                                    try { localStorage.setItem('rfl_fast_cache', JSON.stringify(lastRafflesData)); } catch (e) {}
+                                    if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+                                }
+                            }).catch(e => console.error("Auto-join failed:", e));
+                        }
+                    }
                 })
                 .catch(() => {
                     if (!lastRafflesData) {
                         try {
-                            const cachedRaffles = sessionStorage.getItem('rfl_fast_cache');
+                            const cachedRaffles = localStorage.getItem('rfl_fast_cache');
                             if (cachedRaffles) {
                                 const parsed = JSON.parse(cachedRaffles);
                                 if (Array.isArray(parsed) && parsed.length) {
@@ -2514,7 +2740,30 @@
             if (cost > 0) {
                 document.getElementById('ticket-price').innerText = cost;
                 document.getElementById('confirm-modal').style.display = 'flex';
-                document.getElementById('confirm-join-btn').onclick = () => { closeConfirm(); join(id, false, btn, cost); };
+                
+                const confirmBtn = document.getElementById('confirm-join-btn');
+                confirmBtn.disabled = true;
+                confirmBtn.style.opacity = '0.5';
+                confirmBtn.innerHTML = 'Ждите 3с...';
+                
+                let timeLeft = 3;
+                const timerId = setInterval(() => {
+                    timeLeft--;
+                    if (timeLeft > 0) {
+                        confirmBtn.innerHTML = `Ждите ${timeLeft}с...`;
+                    } else {
+                        clearInterval(timerId);
+                        confirmBtn.disabled = false;
+                        confirmBtn.style.opacity = '1';
+                        confirmBtn.innerHTML = 'Подтвердить';
+                    }
+                }, 1000);
+
+                confirmBtn.onclick = () => { 
+                    clearInterval(timerId); // На всякий случай очищаем таймер
+                    closeConfirm(); 
+                    join(id, false, btn, cost); 
+                };
             } else { join(id, false, btn, 0); }
         }
 
@@ -2576,6 +2825,16 @@
             const cleanDetail = stripEmojis(rawDetail || 'Условия участия не выполнены');
             const low = cleanDetail.toLowerCase();
 
+            // 0. Ошибка: Розыгрыш уже завершен (перехватываем до проверок на "стрим" или "twitch")
+            if (low.includes('завершен') || low.includes('окончен') || low.includes('итоги')) {
+                const html = `
+                    <div class="err-main-line">${escapeHtml(cleanDetail)}</div>
+                    <div class="err-hint-line">Розыгрыш закрыт. Попробуйте поучаствовать в других!</div>
+                `;
+                showModal('info', 'Розыгрыш завершен', html, {});
+                return;
+            }
+
             // 1. Ошибка уровня Battle Pass
             if (low.includes('battle pass') || low.includes('баттл') || low.includes('бп') || low.includes('уровен')) {
                 let mainPart = cleanDetail;
@@ -2596,11 +2855,15 @@
 
             // 2. Ошибка привязки профиля (не привязан Twitch или Steam Trade URL)
             if (low.includes('привяж') || low.includes('привяз') || low.includes('trade') || low.includes('трейд') || low.includes('профил') || low.includes('ссылк')) {
+                const isTradeError = low.includes('trade') || low.includes('трейд') || low.includes('ссылк');
                 const html = `
                     <div class="err-main-line">${escapeHtml(cleanDetail)}</div>
-                    <div class="err-hint-line">Заполните необходимые данные в настройках профиля</div>
+                    <div class="err-hint-line">${isTradeError ? 'Укажите Steam Trade URL, чтобы в случае победы забрать скин.' : 'Заполните необходимые данные в настройках профиля'}</div>
                 `;
-                showModal('error', 'Настройте профиль', html, { profile: true });
+                showModal('error', isTradeError ? 'Нужна Trade-ссылка' : 'Настройте профиль', html, { 
+                    profile: !isTradeError, 
+                    trade: isTradeError 
+                });
                 return;
             }
 
@@ -2669,16 +2932,16 @@
             });
         }
 
-        async function join(id, isAuto = false, btnEl = null, cost = 0) {
+       async function join(id, isAuto = false, btnEl = null, cost = 0, confirmPass = false) {
             let btn = btnEl || document.getElementById('join-btn-' + id);
-            let oldHtml = '';
+            
+            let oldHtml = btn ? btn.innerHTML : '';
             
             if (!isAuto) {
                 if (tg && tg.HapticFeedback) {
                     try { tg.HapticFeedback.impactOccurred('medium'); } catch (err) {}
                 }
                 if (btn && !btn.classList.contains('joined')) {
-                    oldHtml = btn.innerHTML;
                     btn.dataset.loading = '1';
                     btn.disabled = true;
                     btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
@@ -2690,17 +2953,69 @@
                 const res = await fetch('/api/v1/raffles/join', { 
                     method: 'POST',
                     headers: {'Content-Type':'application/json'}, 
-                    body: JSON.stringify({initData: tg.initData, raffle_id: id}),
+                    body: JSON.stringify({
+                        initData: tg.initData, 
+                        raffle_id: id,
+                        is_auto: isAuto,          // Передаем флаг авто-входа
+                        confirm_pass: confirmPass // Передаем флаг подтверждения пропуска
+                    }),
                     cache: 'no-store',
                     __bypassFastCache: true
                 });
                 const ans = await res.json();
                 
                 if (res.ok) {
-                    // 1. Сбрасываем кэш
+                    // 🔥 ПЕРЕХВАТЫВАЕМ ПРОСЬБУ БЭКЕНДА СПИСАТЬ ПРОПУСК 🔥
+                    if (ans.status === "confirm_pass_needed") {
+                        // 1. Возвращаем кнопку в исходное состояние
+                        if (btn) {
+                            btn.dataset.loading = '0';
+                            btn.disabled = false;
+                            btn.innerHTML = oldHtml;
+                            btn.style.opacity = '1';
+                        }
+                        
+                        // 2. Настраиваем и показываем 3-секундную модалку
+                        document.getElementById('ticket-price').innerText = '1 ПРОПУСК';
+                        
+                        // Показываем причину (ans.detail) и спрашиваем подтверждение
+                        document.querySelector('#confirm-modal .m-desc').innerHTML = `${ans.detail}<br><br>Списать <b>1 пропуск</b> за участие?`;
+                        document.getElementById('confirm-modal').style.display = 'flex';
+                        
+                        const confirmBtn = document.getElementById('confirm-join-btn');
+                        confirmBtn.disabled = true;
+                        confirmBtn.style.opacity = '0.5';
+                        confirmBtn.style.pointerEvents = 'none';
+                        
+                        let timeLeft = 3;
+                        confirmBtn.innerHTML = `Ждите ${timeLeft}с...`;
+                        
+                        if (window.confirmJoinTimer) clearInterval(window.confirmJoinTimer);
+                        window.confirmJoinTimer = setInterval(() => {
+                            timeLeft--;
+                            if (timeLeft > 0) {
+                                confirmBtn.innerHTML = `Ждите ${timeLeft}с...`;
+                            } else {
+                                clearInterval(window.confirmJoinTimer);
+                                confirmBtn.disabled = false;
+                                confirmBtn.style.opacity = '1';
+                                confirmBtn.style.pointerEvents = 'auto';
+                                confirmBtn.innerHTML = 'Списать пропуск';
+                            }
+                        }, 1000);
+                        
+                        confirmBtn.onclick = () => { 
+                            clearInterval(window.confirmJoinTimer);
+                            closeConfirm(); 
+                            // 3. Запускаем join повторно, но уже с confirmPass = true
+                            join(id, false, btn, 0, true); 
+                        };
+                        return; // Прерываем текущее выполнение
+                    }
+
+                    // --- СТАНДАРТНАЯ ЛОГИКА УСПЕХА ---
                     clearFastCaches();
 
-                    // 2. Мгновенно (0 мс) обновляем кнопку, участников, шанс, билеты и проходки на экране
                     if (btn) {
                         btn.dataset.loading = '0';
                         btn.disabled = false;
@@ -2720,7 +3035,6 @@
                         showModal('success', 'Успех', cleanMsg);
                     }
 
-                    // 3. Фоновая синхронизация с сервером без блокировки интерфейса
                     load(true);
                     if (typeof window.checkBalance === 'function') {
                         window.checkBalance(true, true);
@@ -2758,11 +3072,13 @@
             const btnTg = document.getElementById('btn-tg');
             const btnProfile = document.getElementById('btn-profile');
             const btnBp = document.getElementById('btn-bp');
+            const btnTrade = document.getElementById('btn-trade'); // Новая кнопка
             
             btnTwitch.style.display = actions.twitch ? 'inline-flex' : 'none';
             btnTg.style.display = actions.tg ? 'inline-flex' : 'none';
             btnProfile.style.display = actions.profile ? 'inline-flex' : 'none';
             btnBp.style.display = actions.bp ? 'inline-flex' : 'none';
+            if (btnTrade) btnTrade.style.display = actions.trade ? 'inline-flex' : 'none';
 
             if (type === 'success') {
                 iconBox.innerHTML = `<svg class="checkmark" viewBox="0 0 52 52"><circle class="checkmark-circle" cx="26" cy="26" r="25" fill="none"/><path class="checkmark-check" fill="none" d="M14.1 27.2l7.1 7.2 16.7-16.8"/></svg>`;
@@ -2779,6 +3095,49 @@
             m.style.display = 'flex';
         }
 
+        function openTradeLinkPopup() {
+            document.getElementById('modal').style.display = 'none'; // Скрываем окно с ошибкой
+            const input = document.getElementById('popup-trade-link-input');
+            input.value = '';
+            input.style.borderColor = 'rgba(255,255,255,0.18)';
+            document.getElementById('trade-link-popup').style.display = 'flex';
+        }
+
+        async function saveTradeLink() {
+            const input = document.getElementById('popup-trade-link-input');
+            const saveBtn = document.getElementById('trade-link-save-btn');
+            let val = input.value.trim();
+            
+            if (!val.startsWith("https://steamcommunity.com/tradeoffer/new") || !val.includes("partner=") || !val.includes("token=")) {
+                input.style.borderColor = 'var(--danger)';
+                if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('error');
+                return;
+            }
+            
+            input.style.borderColor = 'rgba(255,255,255,0.18)';
+            saveBtn.disabled = true;
+            saveBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+            
+            try {
+                await window.makeApiRequest('/api/v1/user/trade_link/save', { trade_link: val }, 'POST', true);
+                if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+                document.getElementById('trade-link-popup').style.display = 'none';
+                
+                // Сносим кэш профиля, чтобы он подгрузился актуальным на других страницах
+                localStorage.removeItem('cache_bootstrap'); 
+                
+                showModal('success', 'Успех', 'Трейд-ссылка успешно сохранена! Вы можете участвовать в розыгрышах.');
+            } catch (e) {
+                input.style.borderColor = 'var(--danger)';
+                if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('error');
+                showModal('error', 'Ошибка', e.message || 'Не удалось сохранить ссылку');
+                document.getElementById('trade-link-popup').style.display = 'none';
+            } finally {
+                saveBtn.disabled = false;
+                saveBtn.innerHTML = 'Сохранить';
+            }
+        }
+
         async function checkDeepLink() {
             const startParam = tg.initDataUnsafe.start_param; 
             if (startParam && startParam.startsWith('raffle_')) {
@@ -2787,13 +3146,16 @@
 
                 const raffleId = startParam.split('_')[1];
                 if (!sessionStorage.getItem('checked_raffle_' + raffleId)) {
-                    const vModal = document.getElementById('verify-modal');
-                    if (vModal) vModal.style.display = 'flex';
+                    startVerifyAnimation();
                     tg.HapticFeedback.impactOccurred('light');
-                    await new Promise(r => setTimeout(r, 1000));
+                    
+                    // Даем юзеру 1.5 секунды, чтобы насладиться анимацией
+                    await new Promise(r => setTimeout(r, 1500));
+                    
                     sessionStorage.setItem('checked_raffle_' + raffleId, 'true');
                     await join(raffleId, true); 
-                    if (vModal) vModal.style.display = 'none';
+                    
+                    stopVerifyAnimation();
                 }
             }
         }
@@ -2802,6 +3164,7 @@
         checkPremiumBannerVisibility();
         hydrateInstantUI();
         initPullToRefresh();
+        initSwipeTabs(); // Запускаем слушатель свайпов
         const shouldForceFreshLoad = initPaymentReturnHandlers();
         load(shouldForceFreshLoad);
     </script>
