@@ -24148,6 +24148,508 @@ async def delete_roulette_prize(
 
 # --- ЭНДПОИНТЫ ДЛЯ ГРИНД-СТАНЦИИ ---
 
+# =====================================================================
+# 📦 PYDANTIC-МОДЕЛИ И ХЕЛПЕРЫ ДЛЯ МАГАЗИНА СКИНОВ И АДМИНКИ
+# =====================================================================
+
+class BuySkinRequest(InitDataRequest):
+    skin_id: int
+
+
+class AdminAddSkinRequest(InitDataRequest):
+    skin_name: str
+    cost_coins: float
+    quantity: int = 1
+
+
+class AdminUpdateSkinRequest(InitDataRequest):
+    skin_id: int
+    cost_coins: float
+    quantity: int
+
+
+class AdminDeleteSkinRequest(InitDataRequest):
+    skin_id: int
+
+
+QUALITY_REVERSE_MAP = {
+    "(Factory New)": "FN",
+    "(Minimal Wear)": "MW",
+    "(Field-Tested)": "FT",
+    "(Well-Worn)": "WW",
+    "(Battle-Scarred)": "BS",
+}
+
+
+def _extract_wear_from_hash_name(name: str) -> Optional[str]:
+    for wear in ("Factory New", "Minimal Wear", "Field-Tested", "Well-Worn", "Battle-Scarred"):
+        if f"({wear})" in (name or ""):
+            return wear
+    return None
+
+
+def _parse_skin_name_and_condition(market_hash_name: str) -> tuple[str, Optional[str]]:
+    """Разделяет 'AWP | Arsenic Spill (Factory New)' на ('AWP | Arsenic Spill', 'FN')."""
+    clean_name = (market_hash_name or "").strip()
+    for suffix, short_code in QUALITY_REVERSE_MAP.items():
+        if clean_name.endswith(suffix):
+            base_name = clean_name[: -len(suffix)].strip()
+            return base_name, short_code
+    return clean_name, None
+
+
+async def _resolve_or_create_cs_item(
+    supabase: httpx.AsyncClient,
+    market_hash_name: str,
+    fallback_image: Optional[str] = None,
+    fallback_rarity: str = "blue",
+    existing_cs_item_id: Optional[int] = None,
+) -> Optional[int]:
+    """Ищет скин в cs_items или создаёт его по схеме из finalize_raffle_webhook."""
+    if existing_cs_item_id:
+        check_resp = await supabase.get(
+            "/cs_items",
+            params={"id": f"eq.{existing_cs_item_id}", "select": "id", "limit": 1},
+        )
+        if check_resp.status_code == 200 and check_resp.json():
+            return int(check_resp.json()[0]["id"])
+
+    item_res = await supabase.get(
+        "/cs_items",
+        params={"market_hash_name": f"eq.{market_hash_name}", "select": "id", "limit": 1},
+    )
+    if item_res.status_code == 200 and item_res.json():
+        return int(item_res.json()[0]["id"])
+
+    mc_res, img_res = await asyncio.gather(
+        supabase.get(
+            "/market_cache",
+            params={"market_hash_name": f"eq.{market_hash_name}", "limit": 1},
+        ),
+        supabase.get(
+            "/skin_images_dict",
+            params={"market_hash_name": f"eq.{market_hash_name}", "limit": 1},
+        ),
+        return_exceptions=True,
+    )
+
+    price_rub = 0.0
+    rarity_val = fallback_rarity or "blue"
+    final_image_url = fallback_image or "https://placehold.co/150"
+
+    if not isinstance(mc_res, Exception) and mc_res.status_code == 200 and mc_res.json():
+        mc_row = mc_res.json()[0]
+        price_rub = float(mc_row.get("price_rub") or 0)
+        if mc_row.get("rarity"):
+            rarity_val = mc_row["rarity"]
+        if mc_row.get("image_url"):
+            final_image_url = mc_row["image_url"]
+
+    if not isinstance(img_res, Exception) and img_res.status_code == 200 and img_res.json():
+        final_image_url = img_res.json()[0].get("icon_url") or final_image_url
+
+    base_name, condition_code = _parse_skin_name_and_condition(market_hash_name)
+
+    new_item = {
+        "name": base_name,
+        "market_hash_name": market_hash_name,
+        "price_rub": price_rub,
+        "price": str(int(price_rub)) if price_rub else "0",
+        "rarity": rarity_val,
+        "condition": condition_code,
+        "image_url": final_image_url,
+        "is_active": False,       # Прячем из рулеток и кейсов
+        "chance_weight": "0",
+        "quantity": 0,
+        "boost_percent": 0,
+        "case_tag": None,
+    }
+    create_res = await supabase.post(
+        "/cs_items",
+        json=new_item,
+        headers={"Prefer": "return=representation"},
+    )
+    if create_res.status_code in (200, 201) and create_res.json():
+        return int(create_res.json()[0]["id"])
+
+    logging.warning(f"⚠️ Ошибка создания предмета в cs_items: {create_res.text}")
+    return None
+
+
+# =====================================================================
+# 🛍️ ВИТРИНА СКИНОВ И ПОКУПКА (ПОЛЬЗОВАТЕЛЬСКИЕ РОУТЫ)
+# =====================================================================
+
+@app.get("/api/v1/user/grind/shop/skins")
+async def get_grind_shop_skins(
+    supabase: httpx.AsyncClient = Depends(get_supabase_client),
+):
+    """Возвращает активные скины на витрине гринд-магазина."""
+    try:
+        resp = await supabase.get(
+            "/grind_shop_skins",
+            params={
+                "is_active": "eq.true",
+                "quantity": "gt.0",
+                "select": "id,skin_name,cost_coins,quantity,image_url,rarity,cs_item_id",
+                "order": "cost_coins.asc,id.desc",
+            },
+        )
+        if resp.status_code != 200:
+            return _no_cache_json([])
+
+        rows = resp.json() or []
+        result = []
+        for row in rows:
+            result.append({
+                "id": row["id"],
+                "skin_name": row["skin_name"],
+                "cost_coins": float(row["cost_coins"]),
+                "quantity": row.get("quantity", 1),
+                "image_url": row.get("image_url"),
+                "rarity": row.get("rarity") or "blue",
+                "wear": _extract_wear_from_hash_name(row["skin_name"]),
+            })
+        return _no_cache_json(result)
+    except Exception as e:
+        logging.error(f"[GRIND SHOP SKINS] Error: {e}", exc_info=True)
+        return _no_cache_json([])
+
+
+@app.post("/api/v1/user/grind/buy_skin")
+async def buy_grind_shop_skin(
+    request_data: BuySkinRequest,
+    supabase: httpx.AsyncClient = Depends(get_supabase_client),
+):
+    """Покупка скина за гринд-монеты с выдачей в cs_history как приза розыгрыша (на 3 дня)."""
+    user_info = is_valid_init_data(request_data.initData, ALL_VALID_TOKENS)
+    if not user_info or "id" not in user_info:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+    telegram_id = int(user_info["id"])
+    await verify_user_not_banned(telegram_id, supabase)
+
+    try:
+        # 1. Получаем скин с витрины и баланс пользователя параллельно
+        skin_resp, user_resp = await asyncio.gather(
+            supabase.get(
+                "/grind_shop_skins",
+                params={"id": f"eq.{request_data.skin_id}", "select": "*", "limit": 1},
+            ),
+            supabase.get(
+                "/users",
+                params={"telegram_id": f"eq.{telegram_id}", "select": "coins", "limit": 1},
+            ),
+        )
+
+        skin_rows = skin_resp.json() if skin_resp.status_code == 200 else []
+        if not skin_rows:
+            raise HTTPException(status_code=404, detail="Скин не найден на витрине.")
+
+        skin = skin_rows[0]
+        qty = int(skin.get("quantity") or 0)
+        if not skin.get("is_active") or qty <= 0:
+            raise HTTPException(status_code=400, detail="Этот скин уже раскупили!")
+
+        cost = float(skin.get("cost_coins") or 0)
+        user_rows = user_resp.json() if user_resp.status_code == 200 else []
+        if not user_rows:
+            raise HTTPException(status_code=404, detail="Пользователь не найден.")
+
+        current_coins = float(user_rows[0].get("coins") or 0)
+        if current_coins < cost:
+            raise HTTPException(status_code=400, detail="Недостаточно гринд-монет для покупки.")
+
+        skin_name = skin["skin_name"]
+
+        # 2. Заранее получаем или создаём item_id в cs_items (до списания монет)
+        item_id = await _resolve_or_create_cs_item(
+            supabase=supabase,
+            market_hash_name=skin_name,
+            fallback_image=skin.get("image_url"),
+            fallback_rarity=skin.get("rarity") or "blue",
+            existing_cs_item_id=skin.get("cs_item_id"),
+        )
+        if not item_id:
+            raise HTTPException(status_code=500, detail="Не удалось подготовить предмет для выдачи.")
+
+        new_coins = round(current_coins - cost, 4)
+        new_qty = qty - 1
+
+        # 3. Списываем гринд-монеты и уменьшаем остаток на витрине
+        res_u, res_s = await asyncio.gather(
+            supabase.patch(
+                "/users",
+                params={"telegram_id": f"eq.{telegram_id}"},
+                json={"coins": new_coins},
+            ),
+            supabase.patch(
+                "/grind_shop_skins",
+                params={"id": f"eq.{skin['id']}"},
+                json={
+                    "quantity": new_qty,
+                    "is_active": new_qty > 0,
+                    "cs_item_id": item_id,
+                },
+            ),
+        )
+        res_u.raise_for_status()
+        res_s.raise_for_status()
+
+        # 4. Выдаём скин в cs_history с флагом розыгрыша (таймер на 3 дня в профиле)
+        history_resp = await supabase.post(
+            "/cs_history",
+            json={
+                "user_id": telegram_id,
+                "item_id": item_id,
+                "case_name": "Гринд-магазин",
+                "status": "available",
+                "details": f"Выигрыш: {skin_name}",
+                "source": skin.get("reward_type") or "raffle",
+            },
+        )
+
+        # Откат баланса и количества, если вставка в cs_history не прошла
+        if history_resp.status_code not in (200, 201):
+            logging.error(f"[BUY SKIN] Ошибка записи в cs_history: {history_resp.text}")
+            await asyncio.gather(
+                supabase.patch(
+                    "/users",
+                    params={"telegram_id": f"eq.{telegram_id}"},
+                    json={"coins": current_coins},
+                ),
+                supabase.patch(
+                    "/grind_shop_skins",
+                    params={"id": f"eq.{skin['id']}"},
+                    json={"quantity": qty, "is_active": True},
+                ),
+                return_exceptions=True,
+            )
+            raise HTTPException(status_code=500, detail="Ошибка выдачи скина в инвентарь.")
+
+        # 5. Лог событий и In-App уведомление
+        await asyncio.gather(
+            log_user_event(
+                supabase=supabase,
+                user_id=telegram_id,
+                event_type="grind",
+                title="Покупка скина в магазине",
+                description=f"Куплен скин «{skin_name}» за {cost} гринд-монет.",
+                coins_reward=-cost,
+            ),
+            create_in_app_notification(
+                supabase=supabase,
+                user_id=telegram_id,
+                title="🔫 Скин добавлен в инвентарь",
+                message=f"«{skin_name}» находится у вас в профиле. Заберите его в течение 3 дней!",
+                notif_type="system",
+            ),
+            return_exceptions=True,
+        )
+
+        return {"success": True, "new_coins": new_coins}
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logging.error(f"[BUY SKIN] Critical error for {telegram_id}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Ошибка при покупке скина.")
+
+
+# =====================================================================
+# ⚙️ АДМИН-ПАНЕЛЬ УПРАВЛЕНИЯ СКИНАМИ МАГАЗИНА
+# =====================================================================
+
+@app.get("/api/v1/admin/market/search")
+async def admin_search_market_cache(
+    initData: str = Query(""),
+    q: str = Query(""),
+    wear: str = Query("all"),
+    rarity: str = Query("all"),
+    only_weapons: bool = Query(True),
+    min_price: Optional[float] = Query(None),
+    max_price: Optional[float] = Query(None),
+    supabase: httpx.AsyncClient = Depends(get_supabase_client),
+):
+    """Поиск скинов в market_cache для админского пикера."""
+    user_info = is_valid_init_data(initData, ALL_VALID_TOKENS)
+    if not user_info or int(user_info.get("id", 0)) not in ADMIN_IDS:
+        raise HTTPException(status_code=403, detail="Доступ запрещён")
+
+    params = {
+        "select": "market_hash_name,price_rub,rarity,image_url",
+        "image_url": "not.is.null",
+        "order": "price_rub.asc",
+        "limit": 250,
+    }
+
+    if rarity and rarity != "all":
+        params["rarity"] = f"eq.{rarity}"
+
+    and_conditions = []
+    q_clean = q.strip()
+    if q_clean:
+        and_conditions.append(f"market_hash_name.ilike.*{q_clean}*")
+    if wear and wear != "all":
+        and_conditions.append(f"market_hash_name.ilike.*({wear})*")
+    if min_price is not None:
+        and_conditions.append(f"price_rub.gte.{min_price}")
+    if max_price is not None:
+        and_conditions.append(f"price_rub.lte.{max_price}")
+
+    if and_conditions:
+        params["and"] = f"({','.join(and_conditions)})"
+
+    try:
+        resp = await supabase.get("/market_cache", params=params)
+        resp.raise_for_status()
+        items = resp.json() or []
+
+        if only_weapons:
+            excluded_prefixes = (
+                "Sticker |",
+                "Sealed Graffiti |",
+                "Patch |",
+                "Charm |",
+                "Music Kit |",
+                "Pin |",
+                "Souvenir Package",
+                "Graffiti |",
+            )
+            excluded_words = ("Case", "Capsule", "Key", "Pass", "Name Tag", "Storage Unit")
+            filtered = []
+            for it in items:
+                name = it.get("market_hash_name") or ""
+                if name.startswith(excluded_prefixes):
+                    continue
+                if "|" not in name and any(w in name for w in excluded_words):
+                    continue
+                filtered.append(it)
+            items = filtered
+
+        return items[:60]
+    except Exception as e:
+        logging.error(f"[ADMIN MARKET SEARCH] Error: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Ошибка поиска в market_cache")
+
+
+@app.post("/api/v1/admin/grind/shop/skin/add")
+async def admin_add_grind_skin(
+    request_data: AdminAddSkinRequest,
+    supabase: httpx.AsyncClient = Depends(get_supabase_client),
+):
+    """Добавляет скин из market_cache на витрину гринд-магазина и связывает с cs_items."""
+    user_info = is_valid_init_data(request_data.initData, ALL_VALID_TOKENS)
+    if not user_info or int(user_info.get("id", 0)) not in ADMIN_IDS:
+        raise HTTPException(status_code=403, detail="Доступ запрещён")
+
+    if request_data.cost_coins <= 0:
+        raise HTTPException(status_code=400, detail="Цена должна быть больше 0.")
+
+    try:
+        mc_resp, img_resp = await asyncio.gather(
+            supabase.get(
+                "/market_cache",
+                params={"market_hash_name": f"eq.{request_data.skin_name}", "limit": 1},
+            ),
+            supabase.get(
+                "/skin_images_dict",
+                params={"market_hash_name": f"eq.{request_data.skin_name}", "limit": 1},
+            ),
+        )
+
+        mc_rows = mc_resp.json() if mc_resp.status_code == 200 else []
+        if not mc_rows:
+            raise HTTPException(status_code=404, detail="Скин не найден в market_cache.")
+
+        mc = mc_rows[0]
+        rarity = mc.get("rarity") or "blue"
+        image_url = mc.get("image_url")
+        if img_resp.status_code == 200 and img_resp.json():
+            image_url = img_resp.json()[0].get("icon_url") or image_url
+
+        cs_item_id = await _resolve_or_create_cs_item(
+            supabase=supabase,
+            market_hash_name=request_data.skin_name,
+            fallback_image=image_url,
+            fallback_rarity=rarity,
+        )
+
+        add_resp = await supabase.post(
+            "/grind_shop_skins",
+            json={
+                "skin_name": request_data.skin_name,
+                "cost_coins": request_data.cost_coins,
+                "quantity": max(1, request_data.quantity),
+                "image_url": image_url,
+                "rarity": rarity,
+                "cs_item_id": cs_item_id,
+                "is_active": True,
+                "reward_type": "raffle",
+            },
+        )
+        add_resp.raise_for_status()
+
+        return {"message": f"Скин «{request_data.skin_name}» добавлен на витрину!"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logging.error(f"[ADMIN ADD SKIN] Error: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Ошибка добавления скина.")
+
+
+@app.post("/api/v1/admin/grind/shop/skin/update")
+async def admin_update_grind_skin(
+    request_data: AdminUpdateSkinRequest,
+    supabase: httpx.AsyncClient = Depends(get_supabase_client),
+):
+    """Обновляет цену и остаток скина на витрине."""
+    user_info = is_valid_init_data(request_data.initData, ALL_VALID_TOKENS)
+    if not user_info or int(user_info.get("id", 0)) not in ADMIN_IDS:
+        raise HTTPException(status_code=403, detail="Доступ запрещён")
+
+    if request_data.cost_coins <= 0 or request_data.quantity < 0:
+        raise HTTPException(status_code=400, detail="Некорректная цена или количество.")
+
+    try:
+        resp = await supabase.patch(
+            "/grind_shop_skins",
+            params={"id": f"eq.{request_data.skin_id}"},
+            json={
+                "cost_coins": request_data.cost_coins,
+                "quantity": request_data.quantity,
+                "is_active": request_data.quantity > 0,
+            },
+        )
+        resp.raise_for_status()
+        return {"message": "Параметры скина успешно обновлены!"}
+    except Exception as e:
+        logging.error(f"[ADMIN UPDATE SKIN] Error: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Ошибка обновления скина.")
+
+
+@app.post("/api/v1/admin/grind/shop/skin/delete")
+async def admin_delete_grind_skin(
+    request_data: AdminDeleteSkinRequest,
+    supabase: httpx.AsyncClient = Depends(get_supabase_client),
+):
+    """Снимает скин с витрины гринд-магазина."""
+    user_info = is_valid_init_data(request_data.initData, ALL_VALID_TOKENS)
+    if not user_info or int(user_info.get("id", 0)) not in ADMIN_IDS:
+        raise HTTPException(status_code=403, detail="Доступ запрещён")
+
+    try:
+        resp = await supabase.patch(
+            "/grind_shop_skins",
+            params={"id": f"eq.{request_data.skin_id}"},
+            json={"is_active": False, "quantity": 0},
+        )
+        resp.raise_for_status()
+        return {"message": "Скин снят с витрины магазина!"}
+    except Exception as e:
+        logging.error(f"[ADMIN DELETE SKIN] Error: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Ошибка удаления скина.")
+
 @app.post("/api/v1/user/grind/claim")
 async def claim_grind_reward_endpoint(
     request_data: InitDataRequest,
