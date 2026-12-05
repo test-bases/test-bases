@@ -4,9 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
-  <title>Бонусы и Награды | RFL PRO</title>
+  <title>Бонусы и Награды | Premium</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="preload" as="image" href="/static/bg-neon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/fontawesome/css/all.min.css" />
 
   <!-- Утилита API -->
@@ -26,58 +28,45 @@
   </script>
 
   <style>
-    /* === ПЕРЕМЕННЫЕ ДИЗАЙН-СИСТЕМЫ RFL PRO === */
+    /* === ПРЕМИАЛЬНЫЕ ПЕРЕМЕННЫЕ === */
     :root {
-      --bg-color: #09090b;
-      --card-bg: #111115;
+      --bg-color: #000000;
       --text-color: #ffffff;
       --text-color-muted: #8e8e93;
 
-      --accent-purple: #7c3aed;
-      --accent-purple-light: #c084fc;
-      --accent-neon: #fbbf24;
+      --accent-neon: #FFD700;
       --accent-green: #34c759;
-      --accent-green-light: #4ade80;
-      --accent-blue: #38bdf8;
+      --accent-blue: #0a84ff;
       --danger-color: #ff453a;
 
-      /* RFL PRO Surfaces (без тяжелого backdrop-filter на карточках для 120 FPS) */
-      --glass-bg: #111115;
-      --glass-border: rgba(255, 255, 255, 0.08);
-      --glass-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+      /* Liquid Glass */
+      --glass-bg: rgba(20, 20, 22, 0.4);
+      --glass-border: rgba(255, 255, 255, 0.05);
+      --glass-shadow: 0 4px 30px rgba(0, 0, 0, 0.5);
+      --glass-blur: blur(25px);
 
       /* Прижато в самый верх */
       --safe-top-gap: env(safe-area-inset-top, 0px);
     }
 
-    * {
-      box-sizing: border-box;
-      -webkit-tap-highlight-color: transparent;
-    }
-
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      background-color: var(--bg-color);
-      background: var(--bg-color);
+      font-family: 'Inter', -apple-system, sans-serif;
+      background-color: #000000;
       color: var(--text-color);
       margin: 0;
       overflow-x: hidden;
-      -webkit-font-smoothing: antialiased;
-      font-variant-numeric: tabular-nums;
+      background: #000000;
     }
 
     ::-webkit-scrollbar { display: none; }
 
-    /* === КАРТОЧКИ В СТИЛЕ RAFFLES | RFL PRO === */
+    /* === ГЛОБАЛЬНЫЕ КЛАССЫ LIQUID GLASS === */
     .glass-card {
-      background-color: var(--card-bg);
-      background-image:
-        linear-gradient(90deg, rgba(7, 7, 10, 0.88) 0%, rgba(7, 7, 10, 0.72) 55%, rgba(7, 7, 10, 0.38) 100%),
-        url('/static/bg-neon.png');
-      background-size: cover;
-      background-position: center;
+      background: var(--glass-bg);
+      backdrop-filter: var(--glass-blur);
+      -webkit-backdrop-filter: var(--glass-blur);
       border: 1px solid var(--glass-border);
-      border-radius: 14px;
+      border-radius: 16px;
       padding: 12px;
       position: relative;
       overflow: hidden;
@@ -85,19 +74,20 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
+      -webkit-backface-visibility: hidden;
+      backface-visibility: hidden;
       transform: translateZ(0);
     }
 
-    /* === ЕДИНАЯ КНОПКА RFL PRO === */
+    /* === ЕДИНАЯ КНОПКА === */
     .premium-btn {
       width: 100%;
       background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.09);
+      border: 1px solid var(--glass-border);
       border-radius: 10px;
-      padding: 9px 10px;
-      font-size: 10.5px;
+      padding: 10px;
+      font-size: 11px;
       font-weight: 800;
-      letter-spacing: 0.4px;
       color: #fff;
       cursor: pointer;
       display: inline-flex;
@@ -105,39 +95,34 @@
       justify-content: center;
       gap: 6px;
       text-transform: uppercase;
-      transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+      transition: all 0.2s ease;
+      backdrop-filter: blur(10px);
     }
-    .premium-btn:active:not(:disabled) {
-      transform: scale(0.97);
-      background: rgba(255, 255, 255, 0.1);
-    }
+    .premium-btn:active:not(:disabled) { transform: scale(0.96); background: rgba(255, 255, 255, 0.1); }
 
     .premium-btn.active-state {
-      background: linear-gradient(135deg, rgba(124, 58, 237, 0.28) 0%, rgba(192, 132, 252, 0.14) 100%);
-      border: 1px solid rgba(192, 132, 252, 0.45);
-      color: #ffffff;
-      box-shadow: 0 4px 16px rgba(124, 58, 237, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.15);
-    }
-    .premium-btn.active-state:active:not(:disabled) {
-      background: linear-gradient(135deg, rgba(124, 58, 237, 0.42) 0%, rgba(192, 132, 252, 0.22) 100%);
+      background: rgba(255, 215, 0, 0.1);
+      border: 1px solid rgba(255, 215, 0, 0.3);
+      color: var(--accent-neon);
+      box-shadow: 0 0 15px rgba(255, 215, 0, 0.1);
     }
 
-    /* Аккуратная кнопка заданий: графитовый фон + золотой акцент RFL */
+    /* 🔥 Аккуратная кнопка заданий: серый графитовый фон + золотой текст */
     .premium-btn.task-claim-btn {
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(251, 191, 36, 0.25);
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
       color: var(--accent-neon);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      box-shadow: none;
     }
     .premium-btn.task-claim-btn:active:not(:disabled) {
-      background: rgba(251, 191, 36, 0.12);
-      border-color: rgba(251, 191, 36, 0.45);
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.2);
       transform: scale(0.97);
     }
 
     .premium-btn:disabled, .premium-btn.locked-state {
-      background: rgba(9, 9, 11, 0.65) !important;
-      border: 1px solid rgba(255, 255, 255, 0.04) !important;
+      background: rgba(0, 0, 0, 0.4) !important;
+      border: 1px solid rgba(255, 255, 255, 0.03) !important;
       color: var(--text-color-muted) !important;
       cursor: not-allowed;
       box-shadow: none !important;
@@ -145,50 +130,49 @@
     }
 
     /* === ЕДИНАЯ МОНОЛИТНАЯ ШАПКА === */
-    #universal-top-header {
-      display: flex !important;
-      flex-wrap: wrap !important;
-      margin-bottom: 0 !important;
-      padding-bottom: 0 !important;
-      border-bottom: none !important;
-      transition: background 0.22s ease, border-color 0.22s ease !important;
-    }
+#universal-top-header {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  margin-bottom: 0 !important;
+  padding-bottom: 0 !important;
+  border-bottom: none !important;
+  transition: background 0.3s ease, backdrop-filter 0.3s ease, -webkit-backdrop-filter 0.3s ease !important;
+}
 
-    /* Единый блюр на всю шапку целиком (активируется при скролле) */
-    #universal-top-header.scrolled {
-      background: rgba(9, 9, 11, 0.85) !important;
-      backdrop-filter: blur(16px) !important;
-      -webkit-backdrop-filter: blur(16px) !important;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.07) !important;
-    }
+/* Единый блюр на всю шапку целиком (активируется при скролле) */
+#universal-top-header.scrolled {
+  background: rgba(18, 18, 20, 0.75) !important;
+  backdrop-filter: blur(20px) !important;
+  -webkit-backdrop-filter: blur(20px) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05) !important;
+}
 
-    /* Меню квестов внутри единой шапки */
-    #quests-sticky-menus {
-      position: relative !important;
-      top: auto !important;
-      left: auto !important;
-      right: auto !important;
-      width: calc(100% + 32px) !important;
-      margin-left: -16px !important;
-      margin-right: -16px !important;
-      margin-top: 4px !important;
-      padding: 0 !important;
-      background: transparent !important;
-      backdrop-filter: none !important;
-      -webkit-backdrop-filter: none !important;
-      border: none !important;
-      box-shadow: none !important;
-      z-index: 10 !important;
-    }
+/* Меню квестов внутри единой шапки: убираем отдельный fixed, фон и блюр */
+#quests-sticky-menus {
+  position: relative !important;
+  top: auto !important;
+  left: auto !important;
+  right: auto !important;
+  width: calc(100% + 32px) !important; /* растягиваем на всю ширину от края до края */
+  margin-left: -16px !important;
+  margin-right: -16px !important;
+  margin-top: 4px !important;
+  padding: 0 !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  z-index: 10 !important;
+}
 
-    /* В режиме обучения поднимаем всю шапку над затемнением */
-    body.tour-mode #universal-top-header {
-      z-index: 9993 !important;
-    }
-
+/* В режиме обучения поднимаем всю шапку над затемнением */
+body.tour-mode #universal-top-header {
+  z-index: 9993 !important;
+}
     /* === SUB-HEADER === */
     .sub-header {
-      padding: 12px 15px 4px 15px;
+      padding: 14px 15px 4px 15px;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -197,9 +181,9 @@
     }
 
     .tour-help-btn {
-      background: rgba(124, 58, 237, 0.16);
-      border: 1px solid rgba(192, 132, 252, 0.35);
-      color: var(--accent-purple-light);
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--glass-border);
+      color: var(--accent-neon);
       width: 20px;
       height: 20px;
       border-radius: 50%;
@@ -208,32 +192,35 @@
       justify-content: center;
       font-size: 10px;
       cursor: pointer;
-      transition: transform 0.16s ease, background 0.16s ease;
+      transition: all 0.2s ease;
     }
     .tour-help-btn:active {
       transform: scale(0.9);
-      background: rgba(124, 58, 237, 0.32);
+      background: rgba(255, 215, 0, 0.15);
     }
 
     /* === РАЗДЕЛЕНИЕ ЭКРАНА В РЕЖИМЕ ОБУЧЕНИЯ === */
+    /* Поднимаем весь скролл-контейнер ВЫШЕ затемняющего слоя tour-backdrop (9990), чтобы карточки не оставались под оверлеем */
     body.tour-mode #main-scroll-area {
       position: relative !important;
       z-index: 9992 !important;
       height: calc(100vh - 275px) !important;
       padding-bottom: 20px !important;
-      transition: height 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+      transition: height 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
     }
 
+    /* Отключаем fadeIn-анимацию на время обучения, чтобы не блокировать снятие блюра на мобильных */
     body.tour-mode .tab-content {
       padding-top: 35px !important;
       animation: none !important;
     }
 
+    /* Запас высоты даем ТОЛЬКО короткой вкладке с билетом, чтобы магазин не улетал */
     body.tour-mode #tab-free {
       padding-bottom: 350px !important;
     }
 
-    /* БЛОКИРУЮЩИЙ СЛОЙ */
+    /* 🛡️ БЛОКИРУЮЩИЙ СЛОЙ: закрывает верхнюю шапку и вкладки */
     .tour-backdrop {
       display: none;
       position: fixed;
@@ -241,7 +228,7 @@
       left: 0;
       right: 0;
       bottom: 60px;
-      background: rgba(4, 4, 7, 0.82);
+      background: rgba(0, 0, 0, 0.75);
       z-index: 9990;
       pointer-events: auto;
     }
@@ -260,44 +247,55 @@
       pointer-events: auto !important;
     }
 
-    /* Приглушение неактивных карточек без тяжелого GPU filter: blur() */
+    /* Блюр неактивных карточек (убран transition по filter, из-за которого зависает видеочип в WebKit) */
     body.tour-mode .glass-card {
-      opacity: 0.22;
-      transition: opacity 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+      opacity: 0.2;
+      filter: blur(5px);
+      -webkit-filter: blur(5px);
+      transition: opacity 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
       pointer-events: none !important;
     }
 
+    /* Поднимаем шапку выше затемнения во время тура */
     body.tour-mode .sub-header {
       z-index: 9993 !important;
     }
 
-    /* Активная карточка и активный статус в шапке */
+    /* 🔥 Активная карточка и активный статус в шапке */
     body.tour-mode .glass-card.tour-target-active,
     body.tour-mode #tg-tasks-list.tour-target-active .glass-card,
     body.tour-mode .status-pill.tour-target-active {
       opacity: 1 !important;
+      filter: none !important;
+      -webkit-filter: none !important;
       transform: translateZ(0) !important;
-      border: 1px solid rgba(192, 132, 252, 0.75) !important;
-      background-color: #14141a !important;
-      box-shadow: 0 0 24px rgba(124, 58, 237, 0.45), 0 16px 40px rgba(0, 0, 0, 0.9) !important;
+      -webkit-transform: translateZ(0) !important;
+      border: 1px solid rgba(255, 215, 0, 0.8) !important;
+      background: rgba(24, 24, 28, 0.95) !important;
+      box-shadow: 0 0 25px rgba(255, 215, 0, 0.4), 0 16px 40px rgba(0, 0, 0, 0.95) !important;
       position: relative;
       z-index: 9995 !important;
       pointer-events: none !important;
     }
 
-    /* На этапах без затемнения убираем оверлей, сохраняя защиту от кликов */
+    /* 🔥 НА 2 ЭТАПЕ: убираем затемнение и блюр, но сохраняем щит от нажатий */
     body.tour-no-blur .tour-backdrop {
       display: block !important;
       background: transparent !important;
-      pointer-events: auto !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      pointer-events: auto !important; /* Блокирует любые тапы по фону и вкладкам */
     }
 
     body.tour-no-blur .glass-card {
       opacity: 1 !important;
-      pointer-events: none !important;
+      filter: none !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      pointer-events: none !important; /* Блокирует клики по карточкам и кнопкам */
     }
 
-    /* Карточка обучения в нижней зоне */
+    /* 🌫️ Тонкая белая светящаяся обводка + глубокий жидкий блюр */
     .tour-card {
       position: fixed;
       bottom: 12px;
@@ -305,22 +303,22 @@
       right: 12px;
       max-width: 420px;
       margin: 0 auto;
-      background: rgba(17, 17, 21, 0.92);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
-      border: 1px solid rgba(192, 132, 252, 0.28);
-      box-shadow: 0 0 30px rgba(124, 58, 237, 0.18), 0 20px 60px rgba(0, 0, 0, 0.95);
-      border-radius: 20px;
+      background: rgba(14, 14, 18, 0.7); /* Мягкое темное стекло для контраста */
+      backdrop-filter: blur(35px);
+      -webkit-backdrop-filter: blur(35px);
+      border: 1px solid rgba(255, 255, 255, 0.16); /* Тонкая аккуратная белая линия */
+      box-shadow: 0 0 30px rgba(255, 255, 255, 0.08), 0 20px 60px rgba(0, 0, 0, 0.95); /* Мягкая белая аура */
+      border-radius: 24px;
       padding: 14px 16px;
       z-index: 99999;
       display: flex;
       flex-direction: column;
       gap: 6px;
-      animation: tourSlideUp 0.25s ease;
+      animation: tourSlideUp 0.3s ease;
     }
     
     @keyframes tourSlideUp {
-      from { transform: translateY(24px); opacity: 0; }
+      from { transform: translateY(30px); opacity: 0; }
       to { transform: translateY(0); opacity: 1; }
     }
 
@@ -329,14 +327,13 @@
       justify-content: space-between;
       align-items: center;
       position: relative;
-      z-index: 10;
+      z-index: 10; /* Кнопка закрытия и бейдж всегда выше лягушки */
     }
     .tour-step-badge {
-      font-size: 8.5px;
+      font-size: 9px;
       font-weight: 800;
-      color: #ffffff;
-      background: var(--accent-purple);
-      border: 1px solid rgba(192, 132, 252, 0.4);
+      color: #000;
+      background: var(--accent-neon);
       padding: 3px 8px;
       border-radius: 6px;
       text-transform: uppercase;
@@ -352,7 +349,7 @@
     }
     .tour-close-btn:active { color: #fff; }
 
-    /* Парящая зона иллюстрации */
+    /* 🖼️ Парящая зона: приподняли чуть выше для красивой посадки */
     .tour-levitate-stage {
       display: flex;
       justify-content: center;
@@ -364,6 +361,7 @@
       position: relative;
     }
 
+    /* 🌑 Радиальная темная дымка точно за лягушкой (рассеивается во все стороны БЕЗ срезов и рамок) */
     .tour-levitate-stage::before {
       content: '';
       position: absolute;
@@ -372,31 +370,42 @@
       top: 50%;
       left: 50%;
       transform: translate(-50%, -48%);
-      background: radial-gradient(ellipse at center, rgba(9, 9, 11, 0.95) 0%, rgba(9, 9, 11, 0.6) 45%, transparent 75%);
+      background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.6) 45%, transparent 75%);
+      filter: blur(14px);
+      -webkit-filter: blur(14px);
       pointer-events: none;
       z-index: 1;
     }
 
+    /* Силуэт лягушки поверх радиальной тени */
     .tour-img {
       max-height: 170px;
       max-width: 240px;
       object-fit: contain;
+      filter: none; /* Убираем фильтр, дававший квадратные рамки */
+      -webkit-filter: none;
       position: relative;
       z-index: 2;
       -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 60%, rgba(0, 0, 0, 0.3) 85%, transparent 100%);
       mask-image: linear-gradient(to bottom, #000 0%, #000 60%, rgba(0, 0, 0, 0.3) 85%, transparent 100%);
     }
 
+    @keyframes tourFloat {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+
+    /* Текст вынесен на слой z-index 5 (над ногами) + тень текста для четкости */
     .tour-card-body {
       display: flex;
       flex-direction: column;
       gap: 4px;
       position: relative;
-      z-index: 5;
+      z-index: 5; /* Текст строго поверх ног */
     }
 
     .tour-title {
-      font-size: 12px;
+      font-size: 13px;
       font-weight: 900;
       color: #fff;
       margin: 0;
@@ -405,15 +414,15 @@
       text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95);
     }
     .tour-text {
-      font-size: 10.5px;
+      font-size: 11px;
       color: #b0b0b8;
       line-height: 1.4;
       margin: 0;
       text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
     }
     .tour-text b { color: #fff; }
-    .tour-text span.fire { color: #ff453a; font-weight: 700; }
-    .tour-text span.gold { color: var(--accent-neon); font-weight: 700; }
+    .tour-text span.fire { color: #ff3b30; font-weight: 700; }
+    .tour-text span.gold { color: #ffd700; font-weight: 700; }
 
     .tour-actions {
       display: flex;
@@ -423,9 +432,9 @@
     }
     
     .header-title-label {
-      font-size: 11.5px;
+      font-size: 12px;
       font-weight: 900;
-      letter-spacing: 0.8px;
+      letter-spacing: 1px;
       color: #fff;
       text-transform: uppercase;
     }
@@ -433,61 +442,61 @@
     .status-pill {
       font-size: 8px;
       font-weight: 800;
-      padding: 4px 9px;
+      padding: 4px 8px;
       border-radius: 20px;
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      background: #111115;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--glass-border);
+      background: var(--glass-bg);
+      backdrop-filter: var(--glass-blur);
       text-transform: uppercase;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+      transition: all 0.2s ease;
       user-select: none;
     }
     .status-pill:active {
-      transform: scale(0.94);
-      background: rgba(255, 255, 255, 0.08);
-      border-color: rgba(192, 132, 252, 0.35);
+      transform: scale(0.93);
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.2);
     }
 
     .status-tier-card {
-      background: #111115;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 14px;
       padding: 10px 12px;
       display: flex;
       flex-direction: column;
       gap: 6px;
-      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+      transition: all 0.25s ease;
     }
     .status-tier-card.active-tier {
-      background: linear-gradient(135deg, rgba(124, 58, 237, 0.14) 0%, #111115 100%);
-      border-color: rgba(192, 132, 252, 0.55);
-      box-shadow: 0 0 18px rgba(124, 58, 237, 0.2);
+      background: rgba(255, 255, 255, 0.06);
+      border-color: rgba(255, 215, 0, 0.5);
+      box-shadow: 0 0 18px rgba(255, 215, 0, 0.12);
     }
     .status-badge-current {
       font-size: 7px;
       font-weight: 900;
-      color: #fff;
-      background: var(--accent-purple);
+      color: #000;
+      background: var(--accent-neon);
       padding: 2px 6px;
       border-radius: 6px;
       text-transform: uppercase;
       letter-spacing: 0.5px;
     }
 
-    /* === НАВИГАЦИЯ В СТИЛЕ RAFFLES | RFL PRO (НЕОНОВАЯ ПОЛОСКА) === */
+   /* === НАВИГАЦИЯ В СТИЛЕ ПРОФИЛЯ (LIQUID GLASS + GLOW ПОЛОСКА) === */
     .segment-control:not(#tab-shop .segment-control) {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      background: transparent;
+      background: transparent; /* Убрали серую коробку */
       border: none;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08); /* Тонкая линия-разделитель снизу */
       padding: 0 10px;
-      margin: 4px 10px 12px 10px;
+      margin: 4px 10px 14px 10px;
       border-radius: 0;
       position: relative;
     }
@@ -497,8 +506,8 @@
       text-align: center;
       font-size: 10px;
       font-weight: 800;
-      color: rgba(255, 255, 255, 0.36);
-      padding: 9px 4px 11px 4px;
+      color: rgba(255, 255, 255, 0.32); /* Приглушенный цвет неактивных вкладок */
+      padding: 10px 4px 12px 4px;
       text-transform: uppercase;
       cursor: pointer;
       border-radius: 0;
@@ -510,32 +519,34 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      transition: color 0.22s ease, text-shadow 0.22s ease;
+      transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
     }
 
     .segment-control:not(#tab-shop .segment-control) .segment-btn:active {
       transform: scale(0.95);
     }
 
+    /* Активная вкладка: яркий текст со свечением */
     .segment-control:not(#tab-shop .segment-control) .segment-btn.active {
       color: #ffffff;
       font-weight: 800;
-      text-shadow: 0 0 14px rgba(192, 132, 252, 0.7);
+      text-shadow: 0 0 15px rgba(255, 255, 255, 0.6);
     }
 
+    /* 🔥 Светящаяся неоновая полоска снизу (как в профиле) */
     .segment-control:not(#tab-shop .segment-control) .segment-btn::after {
       content: '';
       position: absolute;
-      bottom: -1px;
+      bottom: -1px; /* Прижимается ровно к нижней линии */
       left: 50%;
       transform: translateX(-50%) scaleX(0);
-      width: 40px;
+      width: 38px; /* Длина неоновой полоски */
       height: 2.5px;
-      background: var(--accent-purple-light);
+      background: #ffffff;
       border-radius: 4px 4px 0 0;
-      box-shadow: 0 -2px 12px rgba(192, 132, 252, 0.95), 0 0 8px rgba(124, 58, 237, 0.8);
+      box-shadow: 0 -2px 12px rgba(255, 255, 255, 0.95), 0 0 8px rgba(255, 255, 255, 0.6);
       opacity: 0;
-      transition: transform 0.22s cubic-bezier(0.25, 0.8, 0.25, 1), opacity 0.22s ease;
+      transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
     }
 
     .segment-control:not(#tab-shop .segment-control) .segment-btn.active::after {
@@ -543,11 +554,11 @@
       opacity: 1;
     }
 
-    /* === ПЕРЕКЛЮЧАТЕЛЬ ВНУТРИ МАГАЗИНА (СКИНЫ / БИЛЕТЫ / МОНЕТЫ) === */
+    /* === СТИЛЬ ПЕРЕКЛЮЧАТЕЛЯ ВНУТРИ МАГАЗИНА (БИЛЕТЫ / МОНЕТЫ) === */
     #tab-shop .segment-control {
       display: flex;
-      background: #111115;
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--glass-border);
       border-radius: 10px;
       padding: 3px;
       margin: 0 0 10px 0;
@@ -558,16 +569,15 @@
       flex: 1;
       text-align: center;
       padding: 7px 0;
-      font-size: 9.5px;
+      font-size: 10px;
       font-weight: 800;
-      letter-spacing: 0.4px;
       color: var(--text-color-muted);
       text-transform: uppercase;
       cursor: pointer;
-      border-radius: 7px;
-      transition: background 0.18s ease, color 0.18s ease;
+      border-radius: 8px;
+      transition: all 0.2s ease;
       background: transparent;
-      border: 1px solid transparent;
+      border: none;
     }
 
     #tab-shop .segment-btn:active {
@@ -576,74 +586,67 @@
 
     #tab-shop .segment-btn.active {
       color: #ffffff;
-      background: rgba(124, 58, 237, 0.24);
-      border-color: rgba(192, 132, 252, 0.38);
-      box-shadow: 0 2px 10px rgba(124, 58, 237, 0.25);
+      background: rgba(255, 255, 255, 0.12);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
     }
 
     /* === КОНТЕНТ ВКЛАДОК === */
-    .tab-content { display: none; padding: 0 15px 95px 15px; animation: fadeIn 0.2s ease; }
+    .tab-content { display: none; padding: 0 15px 95px 15px; animation: fadeIn 0.25s ease; }
     .tab-content.active { display: block; }
     .task-list-container { display: flex; flex-direction: column; gap: 10px; }
 
     /* === СТРОКА ЗАДАНИЯ === */
-    .task-header { display: flex; align-items: center; gap: 10px; width: 100%; margin-bottom: 2px; }
+    .task-header { display: flex; align-items: center; gap: 10px; width: 100%; margin-bottom: 2px;}
     .task-icon {
-      width: 32px;
-      height: 32px;
-      border-radius: 10px;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 13px;
-      color: var(--accent-neon);
-      flex-shrink: 0;
+      width: 32px; height: 32px; border-radius: 10px;
+      background: rgba(255,255,255,0.03); border: 1px solid var(--glass-border);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px; color: var(--accent-neon); flex-shrink: 0;
     }
-    .task-text { display: flex; flex-direction: column; gap: 2px; flex-grow: 1; }
+    .task-text { display: flex; flex-direction: column; gap: 2px; flex-grow: 1;}
+    /* === ЗАГОЛОВОК ЧЕЛЛЕНДЖА (ЗАДАНИЯ) === */
+.task-title { 
+  font-size: 11px; 
+  font-weight: 800; 
+  color: #fff; 
+  line-height: 1.1; 
+  
+  /* Настройка позиции */
+  position: relative;
+  top: 0px;  /* Положительное значение сдвинет ВНИЗ, отрицательное (например, -2px) — ВВЕРХ */
+  left: 0px; /* Положительное значение сдвинет ВПРАВО, отрицательное — ВЛЕВО */
+}
 
-    .task-title { 
-      font-size: 11.5px; 
-      font-weight: 800; 
-      color: #fff; 
-      line-height: 1.15; 
-      position: relative;
-      top: 0px;
-      left: 0px;
-    }
-
-    .task-desc { 
-      font-size: 10px; 
-      color: #a1a1aa; 
-      line-height: 1.3; 
-      font-weight: 500; 
-      position: relative;
-      top: 0px;
-      left: 0px;
-    }
-    .task-link {
-      font-size: 8.5px;
-      color: var(--accent-purple-light);
-      text-transform: uppercase;
-      text-align: right;
-      margin-bottom: 4px;
-      cursor: pointer;
-      font-weight: 800;
-    }
+/* === ПОДЗАГОЛОВОК ЧЕЛЛЕНДЖА (ОПИСАНИЕ) === */
+.task-desc { 
+  font-size: 10px; 
+  color: #d1d1d6; 
+  line-height: 1.3; 
+  font-weight: 500; 
+  
+  /* Настройка позиции */
+  position: relative;
+  top: 0px;  /* Двигать вверх/вниз */
+  left: 0px; /* Двигать влево/вправо */
+}
+    .task-desc { font-size: 10px; color: #d1d1d6; line-height: 1.3; font-weight: 500; }
+    .task-link { font-size: 8px; color: var(--accent-blue); text-transform: uppercase; text-align: right; margin-bottom: 4px; cursor: pointer; font-weight: 800; }
 
     /* Стрик точки */
-    .streak-steps-mini { display: flex; gap: 3px; margin-top: 5px; }
-    .streak-dot { flex: 1; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.1); }
-    .streak-dot.filled { background: var(--accent-neon); box-shadow: 0 0 6px rgba(251, 191, 36, 0.55); }
+    .streak-steps-mini { display: flex; gap: 3px; margin-top: 4px; }
+    .streak-dot { flex: 1; height: 3px; border-radius: 2px; background: rgba(255,255,255,0.1); }
+    .streak-dot.filled { background: var(--accent-neon); box-shadow: 0 0 5px rgba(255,215,0,0.5); }
 
     /* === СПОЙЛЕР ДЛЯ ВЫПОЛНЕННЫХ ЗАДАНИЙ === */
     .completed-spoiler {
       margin-top: 4px;
-      border-radius: 12px;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      background: #111115;
+      border-radius: 14px;
+      border: 1px solid var(--glass-border);
+      background: rgba(255, 255, 255, 0.02);
+      backdrop-filter: blur(15px);
+      -webkit-backdrop-filter: blur(15px);
       overflow: hidden;
+      transition: all 0.3s ease;
     }
     .completed-spoiler-header {
       display: flex;
@@ -651,7 +654,7 @@
       align-items: center;
       padding: 10px 14px;
       cursor: pointer;
-      font-size: 9.5px;
+      font-size: 10px;
       font-weight: 800;
       color: var(--text-color-muted);
       text-transform: uppercase;
@@ -659,7 +662,7 @@
       user-select: none;
     }
     .completed-spoiler-header:active {
-      background: rgba(255, 255, 255, 0.04);
+      background: rgba(255, 255, 255, 0.05);
       color: #fff;
     }
     .completed-spoiler-content {
@@ -672,7 +675,7 @@
       display: flex;
     }
     .spoiler-chevron {
-      transition: transform 0.2s ease;
+      transition: transform 0.25s ease;
       font-size: 10px;
     }
     .completed-spoiler.open .spoiler-chevron {
@@ -685,32 +688,32 @@
       flex-direction: row;
       justify-content: space-between;
       align-items: center;
-      padding: 11px 14px;
+      padding: 12px 14px;
       margin-bottom: 10px;
     }
     .shop-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 6px; }
-    .shop-item { align-items: center; text-align: center; gap: 6px; padding: 10px 8px 11px 8px; }
+    .shop-item { align-items: center; text-align: center; gap: 6px; padding: 10px 8px 12px 8px; }
     .shop-item-title { font-size: 11px; font-weight: 800; color: #fff; line-height: 1.2; }
     .shop-item-cost { font-size: 9px; color: var(--text-color-muted); font-weight: 700; margin-bottom: 4px; }
     .shop-skin-img {
       width: 100%;
-      height: 115px;
+      height: 120px;
       object-fit: contain;
       cursor: zoom-in;
-      transform: rotate(-3deg);
-      transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
-      filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.9));
+      transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+      filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.95));
     }
     .shop-skin-img:hover, .shop-skin-img:active {
-      transform: rotate(-1deg) scale(1.08);
+      transform: scale(1.1);
+      filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 1));
     }
 
-    /* Окно осмотра скина */
+    /* Окно осмотра: на всю ширину экрана, без рамок и бликов, с мощным зумом */
     #skin-inspect-modal {
-      transition: background 0.25s ease;
+      transition: background 0.3s ease;
     }
     #skin-inspect-modal.is-zoomed {
-      background: rgba(4, 4, 7, 0.96) !important;
+      background: rgba(0, 0, 0, 0.96) !important; /* Глубокое затемнение фона */
     }
     #skin-inspect-modal .bottom-sheet {
       background: transparent !important;
@@ -723,8 +726,27 @@
       padding: 12px 6px !important;
       position: relative;
     }
+    /* Окно осмотра: на всю ширину экрана, с адаптивным зумом без вылета за края */
+    #skin-inspect-modal {
+      transition: background 0.3s ease;
+    }
+    #skin-inspect-modal.is-zoomed {
+      background: rgba(0, 0, 0, 0.96) !important;
+    }
+    #skin-inspect-modal .bottom-sheet {
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      max-width: 96vw !important;
+      width: 100% !important;
+      padding: 12px 6px !important;
+      position: relative;
+    }
+    /* Скрываем текст и бейджи при зуме */
     #skin-inspect-modal .bottom-sheet > *:not(.inspect-img-box):not(.inspect-close-box) {
-      transition: opacity 0.2s ease, transform 0.2s ease;
+      transition: opacity 0.25s ease, transform 0.25s ease;
     }
     #skin-inspect-modal.is-zoomed .bottom-sheet > *:not(.inspect-img-box):not(.inspect-close-box) {
       opacity: 0 !important;
@@ -746,17 +768,19 @@
     .inspect-img-zoom {
       width: 100%;
       height: auto;
-      max-width: 72vw;
+      max-width: 72vw; /* В спокойном состоянии держим баланс */
       max-height: 240px;
       object-fit: contain;
       filter: drop-shadow(0 16px 32px rgba(0, 0, 0, 0.95));
-      transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+      transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.3s ease;
       cursor: zoom-in;
       transform-origin: center center;
     }
     .inspect-img-zoom.zoomed {
+      /* 72vw * 1.32 = ~95vw — картинка крупная, но гарантированно влезает в экран любого устройства */
       transform: scale(1.32);
       cursor: zoom-out;
+      filter: drop-shadow(0 22px 48px rgba(0, 0, 0, 1));
     }
     .inspect-close-box {
       position: relative;
@@ -770,65 +794,30 @@
       margin-bottom: 18px;
     }
     .inspect-pill {
-      font-size: 9.5px;
+      font-size: 10px;
       font-weight: 800;
-      padding: 5px 11px;
+      padding: 5px 12px;
       border-radius: 8px;
-      background: #111115;
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.12);
       color: #fff;
       text-transform: uppercase;
     }
-
-    /* === МОДАЛКИ В СТИЛЕ RAFFLES | RFL PRO === */
-    .modal-overlay {
-      position: fixed;
-      inset: 0;
-      background: rgba(4, 4, 7, 0.88);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      z-index: 99999;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.22s ease;
-      padding: 20px;
-    }
+    /* === МОДАЛКИ === */
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.8); backdrop-filter: blur(15px); -webkit-backdrop-filter: blur(15px); z-index: 99999; display: flex; align-items: center; justify-content: center; opacity: 0; pointer-events: none; transition: opacity 0.3s ease; padding: 20px; }
     .modal-overlay.visible { opacity: 1; pointer-events: auto; }
-    .bottom-sheet {
-      width: 100%;
-      max-width: 325px;
-      border-radius: 18px;
-      transition: transform 0.22s ease;
-      text-align: center;
-    }
+    .bottom-sheet { box-shadow: var(--glass-shadow); width: 100%; max-width: 320px; border-radius: 20px; transition: all 0.3s ease; text-align: center; }
     .modal-overlay.visible .bottom-sheet { transform: scale(1); }
 
     /* PULL TO REFRESH */
-    #pull-to-refresh {
-      position: fixed;
-      top: -60px;
-      left: 0;
-      width: 100%;
-      height: 60px;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      z-index: 2000;
-      color: var(--text-color-muted);
-      font-size: 16px;
-      pointer-events: none;
-      transition: transform 0.2s;
-    }
+    #pull-to-refresh { position: fixed; top: -60px; left: 0; width: 100%; height: 60px; display: flex; justify-content: center; align-items: center; z-index: 2000; color: var(--text-color-muted); font-size: 16px; pointer-events: none; transition: transform 0.2s; }
 
-    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
     @keyframes spin-slow { 100% { transform: rotate(360deg); } }
 
     /* === СТИЛИ ДЛЯ ПИКЕРА СКИНОВ ИЗ MARKET_CACHE === */
     .filter-spoiler {
-      background: #111115;
+      background: rgba(255, 255, 255, 0.03);
       border: 1px solid rgba(255, 255, 255, 0.08);
       border-radius: 12px;
       margin-bottom: 12px;
@@ -840,7 +829,7 @@
       justify-content: space-between;
       align-items: center;
       cursor: pointer;
-      font-size: 9.5px;
+      font-size: 10px;
       font-weight: 800;
       color: var(--text-color-muted);
       text-transform: uppercase;
@@ -854,7 +843,7 @@
       flex-direction: column;
       gap: 10px;
       padding: 10px 12px 12px 12px;
-      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      border-top: 1px solid rgba(255, 255, 255, 0.05);
     }
     .filter-spoiler.open .filter-spoiler-body {
       display: flex;
@@ -865,16 +854,16 @@
 
     .custom-select-input {
       width: 100%;
-      background: #09090b;
+      background: rgba(0, 0, 0, 0.4);
       border: 1px solid rgba(255, 255, 255, 0.1);
       border-radius: 8px;
       color: #fff;
-      padding: 7px 9px;
+      padding: 6px 8px;
       font-size: 10px;
       outline: none;
     }
     .custom-select-input option {
-      background: #111115;
+      background: #121214;
       color: #fff;
     }
 
@@ -889,8 +878,8 @@
       margin-top: 8px;
     }
     .market-skin-card {
-      background: #111115;
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.07);
       border-radius: 12px;
       padding: 8px;
       display: flex;
@@ -898,12 +887,12 @@
       align-items: center;
       text-align: center;
       cursor: pointer;
-      transition: transform 0.15s ease, border-color 0.15s ease;
+      transition: all 0.2s ease;
     }
     .market-skin-card:active {
       transform: scale(0.97);
-      border-color: rgba(192, 132, 252, 0.5);
-      background: rgba(124, 58, 237, 0.12);
+      border-color: rgba(255, 255, 255, 0.3);
+      background: rgba(255, 255, 255, 0.08);
     }
 
     /* Выбранный скин в окне добавления */
@@ -911,7 +900,7 @@
       display: flex;
       align-items: center;
       gap: 10px;
-      background: #111115;
+      background: rgba(255, 255, 255, 0.04);
       border: 1px solid rgba(255, 255, 255, 0.1);
       border-radius: 12px;
       padding: 8px 10px;
@@ -921,22 +910,22 @@
     /* === КНОПКА ОБНОВЛЕНИЯ И ЭКРАН СИНХРОНИЗАЦИИ === */
     .reload-btn-spinning i {
       animation: spin-slow 0.8s linear infinite;
-      color: var(--accent-purple-light) !important;
+      color: var(--accent-neon) !important;
     }
 
     .app-preloader {
       position: fixed;
       inset: 0;
-      background: rgba(4, 4, 7, 0.88);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
+      background: rgba(0, 0, 0, 0.78);
+      backdrop-filter: blur(25px);
+      -webkit-backdrop-filter: blur(25px);
       z-index: 100005;
       display: flex;
       align-items: center;
       justify-content: center;
       opacity: 0;
       pointer-events: none;
-      transition: opacity 0.2s ease;
+      transition: opacity 0.25s ease;
     }
 
     .app-preloader.active {
@@ -955,15 +944,16 @@
       width: 46px;
       height: 46px;
       border-radius: 50%;
-      background: #111115;
-      border: 1px solid rgba(192, 132, 252, 0.35);
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
       display: flex;
       align-items: center;
       justify-content: center;
       font-size: 18px;
-      color: var(--accent-purple-light);
-      box-shadow: 0 0 24px rgba(124, 58, 237, 0.35);
+      color: var(--accent-neon);
+      box-shadow: 0 0 25px rgba(255, 215, 0, 0.25);
     }
+    
   </style>
 </head>
 <body>
@@ -971,7 +961,8 @@
   <div id="pull-to-refresh"><i class="fa-solid fa-arrow-down" id="ptr-icon"></i></div>
 
   <!-- ШАПКА СО СТАТУСОМ -->
-  <div id="quests-sticky-menus">
+ <!-- 🔥 ОБЕРТКА ДЛЯ ЛОКАЛЬНЫХ МЕНЮ С ЭФФЕКТОМ СТЕКЛА 🔥 -->
+ <div id="quests-sticky-menus">
       <header class="sub-header" style="padding-bottom: 0;">
           <!-- Левая часть: название и вопрос -->
           <div style="display: flex; align-items: center; gap: 6px;">
@@ -1008,19 +999,19 @@
           <div class="task-list-container" id="unified-tasks-container">
 
               <!-- 1. ЕЖЕДНЕВНЫЙ СТРИК -->
-              <div class="glass-card">
-                  <div class="task-header">
-                      <div class="task-icon" style="color: #ff453a; border-color: rgba(255, 69, 58, 0.25); background: rgba(255, 69, 58, 0.08);"><i class="fa-solid fa-fire"></i></div>
-                      <div class="task-text">
-                          <span class="task-title">Ежедневная серия</span>
-                          <span class="task-desc">День <span id="current-streak-day">1</span>/10 • Награда: <span id="today-reward" style="color:var(--accent-neon); font-weight:800;">+0.1</span> <span onclick="openStreakCalcModal()" style="color: var(--accent-purple-light); cursor: pointer; text-decoration: underline; margin-left: 4px;">(подробнее)</span></span>
-                          <div class="streak-steps-mini" id="streak-steps-mini"></div>
-                      </div>
-                  </div>
-                  <button id="grind-btn" class="premium-btn" disabled>
-                      <i class="fa-solid fa-spinner fa-spin"></i> ЗАГРУЗКА
-                  </button>
-              </div>
+<div class="glass-card">
+    <div class="task-header">
+        <div class="task-icon" style="color: #ff3b30; text-shadow: 0 0 10px rgba(255,59,48,0.5);"><i class="fa-solid fa-fire"></i></div>
+        <div class="task-text">
+            <span class="task-title">Ежедневная серия</span>
+            <span class="task-desc">День <span id="current-streak-day">1</span>/10 • Награда: <span id="today-reward" style="color:var(--accent-neon); font-weight:800;">+0.1</span> <span onclick="openStreakCalcModal()" style="color: var(--accent-blue); cursor: pointer; text-decoration: underline; margin-left: 4px;">(подробнее)</span></span>
+            <div class="streak-steps-mini" id="streak-steps-mini"></div>
+        </div>
+    </div>
+    <button id="grind-btn" class="premium-btn" disabled>
+        <i class="fa-solid fa-spinner fa-spin"></i> ЗАГРУЗКА
+    </button>
+</div>
 
               <!-- 2. ТЕЛЕГРАМ ЗАДАНИЯ (АКТИВНЫЕ + СПОЙЛЕР) -->
               <div id="tg-tasks-list" style="display:flex; flex-direction:column; gap:10px;">
@@ -1034,7 +1025,7 @@
       <div id="tab-free" class="tab-content">
           <div class="glass-card">
               <div class="task-header">
-                  <div class="task-icon" style="color: var(--accent-neon); border-color: rgba(251, 191, 36, 0.25); background: rgba(251, 191, 36, 0.08);">
+                  <div class="task-icon" style="color: var(--accent-neon); text-shadow: 0 0 10px rgba(255,215,0,0.5);">
                       <i class="fa-solid fa-ticket"></i>
                   </div>
                   <div class="task-text">
@@ -1054,7 +1045,7 @@
       <div id="tab-shop" class="tab-content">
           <div class="glass-card shop-balance-card">
               <div style="display: flex; align-items: center; gap: 8px;">
-                  <div class="task-icon" style="width: 28px; height: 28px; font-size: 13px; color: #ff453a; border-color: rgba(255, 69, 58, 0.25); background: rgba(255, 69, 58, 0.08);">
+                  <div class="task-icon" style="width: 28px; height: 28px; font-size: 13px; color: #ff3b30; text-shadow: 0 0 10px rgba(255,59,48,0.6);">
                       <i class="fa-solid fa-fire"></i>
                   </div>
                   <div style="display: flex; flex-direction: column;">
@@ -1062,13 +1053,13 @@
                       <span style="font-size: 9px; color: var(--text-color-muted);">Для обмена в магазине</span>
                   </div>
               </div>
-              <div style="font-size: 16px; font-weight: 900; color: #ff453a; display: flex; align-items: center; gap: 6px;">
+              <div style="font-size: 16px; font-weight: 900; color: #ff3b30; text-shadow: 0 0 12px rgba(255,59,48,0.5); display: flex; align-items: center; gap: 6px;">
                   <span id="shop-user-coins">0.0</span>
-                  <i class="fa-solid fa-fire" style="font-size: 14px;"></i>
+                  <i class="fa-solid fa-fire" style="font-size: 15px;"></i>
               </div>
           </div>
 
-          <!-- ПЕРЕКЛЮЧАТЕЛЬ: СКИНЫ (первые) -> БИЛЕТЫ -> МОНЕТЫ -->
+          <!-- ПЕРЕКЛЮЧАТЕЛЬ: СКИHЫ (первые) -> БИЛЕТЫ -> МОНЕТЫ -->
           <div class="segment-control" style="margin: 0 0 10px 0;">
               <div class="segment-btn active" id="subtab-skins" onclick="switchShopSubTab('skins')">Скины</div>
               <div class="segment-btn" id="subtab-tickets" onclick="switchShopSubTab('tickets')">Билеты</div>
@@ -1077,8 +1068,8 @@
 
           <!-- Кнопка админа (видна только на вкладке Скины) -->
           <div id="admin-skin-panel" style="display: none; margin-bottom: 10px;">
-              <button class="premium-btn" onclick="openAddSkinModal()" style="background: #111115; border: 1px dashed rgba(192, 132, 252, 0.45); color: #fff;">
-                  <i class="fa-solid fa-sliders" style="color: var(--accent-purple-light);"></i> УПРАВЛЕНИЕ СКИНАМИ МАГАЗИНА
+              <button class="premium-btn" onclick="openAddSkinModal()" style="background: rgba(255, 255, 255, 0.06); border: 1px dashed rgba(255, 255, 255, 0.25); color: #fff;">
+                  <i class="fa-solid fa-sliders" style="color: var(--accent-neon);"></i> УПРАВЛЕНИЕ СКИНАМИ МАГАЗИНА
               </button>
           </div>
 
@@ -1089,10 +1080,10 @@
 
   </main>
 
-  <!-- === МОДАЛКА ОСМОТРА СКИНА (ZOOM И ХАРАКТЕРИСТИКИ) === -->
+<!-- === МОДАЛКА ОСМОТРА СКИНА (ZOOM И ХАРАКТЕРИСТИКИ) === -->
   <div id="skin-inspect-modal" class="modal-overlay" onclick="if(event.target===this) closeSkinInspect()">
       <div class="bottom-sheet">
-          <h3 style="margin: 0 0 4px 0; font-size: 14px; font-weight: 900; letter-spacing: 1px; color: #ffffff; text-transform: uppercase;">ОСМОТР СКИНА</h3>
+          <h3 style="margin: 0 0 4px 0; font-size: 15px; font-weight: 900; letter-spacing: 1.2px; color: #ffffff; text-transform: uppercase;">ОСМОТР СКИНА</h3>
           <span style="font-size: 9px; color: var(--text-color-muted); text-transform: uppercase; letter-spacing: 0.5px;">Нажмите на скин для приближения</span>
 
           <div class="inspect-img-box" onclick="toggleSkinZoom(this)">
@@ -1108,150 +1099,152 @@
           </div>
 
           <div class="inspect-close-box" style="max-width: 280px; margin: 0 auto; width: 100%;">
-              <button class="premium-btn" style="width: 100%; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255,255,255,0.1); color: #a1a1aa; font-weight: 800;" onclick="closeSkinInspect()">ЗАКРЫТЬ</button>
+              <button class="premium-btn" style="width: 100%; background: rgba(255, 255, 255, 0.08); border: none; color: #8e8e93; font-weight: 800;" onclick="closeSkinInspect()">ЗАКРЫТЬ</button>
           </div>
       </div>
   </div>
 
   <!-- === МОДАЛКА КАЛЬКУЛЯЦИИ СТРИКА === -->
-  <div id="streak-calc-modal" class="modal-overlay" onclick="if(event.target===this) closeStreakCalcModal()">
-      <div class="bottom-sheet" style="max-width: 320px; padding: 18px 16px; text-align: left;">
-          
-          <!-- Шапка -->
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
-              <div style="display: flex; align-items: center; gap: 8px;">
-                  <i class="fa-solid fa-fire" style="color: #ff453a; font-size: 14px;"></i>
-                  <h3 style="margin: 0; font-size: 13px; font-weight: 900; color: #fff; text-transform: uppercase; letter-spacing: 0.5px;">Расчёт награды</h3>
-              </div>
-              <button class="tour-close-btn" onclick="closeStreakCalcModal()"><i class="fa-solid fa-xmark"></i></button>
-          </div>
+<div id="streak-calc-modal" class="modal-overlay" onclick="if(event.target===this) closeStreakCalcModal()">
+    <div class="bottom-sheet" style="box-shadow: none; -webkit-backdrop-filter: blur(35px); max-width: 320px; padding: 20px 18px; text-align: left;">
+        
+        <!-- Шапка -->
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <i class="fa-solid fa-fire" style="color: #ff3b30; font-size: 15px;"></i>
+                <h3 style="margin: 0; font-size: 14px; font-weight: 900; color: #fff; text-transform: uppercase; letter-spacing: 0.5px;">Расчёт награды</h3>
+            </div>
+            <button class="tour-close-btn" onclick="closeStreakCalcModal()"><i class="fa-solid fa-xmark"></i></button>
+        </div>
 
-          <!-- Список только активных бонусов -->
-          <div style="display: flex; flex-direction: column; gap: 9px; margin-bottom: 16px;">
-              
-              <!-- Базовый стрик (активен всегда) -->
-              <div id="calc-row-streak" style="display: flex; justify-content: space-between; font-size: 11px; color: #ffffff;">
-                  <span>Серия (День <span id="calc-modal-streak-day">1</span>/10):</span>
-                  <span id="calc-modal-streak-val" style="color: var(--accent-neon); font-weight: 800;">+0.1</span>
-              </div>
+        <!-- Список только активных бонусов (все названия белые, цифры в едином золотом цвете) -->
+        <div style="display: flex; flex-direction: column; gap: 9px; margin-bottom: 16px;">
+            
+            <!-- Базовый стрик (активен всегда) -->
+            <div id="calc-row-streak" style="display: flex; justify-content: space-between; font-size: 11px; color: #ffffff;">
+                <span>Серия (День <span id="calc-modal-streak-day">1</span>/10):</span>
+                <span id="calc-modal-streak-val" style="color: var(--accent-neon); font-weight: 800; font-family: 'SF Mono', monospace;">+0.1</span>
+            </div>
 
-              <!-- Рефералы (скрывается, если 0) -->
-              <div id="calc-row-refs" style="display: none; justify-content: space-between; font-size: 11px; color: #ffffff;">
-                  <span>Друзья (<span id="calc-modal-ref-count">0</span>):</span>
-                  <span id="calc-modal-ref-val" style="color: var(--accent-neon); font-weight: 800;">+0.0</span>
-              </div>
+            <!-- Рефералы (скрывается, если 0) -->
+            <div id="calc-row-refs" style="display: none; justify-content: space-between; font-size: 11px; color: #ffffff;">
+                <span>Друзья (<span id="calc-modal-ref-count">0</span>):</span>
+                <span id="calc-modal-ref-val" style="color: var(--accent-neon); font-weight: 800; font-family: 'SF Mono', monospace;">+0.0</span>
+            </div>
 
-              <!-- VIP (скрывается, если не активен) -->
-              <div id="calc-row-vip" style="display: none; justify-content: space-between; font-size: 11px; color: #ffffff;">
-                  <span>VIP Бонус:</span>
-                  <span id="calc-modal-vip-val" style="color: var(--accent-neon); font-weight: 800;">+0.2</span>
-              </div>
+            <!-- VIP (скрывается, если не активен) -->
+            <div id="calc-row-vip" style="display: none; justify-content: space-between; font-size: 11px; color: #ffffff;">
+                <span>VIP Бонус:</span>
+                <span id="calc-modal-vip-val" style="color: var(--accent-neon); font-weight: 800; font-family: 'SF Mono', monospace;">+0.2</span>
+            </div>
 
-              <!-- Twitch (скрывается, если нет статуса) -->
-              <div id="calc-row-twitch" style="display: none; justify-content: space-between; font-size: 11px; color: #ffffff;">
-                  <span>Twitch (<span id="calc-modal-twitch-status">VIP</span>):</span>
-                  <span id="calc-modal-twitch-val" style="color: var(--accent-neon); font-weight: 800;">+0.5</span>
-              </div>
-          </div>
+            <!-- Twitch (скрывается, если нет статуса) -->
+            <div id="calc-row-twitch" style="display: none; justify-content: space-between; font-size: 11px; color: #ffffff;">
+                <span>Twitch (<span id="calc-modal-twitch-status">VIP</span>):</span>
+                <span id="calc-modal-twitch-val" style="color: var(--accent-neon); font-weight: 800; font-family: 'SF Mono', monospace;">+0.5</span>
+            </div>
+        </div>
 
-          <!-- Итог -->
-          <div style="margin-bottom: 16px; text-align: center; padding: 10px; border-radius: 12px; background: #111115; border: 1px solid rgba(255,255,255,0.07);">
-              <div style="font-size: 9px; color: var(--text-color-muted); text-transform: uppercase; font-weight: 800;">Итого сегодня:</div>
-              <div style="font-size: 19px; font-weight: 900; color: #ff453a; margin-top: 2px;">
-                  <span id="calc-modal-total-reward">+0.1</span> <i class="fa-solid fa-fire" style="font-size: 14px;"></i>
-              </div>
-          </div>
+        <!-- Итог -->
+        <div style="margin-bottom: 18px; text-align: center;">
+            <div style="font-size: 10px; color: var(--text-color-muted); text-transform: uppercase; font-weight: 700;">Итого сегодня:</div>
+            <div style="font-size: 20px; font-weight: 900; color: #ff3b30; margin-top: 2px;">
+                <span id="calc-modal-total-reward">+0.1</span> <i class="fa-solid fa-fire" style="font-size: 15px;"></i>
+            </div>
+        </div>
 
-          <button class="premium-btn active-state" onclick="closeStreakCalcModal()">ПОНЯТНО</button>
-      </div>
-  </div>
+        <!-- Кнопка 1в1 как «ЗАБРАТЬ БОНУС» -->
+        <button class="premium-btn active-state" onclick="closeStreakCalcModal()">ПОНЯТНО</button>
+    </div>
+</div>
 
   <!-- === МОДАЛКА ВЫБОРА СУПЕРПРИЗА === -->
-  <div id="super-prize-modal" class="modal-overlay" onclick="if(event.target===this) closeSuperPrizeModal()">
-      <div class="bottom-sheet" style="max-width: 335px; border-radius: 20px; padding: 20px 16px; text-align: center;">
-          
-          <div style="font-size: 28px; margin-bottom: 6px; color: var(--accent-neon);"><i class="fa-solid fa-gift"></i></div>
-          <h3 style="margin: 0 0 6px 0; font-size: 15px; font-weight: 900; color: #ffffff; text-transform: uppercase; letter-spacing: 0.8px;">ТВОЙ СУПЕРПРИЗ!</h3>
-          <p style="font-size: 11px; color: #a1a1aa; margin: 0 0 16px 0; line-height: 1.4; font-weight: 500;">
-              Серия в 7 дней завершена! Выбери свою награду:
-          </p>
+<div id="super-prize-modal" class="modal-overlay" onclick="if(event.target===this) closeSuperPrizeModal()">
+    <div class="bottom-sheet" style="max-width: 335px; border-radius: 24px; padding: 22px 18px; text-align: center;">
+        
+        <div style="font-size: 32px; margin-bottom: 6px; filter: drop-shadow(0 0 14px rgba(255, 215, 0, 0.6));">🎁</div>
+        <h3 style="margin: 0 0 6px 0; font-size: 16px; font-weight: 900; color: #ffffff; text-transform: uppercase; letter-spacing: 0.8px; text-shadow: 0 0 15px rgba(255, 255, 255, 0.5);">ТВОЙ СУПЕРПРИЗ!</h3>
+        <p style="font-size: 11px; color: #e5e5ea; margin: 0 0 16px 0; line-height: 1.4; font-weight: 500;">
+            Серия в 7 дней завершена! Выбери свою награду:
+        </p>
 
-          <!-- Сетка из 2 карточек -->
-          <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px;">
-              
-              <!-- Вариант 1: Кейс -->
-              <div onclick="selectSuperPrizeReward('case')" style="background: #111115; border: 1px solid rgba(192, 132, 252, 0.45); border-radius: 14px; padding: 14px 8px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; cursor: pointer; transition: transform 0.16s ease;" onmousedown="this.style.transform='scale(0.96)';" onmouseup="this.style.transform='scale(1)';">
-                  <img src="https://storage.bot-t.com/bot/233790/photos/tgkeys.png" style="width: 72px; height: 72px; object-fit: contain; filter: drop-shadow(0 8px 18px rgba(124, 58, 237, 0.4));">
-                  <div style="margin-top: 10px; width: 100%;">
-                      <div style="font-size: 11px; font-weight: 900; color: #ffffff; line-height: 1.2;">КЕЙС<br>TELEGRAM</div>
-                      <span style="font-size: 8.5px; color: var(--accent-purple-light); font-weight: 900; text-transform: uppercase; display: block; margin-top: 5px; letter-spacing: 0.5px;">БЕСПЛАТНО</span>
-                  </div>
-              </div>
+        <!-- Сетка из 2 ярких карточек -->
+        <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 16px;">
+            
+            <!-- Вариант 1: Кейс -->
+            <div onclick="selectSuperPrizeReward('case')" style="border: 1px solid rgba(0, 242, 234, 0.35); border-radius: 18px; padding: 14px 8px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; cursor: pointer; transition: all 0.2s ease; box-shadow: 0 8px 24px rgba(0,0,0,0.6);" onmousedown="this.style.transform='scale(0.96)'; this.style.borderColor='rgba(0, 242, 234, 0.9)'; this.style.boxShadow='0 0 20px rgba(0, 242, 234, 0.35)';" onmouseup="this.style.transform='scale(1)';">
+                <img src="https://storage.bot-t.com/bot/233790/photos/tgkeys.png" style="width: 72px; height: 72px; object-fit: contain; filter: drop-shadow(0 10px 20px rgba(0, 242, 234, 0.35)); transform: scale(1.05);">
+                <div style="margin-top: 10px; width: 100%;">
+                    <div style="font-size: 11px; font-weight: 900; color: #ffffff; line-height: 1.2; text-shadow: 0 1px 4px rgba(0,0,0,0.8);">КЕЙС<br>TELEGRAM</div>
+                    <span style="font-size: 9px; color: #00f2ea; font-weight: 900; text-transform: uppercase; display: block; margin-top: 5px; text-shadow: 0 0 10px rgba(0, 242, 234, 0.7); letter-spacing: 0.5px;">БЕСПЛАТНО</span>
+                </div>
+            </div>
 
-              <!-- Вариант 2: +10 ГРИНД. МОНЕТ -->
-              <div onclick="selectSuperPrizeReward('coins')" style="background: #111115; border: 1px solid rgba(251, 191, 36, 0.4); border-radius: 14px; padding: 14px 8px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; cursor: pointer; transition: transform 0.16s ease;" onmousedown="this.style.transform='scale(0.96)';" onmouseup="this.style.transform='scale(1)';">
-                  <div style="width: 72px; height: 72px; display: flex; align-items: center; justify-content: center;">
-                      <i class="fa-solid fa-fire" style="font-size: 44px; color: #ff453a; filter: drop-shadow(0 0 18px rgba(255, 69, 58, 0.75));"></i>
-                  </div>
-                  <div style="margin-top: 10px; width: 100%;">
-                      <div style="font-size: 11px; font-weight: 900; color: #ffffff; line-height: 1.2;">+10<br>ГРИНД. МОНЕТ</div>
-                      <span style="font-size: 8.5px; color: var(--accent-neon); font-weight: 900; text-transform: uppercase; display: block; margin-top: 5px; letter-spacing: 0.5px;">НА БАЛАНС</span>
-                  </div>
-              </div>
+            <!-- Вариант 2: +10 ГРИНД. МОНЕТ -->
+            <div onclick="selectSuperPrizeReward('coins')" style="border: 1px solid rgba(255, 59, 48, 0.4); border-radius: 18px; padding: 14px 8px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; cursor: pointer; transition: all 0.2s ease; box-shadow: 0 8px 24px rgba(0,0,0,0.6);" onmousedown="this.style.transform='scale(0.96)'; this.style.borderColor='rgba(255, 59, 48, 0.9)';" onmouseup="this.style.transform='scale(1)';">
+                <div style="width: 72px; height: 72px; display: flex; align-items: center; justify-content: center;">
+                    <i class="fa-solid fa-fire" style="font-size: 46px; color: #ff3b30; filter: drop-shadow(0 0 22px rgba(255, 59, 48, 0.95));"></i>
+                </div>
+                <div style="margin-top: 10px; width: 100%;">
+                    <div style="font-size: 11px; font-weight: 900; color: #ffffff; line-height: 1.2; text-shadow: 0 1px 4px rgba(0,0,0,0.8);">+10<br>ГРИНД. МОНЕТ</div>
+                    <span style="font-size: 9px; color: #ff9500; font-weight: 900; text-transform: uppercase; display: block; margin-top: 5px; text-shadow: 0 0 10px rgba(255, 149, 0, 0.7); letter-spacing: 0.5px;">НА БАЛАНС</span>
+                </div>
+            </div>
 
-          </div>
+        </div>
 
-          <button class="premium-btn" style="width: 100%; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.1); color: #8e8e93; font-weight: 800; border-radius: 10px; padding: 10px;" onclick="closeSuperPrizeModal()">ОТМЕНА</button>
-      </div>
-  </div>
+        <button class="premium-btn" style="width: 100%; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.12); color: #8e8e93; font-weight: 800; border-radius: 12px; padding: 10px;" onclick="closeSuperPrizeModal()">ОТМЕНА</button>
+    </div>
+</div>
 
-  <!-- === МОДАЛКА ПОДРОБНОСТЕЙ ТГ ЗАДАНИЯ === -->
-  <div id="tg-task-info-modal" class="modal-overlay" onclick="if(event.target===this) closeTgTaskInfoModal()">
-      <div class="bottom-sheet" style="max-width: 320px; padding: 18px 16px; text-align: left;">
-          
-          <!-- Шапка -->
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
-              <div style="display: flex; align-items: center; gap: 8px;">
-                  <i id="tg-info-icon" class="fa-solid fa-circle-info" style="color: var(--accent-purple-light); font-size: 14px;"></i>
-                  <h3 id="tg-info-title" style="margin: 0; font-size: 13px; font-weight: 900; color: #fff; text-transform: uppercase; letter-spacing: 0.5px;">О задании</h3>
-              </div>
-              <button class="tour-close-btn" onclick="closeTgTaskInfoModal()"><i class="fa-solid fa-xmark"></i></button>
-          </div>
+ <!-- === МОДАЛКА ПОДРОБНОСТЕЙ ТГ ЗАДАНИЯ === -->
+<div id="tg-task-info-modal" class="modal-overlay" onclick="if(event.target===this) closeTgTaskInfoModal()">
+    <div class="bottom-sheet" style="box-shadow: none; -webkit-backdrop-filter: blur(35px); max-width: 320px; padding: 20px 18px; text-align: left;">
+        
+        <!-- Шапка -->
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <i id="tg-info-icon" class="fa-solid fa-circle-info" style="color: var(--accent-neon); font-size: 15px;"></i>
+                <h3 id="tg-info-title" style="margin: 0; font-size: 14px; font-weight: 900; color: #fff; text-transform: uppercase; letter-spacing: 0.5px;">О задании</h3>
+            </div>
+            <button class="tour-close-btn" onclick="closeTgTaskInfoModal()"><i class="fa-solid fa-xmark"></i></button>
+        </div>
 
-          <!-- Строки -->
-          <div id="tg-info-content" style="display: flex; flex-direction: column; gap: 9px; margin-bottom: 16px;">
-          </div>
+        <!-- Чистые строки без рамок и фонов -->
+        <div id="tg-info-content" style="display: flex; flex-direction: column; gap: 9px; margin-bottom: 18px;">
+        </div>
 
-          <button class="premium-btn active-state" onclick="closeTgTaskInfoModal()">ПОНЯТНО</button>
-      </div>
-  </div>
+        <!-- Кнопка ПОНЯТНО (1в1 как в калькуляторе стрика) -->
+        <button class="premium-btn active-state" onclick="closeTgTaskInfoModal()">ПОНЯТНО</button>
+    </div>
+</div>
 
-  <!-- === ДИАЛОГОВОЕ ОКНО: БЕСПЛАТНЫЙ БИЛЕТ === -->
-  <div id="ticket-success-modal" class="modal-overlay" onclick="if(event.target===this) closeTicketSuccessModal()">
-      <div class="bottom-sheet" style="background: #111115; border: 1px solid rgba(255, 255, 255, 0.1); max-width: 310px; padding: 20px 18px; text-align: center; border-radius: 18px;">
-          <h3 style="margin: 0 0 8px 0; font-size: 15px; font-weight: 900; color: #ffffff; text-transform: uppercase; letter-spacing: 0.8px;">БИЛЕТ ПОЛУЧЕН</h3>
-          <p id="ticket-modal-text" style="margin: 0 0 18px 0; font-size: 11.5px; color: #a1a1aa; font-weight: 500; line-height: 1.45;">Бесплатный ежедневный билет успешно начислен на ваш баланс!</p>
-          <button class="premium-btn active-state" style="width: 100%; height: 42px; font-size: 11px; font-weight: 900; letter-spacing: 0.8px;" onclick="closeTicketSuccessModal()">ОТЛИЧНО</button>
-      </div>
-  </div>
+  <!-- === ДИАЛОГОВОЕ ОКНО: БЕСПЛАТНЫЙ БИЛЕТ (БЕЗ ФИГУР) === -->
+<div id="ticket-success-modal" class="modal-overlay" onclick="if(event.target===this) closeTicketSuccessModal()">
+    <div class="bottom-sheet" style="background: rgba(14, 14, 18, 0.98); border: 1px solid rgba(255, 255, 255, 0.12); backdrop-filter: blur(35px); -webkit-backdrop-filter: blur(35px); max-width: 310px; padding: 22px 18px; text-align: center; border-radius: 20px;">
+        <h3 style="margin: 0 0 8px 0; font-size: 16px; font-weight: 900; color: #ffffff; text-transform: uppercase; letter-spacing: 0.8px;">БИЛЕТ ПОЛУЧЕН</h3>
+        <p id="ticket-modal-text" style="margin: 0 0 20px 0; font-size: 12px; color: #b0b0b8; font-weight: 500; line-height: 1.45;">Бесплатный ежедневный билет успешно начислен на ваш баланс!</p>
+        <button class="premium-btn active-state" style="width: 100%; height: 44px; font-size: 12px; font-weight: 900; letter-spacing: 0.8px;" onclick="closeTicketSuccessModal()">ОТЛИЧНО</button>
+    </div>
+</div>
 
-  <!-- === МОДАЛКА СПИСКА ВСЕХ СТАТУСОВ ГРИНДА === -->
+<!-- === МОДАЛКА СПИСКА ВСЕХ СТАТУСОВ ГРИНДА === -->
   <div id="statuses-modal" class="modal-overlay" onclick="if(event.target===this) closeStatusesModal()">
-      <div class="bottom-sheet" style="max-width: 335px; max-height: 85vh; overflow-y: auto; padding: 18px 16px; text-align: left;">
+      <div class="bottom-sheet" style="box-shadow: none; -webkit-backdrop-filter: blur(35px); max-width: 335px; max-height: 85vh; overflow-y: auto; padding: 18px 16px; text-align: left;">
           
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
               <div style="display: flex; align-items: center; gap: 8px;">
-                  <i class="fa-solid fa-shield-halved" style="color: var(--accent-purple-light); font-size: 14px;"></i>
+                  <i class="fa-solid fa-shield-halved" style="color: var(--accent-neon); font-size: 15px;"></i>
                   <h3 style="margin: 0; font-size: 13px; font-weight: 900; color: #fff; text-transform: uppercase; letter-spacing: 0.5px;">Статусы и Привилегии</h3>
               </div>
               <button class="tour-close-btn" onclick="closeStatusesModal()"><i class="fa-solid fa-xmark"></i></button>
           </div>
 
-          <p style="font-size: 10px; color: #a1a1aa; margin: 0 0 12px 0; line-height: 1.35;">
+          <p style="font-size: 10px; color: #b0b0b8; margin: 0 0 12px 0; line-height: 1.35;">
               Статус увеличивает ежедневную награду монет за стрик и количество бесплатных билетов:
           </p>
 
-          <div style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px;">
+          <div style="display: flex; flex-direction: column; gap: 9px; margin-bottom: 16px;">
               
               <!-- 1. СТАНДАРТ -->
               <div id="tier-card-standard" class="status-tier-card">
@@ -1262,9 +1255,9 @@
                       </div>
                       <span id="tier-badge-standard" class="status-badge-current" style="display: none;">АКТИВЕН</span>
                   </div>
-                  <div style="font-size: 9.5px; color: #a1a1aa; line-height: 1.4;">
-- Базовый сбор серии: <b style="color: #fff;">до +1.0 🔥</b> монет в день<br>
-- Ежедневный билет: <b style="color: #fff;">1 билет</b> каждые 24ч
+                  <div style="font-size: 9px; color: #a1a1aa; line-height: 1.4;">
+                      • Базовый сбор серии: <b style="color: #fff;">до +1.0 🔥</b> монет в день<br>
+                      • Ежедневный билет: <b style="color: #fff;">1 билет</b> каждые 24ч
                   </div>
                   <div style="font-size: 8px; color: var(--text-color-muted); font-style: italic;">
                       Доступен всем игрокам по умолчанию
@@ -1278,33 +1271,33 @@
                           <i class="fa-solid fa-crown" style="color: var(--accent-neon); font-size: 11px;"></i>
                           <span style="font-size: 11px; font-weight: 800; color: var(--accent-neon);">VIP БОНУС</span>
                       </div>
-                      <span id="tier-badge-vip" class="status-badge-current" style="display: none; background: var(--accent-neon); color: #000;">АКТИВЕН</span>
+                      <span id="tier-badge-vip" class="status-badge-current" style="display: none;">АКТИВЕН</span>
                   </div>
-                  <div style="font-size: 9.5px; color: #a1a1aa; line-height: 1.4;">
-- Бонус к стрику: <b style="color: var(--accent-neon);">+0.2 🔥</b> монет ежедневно<br>
-- Ежедневный билет: <b style="color: var(--accent-neon);">+1 билет</b> (всего 2 билета/день)
+                  <div style="font-size: 9px; color: #a1a1aa; line-height: 1.4;">
+                      • Бонус к стрику: <b style="color: var(--accent-neon);">+0.2 🔥</b> монет ежедневно<br>
+                      • Ежедневный билет: <b style="color: var(--accent-neon);">+1 билет</b> (всего 2 билета/день)
                   </div>
                   <div style="font-size: 8px; color: #8e8e93;">
-                      <b style="color: #fff;">Условие:</b> Активируется по реферальной программе (действует 7 дней)
+                      🔑 <b style="color: #fff;">Условие:</b> Активируется по реферальной программе (действует 7 дней)
                   </div>
               </div>
 
               <!-- 3. TWITCH VIP / SUB -->
-              <div id="tier-card-twitch" class="status-tier-card" style="border-left: 2px solid #c084fc;">
+              <div id="tier-card-twitch" class="status-tier-card" style="border-left: 2px solid #a970ff;">
                   <div style="display: flex; justify-content: space-between; align-items: center;">
                       <div style="display: flex; align-items: center; gap: 6px;">
-                          <i class="fa-brands fa-twitch" style="color: #c084fc; font-size: 12px;"></i>
-                          <span style="font-size: 11px; font-weight: 800; color: #c084fc;">TWITCH VIP / SUB</span>
+                          <i class="fa-brands fa-twitch" style="color: #a970ff; font-size: 12px;"></i>
+                          <span style="font-size: 11px; font-weight: 800; color: #a970ff;">TWITCH VIP / SUB</span>
                       </div>
-                      <span id="tier-badge-twitch" class="status-badge-current" style="display: none; background: var(--accent-purple); color: #fff;">АКТИВЕН</span>
+                      <span id="tier-badge-twitch" class="status-badge-current" style="display: none; background: #a970ff; color: #fff;">АКТИВЕН</span>
                   </div>
-                  <div style="font-size: 9.5px; color: #a1a1aa; line-height: 1.4;">
-- Мощный буст стрика: <b style="color: #c084fc;">+<span id="modal-twitch-coin-boost">0.5</span> 🔥</b> монет<br>
-- Ежедневные билеты: <b style="color: #c084fc;">+<span id="modal-twitch-ticket-boost">5</span> билетов</b> (всего 6/день!)<br>
-- Фиолетовый значок отличия
+                  <div style="font-size: 9px; color: #a1a1aa; line-height: 1.4;">
+                      • Мощный буст стрика: <b style="color: #a970ff;">+<span id="modal-twitch-coin-boost">0.5</span> 🔥</b> монет<br>
+                      • Ежедневные билеты: <b style="color: #a970ff;">+<span id="modal-twitch-ticket-boost">5</span> билетов</b> (всего 6/день!)<br>
+                      • Фиолетовый значок отличия
                   </div>
                   <div style="font-size: 8px; color: #8e8e93;">
-                      <b style="color: #fff;">Условие:</b> Подписка (Sub) или значок VIP на канале стримера в Twitch
+                      🟣 <b style="color: #fff;">Условие:</b> Подписка (Sub) или значок VIP на канале стримера в Twitch
                   </div>
               </div>
 
@@ -1316,52 +1309,52 @@
 
   <!-- === МОДАЛКА УСПЕХА === -->
   <div id="success-modal" class="modal-overlay" onclick="if(event.target===this) closeSuccessModal()">
-      <div class="bottom-sheet" style="max-width: 330px; width: 100%; background: transparent; border: none; box-shadow: none; padding: 10px; text-align: center;">
-          
-          <!-- Круглая зеленая иконка подарка -->
-          <div id="success-icon-box" style="width: 60px; height: 60px; border-radius: 50%; border: 1.5px solid var(--accent-green); background: rgba(52, 199, 89, 0.1); display: flex; align-items: center; justify-content: center; margin: 0 auto 14px; color: var(--accent-green-light); font-size: 24px; box-shadow: 0 0 24px rgba(52, 199, 89, 0.25);">
-              <i class="fa-solid fa-gift" id="success-modal-icon"></i>
-          </div>
+    <div class="bottom-sheet" style="max-width: 330px; width: 100%; background: transparent; border: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; padding: 10px; text-align: center;">
+        
+        <!-- Круглая зеленая иконка подарка -->
+        <div id="success-icon-box" style="width: 64px; height: 64px; border-radius: 50%; border: 1.5px solid #34c759; background: rgba(52, 199, 89, 0.08); display: flex; align-items: center; justify-content: center; margin: 0 auto 16px; color: #34c759; font-size: 26px; box-shadow: 0 0 25px rgba(52, 199, 89, 0.3);">
+            <i class="fa-solid fa-gift" id="success-modal-icon"></i>
+        </div>
 
-          <!-- Если выдается кейс со скином, показывается картинка -->
-          <img id="success-skin-img" src="" style="display: none; width: 100%; height: 155px; object-fit: contain; margin: 4px 0 14px 0; filter: drop-shadow(0 12px 24px rgba(0,0,0,0.9));">
+        <!-- Если выдается кейс со скином, показывается картинка -->
+        <img id="success-skin-img" src="" style="display: none; width: 100%; height: 160px; object-fit: contain; margin: 4px 0 16px 0; filter: drop-shadow(0 12px 24px rgba(0,0,0,0.9));">
 
-          <!-- Заголовок -->
-          <h3 style="margin: 0 0 8px 0; font-size: 17px; font-weight: 900; color: #ffffff; text-transform: uppercase; letter-spacing: 0.6px;">
-              НАГРАДА ПОЛУЧЕНА!
-          </h3>
-          
-          <!-- Сообщение о награде -->
-          <p id="success-message" style="margin: 0 0 20px 0; font-size: 12px; color: #d1d1d6; font-weight: 600; line-height: 1.45; text-align: center; max-width: 290px; margin-left: auto; margin-right: auto;">
-              Операция выполнена.
-          </p>
+        <!-- Заголовок -->
+        <h3 style="margin: 0 0 8px 0; font-size: 19px; font-weight: 900; color: #ffffff; text-transform: uppercase; letter-spacing: 0.6px;">
+            НАГРАДА ПОЛУЧЕНА!
+        </h3>
+        
+        <!-- Сообщение о награде -->
+        <p id="success-message" style="margin: 0 0 24px 0; font-size: 13px; color: #ffffff; font-weight: 600; line-height: 1.45; text-align: center; max-width: 290px; margin-left: auto; margin-right: auto;">
+            Операция выполнена.
+        </p>
 
-          <!-- Блок промокода (скрыт по умолчанию) -->
-          <div id="success-promo-container" style="display: none; flex-direction: column; gap: 6px; background: #111115; border: 1px dashed rgba(251, 191, 36, 0.45); padding: 12px; border-radius: 12px; margin-bottom: 16px;">
-              <span style="font-size: 9px; font-weight: 700; text-transform: uppercase; color: #a1a1aa; letter-spacing: 0.5px;">Ваш промокод:</span>
-              <span id="success-promo-code" style="font-size: 17px; font-weight: 900; color: var(--accent-neon); letter-spacing: 1.5px; cursor: pointer;" onclick="copyPromo(this)">CODE123</span>
-          </div>
+        <!-- Блок промокода (скрыт по умолчанию) -->
+        <div id="success-promo-container" style="display: none; flex-direction: column; gap: 6px; background: rgba(255, 255, 255, 0.05); border: 1px dashed rgba(255, 215, 0, 0.4); padding: 12px; border-radius: 12px; margin-bottom: 16px;">
+            <span style="font-size: 10px; font-weight: 700; text-transform: uppercase; color: #e5e5ea; letter-spacing: 0.5px;">Ваш промокод:</span>
+            <span id="success-promo-code" style="font-size: 18px; font-weight: 900; color: var(--accent-neon); letter-spacing: 1.5px; cursor: pointer;" onclick="copyPromo(this)">CODE123</span>
+        </div>
 
-          <!-- Кнопка ОТЛИЧНО -->
-          <button onclick="closeSuccessModal()" class="premium-btn active-state" style="width: 100%; height: 44px; font-size: 11.5px; font-weight: 900; letter-spacing: 0.8px;">
-              ОТЛИЧНО
-          </button>
-      </div>
-  </div>
+        <!-- Кнопка ОТЛИЧНО (в точности как на скриншоте) -->
+        <button onclick="closeSuccessModal()" style="width: 100%; height: 48px; background: rgba(255, 215, 0, 0.05); border: 1.5px solid rgba(255, 215, 0, 0.4); border-radius: 16px; color: #ffd700; font-size: 13px; font-weight: 900; letter-spacing: 0.8px; text-transform: uppercase; cursor: pointer; transition: all 0.15s ease; box-shadow: 0 0 15px rgba(255, 215, 0, 0.08);" onmousedown="this.style.transform='scale(0.98)'; this.style.borderColor='rgba(255, 215, 0, 0.8)';" onmouseup="this.style.transform='scale(1)';">
+            ОТЛИЧНО
+        </button>
+    </div>
+</div>
 
-  <!-- ЕДИНОЕ ОКНО УПРАВЛЕНИЯ: ДОБАВЛЕНИЕ, РЕДАКТИРОВАНИЕ, УДАЛЕНИЕ -->
+ <!-- ЕДИНОЕ ОКНО УПРАВЛЕНИЯ: ДОБАВЛЕНИЕ, РЕДАКТИРОВАНИЕ, УДАЛЕНИЕ -->
   <div id="admin-skin-modal" class="modal-overlay" onclick="if(event.target===this) closeAddSkinModal()">
-      <div class="bottom-sheet" style="background: #111115; border: 1px solid rgba(255, 255, 255, 0.1); max-width: 330px; max-height: 85vh; overflow-y: auto; padding: 18px 16px; text-align: left;">
+      <div class="bottom-sheet" style="background: rgba(14, 14, 18, 0.96); border: 1px solid rgba(255, 255, 255, 0.12); backdrop-filter: blur(35px); -webkit-backdrop-filter: blur(35px); max-width: 330px; max-height: 85vh; overflow-y: auto; padding: 18px 16px; text-align: left;">
           
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-              <h3 style="margin: 0; font-size: 12.5px; font-weight: 900; color: #fff; text-transform: uppercase;">СКИНЫ МАГАЗИНА</h3>
+              <h3 style="margin: 0; font-size: 13px; font-weight: 900; color: #fff; text-transform: uppercase;">СКИНЫ МАГАЗИНА</h3>
               <button class="tour-close-btn" onclick="closeAddSkinModal()"><i class="fa-solid fa-xmark"></i></button>
           </div>
 
           <!-- ПЕРЕКЛЮЧАТЕЛЬ: НОВЫЙ ИЛИ РЕДАКТИРОВАТЬ -->
-          <div style="display: flex; background: #09090b; border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 3px; margin-bottom: 12px; gap: 4px;">
-              <button id="admin-mode-btn-add" class="premium-btn active-state" style="flex: 1; padding: 6px 0; font-size: 9.5px;" onclick="switchAdminSkinMode('add')">ДОБАВИТЬ</button>
-              <button id="admin-mode-btn-edit" class="premium-btn" style="flex: 1; padding: 6px 0; font-size: 9.5px; background: transparent; border: none; color: var(--text-color-muted);" onclick="switchAdminSkinMode('edit')">НА ВИТРИНЕ</button>
+          <div style="display: flex; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 2px; margin-bottom: 12px; gap: 4px;">
+              <button id="admin-mode-btn-add" class="premium-btn active-state" style="flex: 1; padding: 6px 0; font-size: 10px;" onclick="switchAdminSkinMode('add')">➕ ДОБАВИТЬ</button>
+              <button id="admin-mode-btn-edit" class="premium-btn" style="flex: 1; padding: 6px 0; font-size: 10px; background: transparent; border: none; color: var(--text-color-muted);" onclick="switchAdminSkinMode('edit')">✏️ НА ВИТРИНЕ</button>
           </div>
 
           <!-- 1. ВЫБОР СКИНА ИЗ СУЩЕСТВУЮЩИХ (ДЛЯ РЕЖИМА РЕДАКТИРОВАНИЯ) -->
@@ -1394,22 +1387,22 @@
           <div style="display: flex; gap: 8px; margin-bottom: 16px;">
               <div style="flex: 1.2;">
                   <span style="font-size: 8px; font-weight: 800; color: var(--text-color-muted); text-transform: uppercase;">Цена (монеты):</span>
-                  <input id="admin-skin-cost" type="number" step="0.5" placeholder="50.0" style="width: 100%; background: #09090b; border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 8px 10px; color: #fff; font-size: 11px; outline: none; margin-top: 4px;">
+                  <input id="admin-skin-cost" type="number" step="0.5" placeholder="50.0" style="width: 100%; box-sizing: border-box; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 8px 10px; color: #fff; font-size: 11px; outline: none; margin-top: 4px;">
               </div>
               <div style="flex: 0.8;">
                   <span style="font-size: 8px; font-weight: 800; color: var(--text-color-muted); text-transform: uppercase;">Остаток:</span>
-                  <input id="admin-skin-qty" type="number" value="1" min="0" style="width: 100%; background: #09090b; border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 8px 10px; color: #fff; font-size: 11px; outline: none; margin-top: 4px;">
+                  <input id="admin-skin-qty" type="number" value="1" min="0" style="width: 100%; box-sizing: border-box; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 8px 10px; color: #fff; font-size: 11px; outline: none; margin-top: 4px;">
               </div>
           </div>
 
-          <!-- КНОПКИ ДЕЙСТВИЙ -->
+          <!-- КНОПКИ ДЕЙСТВИЙ (МЕНЯЮТСЯ В ЗАВИСИМОСТИ ОТ РЕЖИМА) -->
           <div id="admin-action-add-group" style="display: flex; gap: 8px;">
               <button class="premium-btn" style="flex: 1; background: rgba(255,255,255,0.05); color: #8e8e93;" onclick="closeAddSkinModal()">ОТМЕНА</button>
               <button class="premium-btn active-state" style="flex: 1.3; color: #fff; font-weight: 900;" onclick="submitAdminAddSkin()">ДОБАВИТЬ</button>
           </div>
 
           <div id="admin-action-edit-group" style="display: none; gap: 8px;">
-              <button class="premium-btn" style="flex: 1; background: rgba(255, 69, 58, 0.14); border: 1px solid rgba(255, 69, 58, 0.4); color: #ff453a;" onclick="submitAdminDeleteSkin()">
+              <button class="premium-btn" style="flex: 1; background: rgba(255, 69, 58, 0.15); border: 1px solid rgba(255, 69, 58, 0.4); color: #ff453a;" onclick="submitAdminDeleteSkin()">
                   <i class="fa-solid fa-trash"></i> УДАЛИТЬ
               </button>
               <button class="premium-btn active-state" style="flex: 1.3; color: #fff; font-weight: 900;" onclick="submitAdminEditSkin()">
@@ -1422,19 +1415,19 @@
   
   <!-- 2. МОДАЛКА ВЫБОРА СКИНА СО СПОЙЛЕРОМ ФИЛЬТРОВ -->
   <div id="admin-skin-picker-modal" class="modal-overlay" onclick="if(event.target===this) closeSkinPickerModal()">
-      <div class="bottom-sheet" style="background: #111115; border: 1px solid rgba(255, 255, 255, 0.1); max-width: 360px; padding: 18px; text-align: left;">
+      <div class="bottom-sheet" style="background: rgba(14, 14, 18, 0.98); border: 1px solid rgba(255, 255, 255, 0.14); backdrop-filter: blur(40px); -webkit-backdrop-filter: blur(40px); max-width: 360px; padding: 18px; text-align: left;">
           
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-              <h3 style="margin: 0; font-size: 12.5px; font-weight: 900; color: #fff; text-transform: uppercase;">ВЫБОР ИЗ MARKET_CACHE</h3>
+              <h3 style="margin: 0; font-size: 13px; font-weight: 900; color: #fff; text-transform: uppercase;">ВЫБОР ИЗ MARKET_CACHE</h3>
               <button class="tour-close-btn" onclick="closeSkinPickerModal()"><i class="fa-solid fa-xmark"></i></button>
           </div>
 
           <!-- Строка быстрого поиска -->
           <div style="margin-bottom: 8px;">
-              <input id="picker-search-query" type="text" placeholder="Название (AK-47, AWP, Printstream)..." oninput="debouncedFetchMarketSkins()" style="width: 100%; background: #09090b; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 8px 12px; color: #fff; font-size: 11px; outline: none;">
+              <input id="picker-search-query" type="text" placeholder="Название (AK-47, AWP, Printstream)..." style="width: 100%; box-sizing: border-box; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 8px 12px; color: #fff; font-size: 11px; outline: none;">
           </div>
 
-          <!-- СПОЙЛЕР ФИЛЬТРОВ -->
+          <!-- СПОЙЛЕР ФИЛЬТРОВ (СКРЫТ ПО УМОЛЧАНИЮ) -->
           <div class="filter-spoiler" id="picker-spoiler">
               <div class="filter-spoiler-header" onclick="togglePickerSpoiler()">
                   <span><i class="fa-solid fa-sliders" style="margin-right: 5px;"></i> Фильтры выборки</span>
@@ -1480,7 +1473,7 @@
 
                   <!-- Чекбокс: Только оружие -->
                   <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 9px; color: #fff; font-weight: 700; margin-top: 2px;">
-                      <input id="picker-only-weapons" type="checkbox" checked style="accent-color: var(--accent-purple-light);">
+                      <input id="picker-only-weapons" type="checkbox" checked style="accent-color: var(--accent-neon);">
                       Только оружие (без наклеек и граффити)
                   </label>
               </div>
@@ -1507,7 +1500,7 @@
   <!-- ДИАЛОГОВОЕ ОКНО ОБУЧЕНИЯ В НИЖНЕЙ ЗОНЕ -->
   <div id="tour-card" class="tour-card" style="display: none;">
       <div class="tour-card-header">
-          <span class="tour-step-badge" id="tour-step-badge">Шаг 1 из 6</span>
+          <span class="tour-step-badge" id="tour-step-badge">Шаг 1 из 4</span>
           <button class="tour-close-btn" onclick="closeGrindTour()"><i class="fa-solid fa-xmark"></i></button>
       </div>
 
@@ -1532,7 +1525,7 @@
           <div class="preloader-icon-ring">
               <i class="fa-solid fa-rotate-right fa-spin"></i>
           </div>
-          <span style="font-size: 9.5px; font-weight: 800; color: #fff; letter-spacing: 0.8px; text-transform: uppercase;">Загрузка</span>
+          <span style="font-size: 10px; font-weight: 800; color: #fff; letter-spacing: 0.8px; text-transform: uppercase;">Загрузка</span>
       </div>
   </div>
   
@@ -1542,7 +1535,7 @@
 
   <script>
     // ==========================================
-    // БАЗА И ИНИЦИАЛИЗАЦИЯ
+    // 🛡️ БАЗА И ИНИЦИАЛИЗАЦИЯ
     // ==========================================
     const tg = window.Telegram.WebApp;
     tg.ready();
@@ -1563,11 +1556,10 @@
     let grindSettings = { twitch_status_boost_coins: 0.5, twitch_status_free_tickets: 5, ref_boost_coins_per_user: 0.1 };
 
     let shopItems = [];
-
-    // ==========================================
-    // МАГАЗИН: СКИНЫ И АДМИНКА С MARKET_CACHE
-    // ==========================================
-    let currentShopTab = 'skins';
+// ==========================================
+// 🛍️ МАГАЗИН: СКИHЫ И АДМИНКА С MARKET_CACHE
+// ==========================================
+let currentShopTab = 'skins';
 
     // Переключение спойлера фильтров
     window.togglePickerSpoiler = function() {
@@ -1578,15 +1570,16 @@
         }
     };
 
-    // Запасной скин
+   // Запасной скин (локальный путь без /public/ + fallback на случай отсутствия локального файла)
     const DEFAULT_SKIN_FALLBACK = '/static/default_skin.png';
     const STEAM_FALLBACK_IMG = 'https://community.cloudflare.steamstatic.com/economy/image/-9a81dlWLwJ2UUGcVs_nsVtzdOEdtWwKGZZLQHTxDZ7I56KU0Zwwo4NUX4oFJZEHLbXH5ApeO4YmlhxYQknCRvCo04DEVlxkKgpovbSsLQJf0ebcZThH_t26q5GHqPrxN7LEmyVQ7MEpiLuSrYmnjQO3-UdsZGHyd4_Bd1RvM1vV_Va5k-rm1pS8vc6fnXJluD5iuyG6cZ9l4w/180fx180f';
 
-    // Надежный CDN Steam через Cloudflare
+    // ⚡ Надежный CDN Steam через Cloudflare (открывается без блокировок и таймаутов)
     function formatSteamImg(url) {
         if (!url) return DEFAULT_SKIN_FALLBACK;
         let clean = url.trim();
 
+        // Если передан только хэш картинки без домена
         if (!clean.startsWith('http://') && !clean.startsWith('https://')) {
             if (clean.startsWith('//')) {
                 clean = 'https:' + clean;
@@ -1595,6 +1588,7 @@
             }
         }
 
+        // Заменяем заблокированный Akamai на рабочий Cloudflare
         clean = clean.replace('steamcommunity-a.akamaihd.net', 'community.cloudflare.steamstatic.com')
                      .replace('community.akamai.steamstatic.com', 'community.cloudflare.steamstatic.com');
         
@@ -1602,10 +1596,10 @@
         return clean + '/360fx360f';
     }
 
-    // Кэш изображений в оперативной памяти
+    // 🚀 Кэш изображений в оперативной памяти
     const skinImageMemoryCache = new Map();
 
-    // Асинхронная предзагрузка и мгновенное раскодирование в видеопамять
+    // Асинхронная предзагрузка и мгновенное раскодирование в видеопамять (Promise)
     function preloadImageAsync(url) {
         return new Promise((resolve) => {
             if (!url || url.includes('default_skin.png')) return resolve(null);
@@ -1635,7 +1629,7 @@
                     resolve(img);
                 }
             };
-            img.onerror = () => resolve(null);
+            img.onerror = () => resolve(null); // Не прерываем цепочку ошибок
             img.src = targetUrl;
         });
     }
@@ -1644,12 +1638,8 @@
         preloadImageAsync(url);
     }
 
-    // Главная функция бесшовного обновления
-    let isFullReloadRunning = false;
+    // ⚡ Главная функция бесшовного обновления: опрашивает БД, кэширует ВСЕ картинки и открывает страницу монолитом
     window.fullAppReloadWithPreload = async function() {
-        if (isFullReloadRunning) return;
-        isFullReloadRunning = true;
-
         const preloader = document.getElementById('app-preloader');
         const reloadBtn = document.getElementById('manual-reload-btn');
 
@@ -1658,13 +1648,15 @@
         if (tg.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
 
         try {
+            // 1. Параллельно запрашиваем свежие данные из базы (пользователь, задания, скины, промо)
             const [userData, tasksData, skinsRes, promosRes] = await Promise.allSettled([
                 window.makeApiRequest('/api/v1/user/me', {}, 'POST'),
                 window.makeApiRequest(`/api/v1/telegram/tasks?user_id=${tg.initDataUnsafe?.user?.id}`, {}, 'GET', true),
-                fetch('/api/v1/user/grind/shop/skins', { cache: 'no-store' }).then(r => r.ok ? r.json() : []),
-                fetch('/api/v1/user/grind/shop', { cache: 'no-store' }).then(r => r.ok ? r.json() : [])
+                fetch('/api/v1/user/grind/shop/skins').then(r => r.ok ? r.json() : []),
+                fetch('/api/v1/user/grind/shop').then(r => r.ok ? r.json() : [])
             ]);
 
+            // Применяем свежего пользователя
             if (userData.status === 'fulfilled' && userData.value) {
                 const data = userData.value;
                 userState.is_admin = !!data.is_admin;
@@ -1680,6 +1672,7 @@
                 localStorage.setItem('cache_user_state', JSON.stringify({ ...userState, grind_settings: grindSettings }));
             }
 
+            // Обрабатываем свежие скины и промо
             const freshSkins = [];
             const imagesToPreload = [];
 
@@ -1709,7 +1702,7 @@
                         reward: p.reward_value,
                         title: `+${p.reward_value} на баланс 🟡`,
                         icon: 'fa-coins',
-                        color: '#fbbf24',
+                        color: '#FFD700',
                         quantity: p.quantity
                     });
                 });
@@ -1718,12 +1711,15 @@
 
             shopItems = [...baseTickets, ...freshSkins, ...freshPromos];
 
+            // Добавляем картинки обучения в пул предзагрузки
             grindTourSteps.forEach(st => { if (st.img) imagesToPreload.push(st.img); });
 
+            // 2. ⚡ Асинхронно раскодируем все картинки в память (с предохранителем по времени 1.5 сек)
             const preloadingPromise = Promise.allSettled(imagesToPreload.map(url => preloadImageAsync(url)));
             const timeoutPromise = new Promise(r => setTimeout(r, 1500));
             await Promise.race([preloadingPromise, timeoutPromise]);
 
+            // 3. Синхронно отрисовываем весь DOM в готовом виде
             updateUI();
             if (tasksData.status === 'fulfilled' && Array.isArray(tasksData.value)) {
                 telegramTasksCache = tasksData.value;
@@ -1737,27 +1733,19 @@
         } catch (e) {
             console.error("Ошибка синхронизации:", e);
         } finally {
+            // Плавно снимаем экран прелоадера — перед пользователем уже 100% загруженный интерфейс
             setTimeout(() => {
                 if (preloader) preloader.classList.remove('active');
                 if (reloadBtn) reloadBtn.classList.remove('reload-btn-spinning');
-                isFullReloadRunning = false;
             }, 120);
         }
     };
 
     window.openSkinPickerModal = function() {
         document.getElementById('admin-skin-picker-modal').classList.add('visible');
-        fetchMarketSkins();
+        fetchMarketSkins(); // Сразу подгружаем первые скины по дефолтным фильтрам
     };
     window.closeSkinPickerModal = () => document.getElementById('admin-skin-picker-modal').classList.remove('visible');
-
-    let pickerSearchDebounce = null;
-    window.debouncedFetchMarketSkins = function() {
-        clearTimeout(pickerSearchDebounce);
-        pickerSearchDebounce = setTimeout(() => {
-            fetchMarketSkins();
-        }, 280);
-    };
 
     // Запрос в market_cache с учётом всех фильтров
     window.fetchMarketSkins = async function() {
@@ -1787,20 +1775,20 @@
             }
 
             const fragment = document.createDocumentFragment();
-            items.forEach((item, idx) => {
+            items.forEach(item => {
                 const card = document.createElement('div');
                 card.className = 'market-skin-card';
                 card.onclick = () => selectSkinFromPicker(item);
 
                 const fastImg = formatSteamImg(item.image_url);
-                if (idx < 8) preloadAndCacheSkinImage(fastImg);
+                preloadAndCacheSkinImage(fastImg);
 
                 const pRub = parseFloat(item.price_rub || 0);
                 const displayPriceRub = pRub < 10 ? pRub.toFixed(2) : pRub.toFixed(0);
                 const cleanImg = fastImg && !fastImg.includes('null') ? fastImg : STEAM_FALLBACK_IMG;
 
                 card.innerHTML = `
-                    <img src="${cleanImg}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.onerror=null; this.src=STEAM_FALLBACK_IMG;" style="width: 100%; height: 50px; object-fit: contain; margin-bottom: 4px;">
+                    <img src="${cleanImg}" decoding="async" referrerpolicy="no-referrer" onerror="this.onerror=null; this.src=STEAM_FALLBACK_IMG;" style="width: 100%; height: 50px; object-fit: contain; margin-bottom: 4px;">
                     <div style="font-size: 9px; font-weight: 800; color: #fff; line-height: 1.1; margin-bottom: 3px; max-height: 22px; overflow: hidden;">${item.market_hash_name}</div>
                     <div style="font-size: 9px; font-weight: 900; color: var(--accent-neon); margin-top: auto;">${displayPriceRub} ₽</div>
                 `;
@@ -1817,19 +1805,20 @@
     window.selectSkinFromPicker = function(item) {
         document.getElementById('admin-skin-name-val').value = item.market_hash_name;
         document.getElementById('selected-skin-title').textContent = item.market_hash_name;
-        document.getElementById('selected-skin-img').src = formatSteamImg(item.image_url);
+        document.getElementById('selected-skin-img').src = item.image_url;
         const pSel = parseFloat(item.price_rub || 0);
         document.getElementById('selected-skin-price-rub').textContent = `Цена Steam: ~${pSel < 10 ? pSel.toFixed(2) : pSel.toFixed(0)} ₽`;
         document.getElementById('selected-skin-box').style.display = 'flex';
 
+        // Закрываем окно поиска и возвращаемся к добавлению
         closeSkinPickerModal();
         if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
     };
 
+   // ==========================================
+    // ⚙️ УПРАВЛЕНИЕ СКИНАМИ (ДОБАВИТЬ / ИЗМЕНИТЬ / УДАЛИТЬ)
     // ==========================================
-    // УПРАВЛЕНИЕ СКИНАМИ (ДОБАВИТЬ / ИЗМЕНИТЬ / УДАЛИТЬ)
-    // ==========================================
-    let currentAdminSkinMode = 'add';
+    let currentAdminSkinMode = 'add'; // Режимы: 'add' (создание) или 'edit' (с витрины)
 
     window.openAddSkinModal = function() {
         switchAdminSkinMode('add');
@@ -1851,7 +1840,7 @@
         if (select) select.value = '';
     }
 
-    // Переключение вкладок «ДОБАВИТЬ» и «НА ВИТРИНЕ»
+    // Переключение вкладок «➕ ДОБАВИТЬ» и «✏️ НА ВИТРИНЕ»
     window.switchAdminSkinMode = function(mode) {
         currentAdminSkinMode = mode;
         resetAdminSkinForm();
@@ -1886,6 +1875,7 @@
             groupAdd.style.display = 'none';
             groupEdit.style.display = 'flex';
 
+            // Наполняем выпадающий список скинами, которые сейчас выставлены в магазине
             const select = document.getElementById('admin-existing-skin-select');
             select.innerHTML = '<option value="">-- Выберите скин --</option>';
             const currentSkins = shopItems.filter(i => i.type === 'skin');
@@ -1935,6 +1925,7 @@
                 quantity: qty
             }, 'POST');
 
+            // 🔥 СБРАСЫВАЕМ КЭШ, ЧТОБЫ СКИН ПОЯВИЛСЯ СРАЗУ
             localStorage.removeItem('cache_shop_skins');
 
             closeAddSkinModal();
@@ -2002,7 +1993,6 @@
             if (confirm(`Удалить скин «${skinName}» из магазина?`)) doDelete();
         }
     };
-
     const MAX_STREAK = 10;
     const GRIND_COOLDOWN = 24 * 60 * 60 * 1000;
 
@@ -2012,8 +2002,8 @@
     let telegramTasksCache = null;
 
     document.addEventListener('DOMContentLoaded', () => {
-        restoreSavedTabs();
-        initTabSwipe();
+        restoreSavedTabs(); // Восстанавливаем вкладку, на которой был пользователь
+        initTabSwipe();     // Включаем свайп влево-вправо на мобильных
 
         loadTelegramTasks();
         fetchShopItems();
@@ -2022,54 +2012,52 @@
         initPullToRefresh();
 
         // ==========================================
-        // ЕДИНОЕ ОБЪЕДИНЕНИЕ ШАПОК И СКРОЛЛ-БЛЮР (БЕЗ ПОЛЛИНГА)
-        // ==========================================
-        const scrollArea = document.getElementById('main-scroll-area');
-        const questsMenus = document.getElementById('quests-sticky-menus');
+// 🔥 ЕДИНОЕ ОБЪЕДИНЕНИЕ ШАПОК И СКРОЛЛ-БЛЮР 🔥
+// ==========================================
+function unifyHeader() {
+    const topHeader = document.getElementById('universal-top-header');
+    const questsMenus = document.getElementById('quests-sticky-menus');
+    const scrollArea = document.getElementById('main-scroll-area');
 
-        function unifyHeader() {
-            const topHeader = document.getElementById('universal-top-header');
-            if (topHeader && questsMenus) {
-                if (questsMenus.parentElement !== topHeader) {
-                    topHeader.appendChild(questsMenus);
-                }
-                if (scrollArea && topHeader.offsetHeight > 50) {
-                    scrollArea.style.paddingTop = (topHeader.offsetHeight + 10) + 'px';
-                }
-                return true;
-            }
-            return false;
+    if (topHeader && questsMenus) {
+        // Переносим меню внутрь шапки top_nav второй строкой
+        if (questsMenus.parentElement !== topHeader) {
+            topHeader.appendChild(questsMenus);
         }
-
-        if (!unifyHeader()) {
-            const headerObserver = new MutationObserver(() => {
-                if (unifyHeader()) headerObserver.disconnect();
-            });
-            headerObserver.observe(document.body, { childList: true, subtree: true });
-            setTimeout(() => headerObserver.disconnect(), 4000);
+        // Автоматически выставляем правильный отступ для скролла под любую высоту экрана
+        if (scrollArea && topHeader.offsetHeight > 50) {
+            scrollArea.style.paddingTop = (topHeader.offsetHeight + 10) + 'px';
         }
+    }
+}
 
-        window.addEventListener('resize', unifyHeader, { passive: true });
+// Проверяем появление top_nav при старте
+const headerSyncInterval = setInterval(() => {
+    const topHeader = document.getElementById('universal-top-header');
+    if (topHeader) {
+        unifyHeader();
+        clearInterval(headerSyncInterval);
+    }
+}, 30);
+setTimeout(() => clearInterval(headerSyncInterval), 3000);
 
-        // Оптимизированный слушатель скролла через rAF
-        if (scrollArea) {
-            let scrollRaf = null;
-            let lastScrolledState = false;
-            scrollArea.addEventListener('scroll', () => {
-                if (scrollRaf) return;
-                scrollRaf = requestAnimationFrame(() => {
-                    const topHeader = document.getElementById('universal-top-header');
-                    if (topHeader) {
-                        const isScrolled = scrollArea.scrollTop > 5;
-                        if (isScrolled !== lastScrolledState) {
-                            lastScrolledState = isScrolled;
-                            topHeader.classList.toggle('scrolled', isScrolled);
-                        }
-                    }
-                    scrollRaf = null;
-                });
-            }, { passive: true });
+window.addEventListener('resize', unifyHeader);
+
+// Единый слушатель скролла — управляет классом .scrolled только на общем родителе
+const scrollArea = document.getElementById('main-scroll-area');
+if (scrollArea) {
+    scrollArea.addEventListener('scroll', () => {
+        const topHeader = document.getElementById('universal-top-header');
+        if (!topHeader) return;
+        
+        const isScrolled = scrollArea.scrollTop > 5;
+        if (isScrolled) {
+            topHeader.classList.add('scrolled');
+        } else {
+            topHeader.classList.remove('scrolled');
         }
+    }, { passive: true });
+}
 
         const grindBtn = document.getElementById('grind-btn');
         if (grindBtn) {
@@ -2077,6 +2065,7 @@
                 if (grindBtn.disabled) return;
                 if (tg.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
 
+                const origHtml = grindBtn.innerHTML;
                 grindBtn.disabled = true;
                 grindBtn.className = "premium-btn locked-state";
                 grindBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
@@ -2084,15 +2073,18 @@
                 try {
                     const res = await window.makeApiRequest('/api/v1/user/grind/claim', {}, 'POST');
                     
+                    // 1. Обновляем локальный стейт
                     userState.coins = parseFloat(res.new_coins);
                     userState.streakDays = res.streak_days;
                     userState.lastGrindTime = res.last_grind_at;
 
+                    // 2. Мгновенно перезаписываем кэш пользователя в localStorage
                     localStorage.setItem('cache_user_state', JSON.stringify({ 
                         ...userState, 
                         grind_settings: grindSettings 
                     }));
 
+                    // 3. Синхронизируем глобальный кэш bootstrap
                     try {
                         const b = JSON.parse(localStorage.getItem('cache_bootstrap') || '{}');
                         if (b && b.user) {
@@ -2103,14 +2095,15 @@
                         }
                     } catch (cacheErr) {}
 
+                    // 4. Перерисовываем UI (запустит таймер кулдауна)
                     updateUI();
 
                     showFloatText(grindBtn, `+${parseFloat(res.reward_claimed).toFixed(2)}`, 'var(--accent-neon)');
                     if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
                 } catch (e) {
-                    window.customAlert(e.message || "Ошибка получения бонуса");
-                    updateUI();
-                }
+    window.customAlert(e.message || "Ошибка получения бонуса");
+    updateUI();
+}
             });
         }
     });
@@ -2133,17 +2126,17 @@
                 window.coinsPurchasesEnabled = cachedBootstrap?.menu?.coins_purchases_enabled !== false;
             } catch(e) { window.coinsPurchasesEnabled = true; }
 
-            // 1. Мгновенно достаем данные пользователя из кэша (0 мс)
+            // ⚡ 1. Мгновенно достаем данные пользователя из кэша (0 мс)
             try {
                 const cachedUser = JSON.parse(localStorage.getItem('cache_user_state') || 'null');
                 if (cachedUser) {
                     Object.assign(userState, cachedUser);
                     if (cachedUser.grind_settings) grindSettings = cachedUser.grind_settings;
-                    updateUI();
+                    updateUI(); // Монеты, стрик и кнопка отрисуются моментально!
                 }
             } catch(e) {}
 
-            // 2. Фоновый сетевой запрос для актуализации
+            // 🔄 2. Фоновый сетевой запрос для актуализации
             const data = await window.makeApiRequest('/api/v1/user/me', {}, 'POST');
             userState.is_admin = !!data.is_admin;
             userState.tickets = data.tickets || 0;
@@ -2157,22 +2150,23 @@
 
             if (data.grind_settings) grindSettings = data.grind_settings;
 
+            // Сохраняем свежие данные в кэш для следующего быстрого открытия
             try {
                 localStorage.setItem('cache_user_state', JSON.stringify({ ...userState, grind_settings: grindSettings }));
             } catch(e) {}
 
             updateUI();
-            setInterval(() => {
-                if (!document.hidden) updateUI();
-            }, 60000); 
+            setInterval(updateUI, 60000); 
         } catch (e) {
             console.error("Init error:", e);
         }
     }
 
-    // Универсальное склонение слов по числам и падежам
+    // 🔤 Универсальное склонение слов по числам и падежам
     function pluralize(n, forms) {
+        // forms: [для 1, для 2-4, для 5-0 / 11-19]
         const num = Math.abs(Number(n));
+        // Для дробных чисел (0.1, 0.5) всегда форма родительного падежа ед. ч.
         if (num % 1 !== 0) return forms[1]; 
         
         const rem100 = num % 100;
@@ -2184,7 +2178,7 @@
     }
 
     // ==========================================
-    // UI ОБНОВЛЕНИЯ
+    // 🎨 UI ОБНОВЛЕНИЯ
     // ==========================================
     function isTwitchBoostActive() { return userState.twitch_status === 'vip' || userState.twitch_status === 'subscriber'; }
     function isVipActive() {
@@ -2216,7 +2210,7 @@
         if (statusEl) {
             const chevron = `<i class="fa-solid fa-chevron-right" style="font-size: 7px; opacity: 0.5; margin-left: 2px;"></i>`;
             if (userState.twitch_status === 'subscriber' || userState.twitch_status === 'vip') {
-                statusEl.innerHTML = `<span style="color:#c084fc;">Twitch ${userState.twitch_status === 'vip' ? 'VIP' : 'SUB'}</span> ${chevron}`;
+                statusEl.innerHTML = `<span style="color:#a970ff;">Twitch ${userState.twitch_status === 'vip' ? 'VIP' : 'SUB'}</span> ${chevron}`;
             } else if (isVipActive()) {
                 statusEl.innerHTML = `<span style="color:var(--accent-neon);">VIP Бонус</span> ${chevron}`;
             } else {
@@ -2258,6 +2252,7 @@
 
         renderFreeTicketBtn();
 
+        // Показываем кнопку админа, если у пользователя есть права
         const adminPanel = document.getElementById('admin-skin-panel');
         if (adminPanel) {
             adminPanel.style.display = (userState.is_admin && currentShopTab === 'skins') ? 'block' : 'none';
@@ -2269,6 +2264,7 @@
         const diff = Date.now() - lastClaim;
         let tReward = 1 + (isVipActive() ? 1 : 0) + (isTwitchBoostActive() ? grindSettings.twitch_status_free_tickets : 0);
 
+        // Динамически обновляем цифру награды в строке описания
         const rewardDescEl = document.getElementById('ticket-reward-desc');
         if (rewardDescEl) rewardDescEl.textContent = `+${tReward}`;
 
@@ -2282,7 +2278,7 @@
         }
     }
 
-    // ЗАБРАТЬ ЕЖЕДНЕВНЫЙ БИЛЕТ
+    // 🎟️ ЗАБРАТЬ ЕЖЕДНЕВНЫЙ БИЛЕТ
     window.claimFreeTicket = async () => {
         try {
             const response = await fetch('/api/v1/user/claim-free-ticket', {
@@ -2299,6 +2295,7 @@
                 userState.tickets = finalTickets;
                 userState.lastFreeTicket = new Date().toISOString();
 
+                // 💾 Фиксируем время сбора билета в кэш для главной страницы
                 try {
                     localStorage.setItem('cache_user_state', JSON.stringify({ 
                         ...userState, 
@@ -2320,51 +2317,48 @@
                 throw new Error(err.detail || err.error || 'Ошибка получения билета');
             }
         } catch (e) { 
-            console.error(e);
-            window.customAlert(e.message || 'Ошибка получения билета');
-        }
+    console.error(e);
+    window.customAlert(e.message || 'Ошибка получения билета');
+}
     };
 
     // ==========================================
-    // TELEGRAM ЗАДАНИЯ (СПОЙЛЕР + ГРИНД-МОНЕТЫ)
+    // 📋 TELEGRAM ЗАДАНИЯ (СПОЙЛЕР + ГРИНД-МОНЕТЫ)
     // ==========================================
     function startButtonCooldown(btnId, lastClaimedIso, cooldownHours = 20) {
-        const btn = document.getElementById(btnId);
-        if (!btn) return;
-        if (cooldownIntervalsMap[btnId]) clearInterval(cooldownIntervalsMap[btnId]);
+    const btn = document.getElementById(btnId);
+    if (!btn) return;
+    if (cooldownIntervalsMap[btnId]) clearInterval(cooldownIntervalsMap[btnId]);
 
-        const targetTime = new Date(lastClaimedIso).getTime() + (cooldownHours * 60 * 60 * 1000);
+    const targetTime = new Date(lastClaimedIso).getTime() + (cooldownHours * 60 * 60 * 1000);
 
-        const updateTimer = () => {
-            const diff = targetTime - Date.now();
-            if (diff <= 0) {
-                clearInterval(cooldownIntervalsMap[btnId]);
-                delete cooldownIntervalsMap[btnId];
-                btn.disabled = false;
-                btn.className = btn.getAttribute('data-active-class') || 'premium-btn active-state';
-                btn.innerHTML = btn.getAttribute('data-original-html') || 'ЗАБРАТЬ'; 
-                return;
-            }
+    const updateTimer = () => {
+        const diff = targetTime - Date.now();
+        if (diff <= 0) {
+            clearInterval(cooldownIntervalsMap[btnId]);
+            btn.disabled = false;
+            btn.className = btn.getAttribute('data-active-class') || 'premium-btn active-state';
+            btn.innerHTML = btn.getAttribute('data-original-html') || 'ЗАБРАТЬ'; 
+            return;
+        }
 
-            const totalHours = Math.floor(diff / 3600000);
-            if (totalHours >= 24) {
-                const d = Math.floor(totalHours / 24);
-                const h = (totalHours % 24).toString().padStart(2, '0');
-                btn.innerHTML = `<i class="fa-solid fa-lock"></i> ЧЕРЕЗ ${d} ДН. ${h} Ч.`;
-            } else {
-                const h = totalHours.toString().padStart(2, '0');
-                const m = Math.floor((diff % 3600000) / 60000).toString().padStart(2, '0');
-                btn.innerHTML = `<i class="fa-solid fa-lock"></i> ЧЕРЕЗ ${h}:${m}`;
-            }
+        const totalHours = Math.floor(diff / 3600000);
+        if (totalHours >= 24) {
+            const d = Math.floor(totalHours / 24);
+            const h = (totalHours % 24).toString().padStart(2, '0');
+            btn.innerHTML = `<i class="fa-solid fa-lock"></i> ЧЕРЕЗ ${d} ДН. ${h} Ч.`;
+        } else {
+            const h = totalHours.toString().padStart(2, '0');
+            const m = Math.floor((diff % 3600000) / 60000).toString().padStart(2, '0');
+            btn.innerHTML = `<i class="fa-solid fa-lock"></i> ЧЕРЕЗ ${h}:${m}`;
+        }
 
-            btn.disabled = true;
-            btn.className = 'premium-btn locked-state';
-        };
-        updateTimer(); 
-        cooldownIntervalsMap[btnId] = setInterval(() => {
-            if (!document.hidden) updateTimer();
-        }, 60000);
-    }
+        btn.disabled = true;
+        btn.className = 'premium-btn locked-state';
+    };
+    updateTimer(); 
+    cooldownIntervalsMap[btnId] = setInterval(updateTimer, 60000);
+}
 
     async function loadTelegramTasks() {
         const container = document.getElementById('tg-tasks-list');
@@ -2398,15 +2392,15 @@
 
     function createTaskCard(task, isFinalDay, timersToStart) {
         const el = document.createElement('div');
-        el.className = 'glass-card';
+        el.className = `glass-card`;
         if (task.is_completed && task.task_key !== 'tg_vote') el.style.opacity = '0.55';
 
         let iconClass = 'fa-solid fa-star';
         let iconColor = 'var(--accent-neon)';
-        if (task.task_key === 'tg_surname') { iconClass = 'fa-solid fa-signature'; iconColor = '#38bdf8'; }
+        if (task.task_key === 'tg_surname') { iconClass = 'fa-solid fa-signature'; iconColor = '#0a84ff'; }
         if (task.task_key === 'tg_bio') { iconClass = 'fa-solid fa-link'; iconColor = '#34c759'; }
         if (task.task_key === 'tg_sub') { iconClass = 'fa-brands fa-telegram'; iconColor = '#2AABEE'; }
-        if (task.task_key === 'tg_vote') { iconClass = 'fa-solid fa-rocket'; iconColor = '#ff453a'; }
+        if (task.task_key === 'tg_vote') { iconClass = 'fa-solid fa-rocket'; iconColor = '#ff3b30'; }
 
         let btnContent = '';
         let activeClass = 'premium-btn task-claim-btn';
@@ -2419,19 +2413,21 @@
         } else if (isFinalDay) {
             btnContent = `<i class="fa-solid fa-gift"></i> ЗАБРАТЬ ПРИЗ`;
         } else if (task.task_key === 'tg_vote') {
-            btnContent = `ЗАБРАТЬ +10 <i class="fa-solid fa-fire" style="color: #ff453a; font-size: 10px; margin: 0 1px;"></i> ГРИНД-МОНЕТ И КЕЙС <i class="fa-solid fa-box-open" style="color: var(--accent-neon); font-size: 11px; margin-left: 2px;"></i>`;
+            // Текст: ЗАБРАТЬ +10 🔥 ГРИНД-МОНЕТ И КЕЙС 📦
+            btnContent = `ЗАБРАТЬ +10 <i class="fa-solid fa-fire" style="color: #ff3b30; font-size: 10px; margin: 0 1px;"></i> ГРИНД-МОНЕТ И КЕЙС <i class="fa-solid fa-box-open" style="color: var(--accent-neon); font-size: 11px; margin-left: 2px;"></i>`;
         } else {
             const coinLabel = pluralize(task.reward_amount, ['ГРИНД-МОНЕТУ', 'ГРИНД-МОНЕТЫ', 'ГРИНД-МОНЕТ']);
-            btnContent = `ЗАБРАТЬ +${task.reward_amount} <i class="fa-solid fa-fire" style="color: #ff453a; font-size: 11px; margin: 0 2px;"></i> ${coinLabel}`;
+            btnContent = `ЗАБРАТЬ +${task.reward_amount} <i class="fa-solid fa-fire" style="color: #ff3b30; font-size: 11px; margin: 0 2px; filter: drop-shadow(0 0 6px rgba(255,59,48,0.8));"></i> ${coinLabel}`;
         }
 
+        // Кнопка перехода по ссылке (канал / голосование)
         let linkHtml = '';
         if (!task.is_completed && (task.task_key === 'tg_sub' || task.task_key === 'tg_vote') && task.action_url) {
             const text = task.task_key === 'tg_vote' ? 'Проголосовать' : 'Открыть канал';
             const clickAction = task.task_key === 'tg_vote'
                 ? `activeProfileCheck = 'vote'; window.Telegram.WebApp.openTelegramLink('${task.action_url}');`
                 : `window.Telegram.WebApp.openTelegramLink('${task.action_url}');`;
-            linkHtml = `<span class="task-link" style="margin: 0; font-size: 9px; cursor: pointer; white-space: nowrap; flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px; color: var(--accent-purple-light); font-weight: 800;" onclick="${clickAction}">${text} <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 8px;"></i></span>`;
+            linkHtml = `<span class="task-link" style="margin: 0; font-size: 9px; cursor: pointer; white-space: nowrap; flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px; color: var(--accent-blue); font-weight: 800;" onclick="${clickAction}">${text} <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 8px;"></i></span>`;
         }
 
         let streakHtml = '';
@@ -2445,22 +2441,24 @@
 
         el.innerHTML = `
             <div class="task-header" style="align-items: flex-start;">
-                <div class="task-icon" style="color: ${iconColor}; border-color: ${iconColor}33; background: ${iconColor}12;"><i class="${iconClass}"></i></div>
+                <div class="task-icon" style="color: ${iconColor}; text-shadow: 0 0 10px ${iconColor}80;"><i class="${iconClass}"></i></div>
                 <div class="task-text" style="width: 100%;">
                     <span class="task-title">${task.title || 'Задание'}</span>
+                    <!-- Описание + (подробнее) строго под буквой «Г» при переносе -->
                     <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; width: 100%;">
                         <div style="display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 5px; row-gap: 2px;">
                             <span class="task-desc" style="margin: 0; padding: 0;">${(task.description || '').trim().replace(/(@[a-zA-Z0-9_]+)/g, '<span style="color:var(--text-color); font-weight:700;">$1</span>')}</span>
-                            <span onclick="openTgTaskInfoModal('${task.task_key}')" style="color: var(--accent-purple-light); cursor: pointer; text-decoration: underline; margin: 0; padding: 0; font-size: 10px; font-weight: 700; white-space: nowrap; line-height: 1.2;">(подробнее)</span>
+                            <span onclick="openTgTaskInfoModal('${task.task_key}')" style="color: var(--accent-blue); cursor: pointer; text-decoration: underline; margin: 0; padding: 0; font-size: 10px; font-weight: 700; white-space: nowrap; line-height: 1.2;">(подробнее)</span>
                         </div>
                         ${linkHtml}
                     </div>
                     ${streakHtml}
                 </div>
             </div>
-            <button class="${activeClass}" id="btn-${task.task_key}" data-active-class="${activeClass}" data-original-html='${btnContent}' ${btnDisabled} style="${task.task_key === 'tg_vote' ? 'font-size: 9.5px; letter-spacing: 0.2px; white-space: nowrap;' : ''}" onclick="window.handleDailyClaim('${task.task_key}', '${task.action_url || ''}', ${isFinalDay})">${btnContent}</button>
+            <button class="${activeClass}" id="btn-${task.task_key}" data-active-class="${activeClass}" data-original-html='${btnContent}' ${btnDisabled} style="${task.task_key === 'tg_vote' ? 'font-size: 10px; letter-spacing: 0.2px; white-space: nowrap;' : ''}" onclick="window.handleDailyClaim('${task.task_key}', '${task.action_url || ''}', ${isFinalDay})">${btnContent}</button>
         `;
 
+        // 🔥 КУЛДАУН: 31 день для tg_vote (744 часа), 20 часов для остальных циклических
         if (task.last_claimed_at && !isFinalDay) {
             const timePassed = Date.now() - new Date(task.last_claimed_at).getTime();
             if (task.task_key === 'tg_vote') {
@@ -2479,6 +2477,7 @@
     }
 
     function renderTasksDOM(tasks, container) {
+        // Очищаем старые тикающие интервалы, чтобы не забивать процессор
         Object.keys(cooldownIntervalsMap).forEach(key => {
             clearInterval(cooldownIntervalsMap[key]);
             delete cooldownIntervalsMap[key];
@@ -2491,11 +2490,13 @@
         const activeTasks = tasks.filter(t => !t.is_completed || t.task_key === 'tg_vote');
         const completedTasks = tasks.filter(t => t.is_completed && t.task_key !== 'tg_vote');
 
+        // 1. Пакетно добавляем активные задачи
         activeTasks.forEach(task => {
             const isFinalDay = task.is_daily && task.current_day === task.total_days;
             fragment.appendChild(createTaskCard(task, isFinalDay, timersToStart));
         });
 
+        // 2. Выполненные задачи прячем под спойлер
         if (completedTasks.length > 0) {
             const spoiler = document.createElement('div');
             spoiler.className = 'completed-spoiler';
@@ -2531,11 +2532,12 @@
         }
 
         container.appendChild(fragment);
+
+        // Запуск таймеров
         timersToStart.forEach(data => startButtonCooldown(data.id, data.time, data.hours || 20));
     }
-
     // ==========================================
-    // МОДАЛКА «ПОДРОБНЕЕ» ДЛЯ ТЕЛЕГРАМ ЗАДАНИЙ
+    // ℹ️ МОДАЛКА «ПОДРОБНЕЕ» ДЛЯ ТЕЛЕГРАМ ЗАДАНИЙ
     // ==========================================
     window.openTgTaskInfoModal = function(taskKey) {
         const modal = document.getElementById('tg-task-info-modal');
@@ -2549,12 +2551,13 @@
         if (titleEl) titleEl.textContent = task.title || 'О задании';
 
         if (iconEl) {
-            if (taskKey === 'tg_surname') { iconEl.className = 'fa-solid fa-signature'; iconEl.style.color = '#38bdf8'; }
+            if (taskKey === 'tg_surname') { iconEl.className = 'fa-solid fa-signature'; iconEl.style.color = '#0a84ff'; }
             else if (taskKey === 'tg_bio') { iconEl.className = 'fa-solid fa-link'; iconEl.style.color = '#34c759'; }
-            else if (taskKey === 'tg_vote') { iconEl.className = 'fa-solid fa-rocket'; iconEl.style.color = '#ff453a'; }
+            else if (taskKey === 'tg_vote') { iconEl.className = 'fa-solid fa-rocket'; iconEl.style.color = '#ff3b30'; }
             else { iconEl.className = 'fa-brands fa-telegram'; iconEl.style.color = '#2AABEE'; }
         }
 
+        // Чистые строки 1-в-1 как в расчёте гринда
         if (task.is_daily) {
             const currentDay = task.current_day || 0;
             const totalDays = task.total_days || 7;
@@ -2562,15 +2565,15 @@
             contentEl.innerHTML = `
                 <div style="display: flex; justify-content: space-between; font-size: 11px; color: #ffffff;">
                     <span>Текущая серия:</span>
-                    <span style="color: var(--accent-neon); font-weight: 800;">День ${currentDay}/${totalDays}</span>
+                    <span style="color: var(--accent-neon); font-weight: 800; font-family: 'SF Mono', monospace;">День ${currentDay}/${totalDays}</span>
                 </div>
                 <div style="display: flex; justify-content: space-between; font-size: 11px; color: #ffffff;">
                     <span>Дни 1–6 (награда):</span>
-                    <span style="color: var(--accent-neon); font-weight: 800;">+1.0 🔥</span>
+                    <span style="color: var(--accent-neon); font-weight: 800; font-family: 'SF Mono', monospace;">+1.0 🔥</span>
                 </div>
                 <div style="display: flex; justify-content: space-between; font-size: 11px; color: #ffffff;">
                     <span>День 7 (Суперприз):</span>
-                    <span style="color: var(--accent-neon); font-weight: 800;">Кейс или +10 🔥</span>
+                    <span style="color: var(--accent-neon); font-weight: 800; font-family: 'SF Mono', monospace;">Кейс или +10 🔥</span>
                 </div>
                 <div style="display: flex; justify-content: space-between; font-size: 11px; color: #ffffff;">
                     <span>Интервал сбора:</span>
@@ -2589,7 +2592,7 @@
                 </div>
                 <div style="display: flex; justify-content: space-between; font-size: 11px; color: #ffffff;">
                     <span>Периодичность:</span>
-                    <span style="color: var(--accent-neon); font-weight: 800;">Раз в 31 день</span>
+                    <span style="color: var(--accent-neon); font-weight: 800; font-family: 'SF Mono', monospace;">Раз в 31 день</span>
                 </div>
                 <div style="display: flex; justify-content: space-between; font-size: 11px; color: #ffffff;">
                     <span>Условие:</span>
@@ -2600,7 +2603,7 @@
             contentEl.innerHTML = `
                 <div style="display: flex; justify-content: space-between; font-size: 11px; color: #ffffff;">
                     <span>Награда:</span>
-                    <span style="color: var(--accent-neon); font-weight: 800;">+${task.reward_amount || 2} 🔥</span>
+                    <span style="color: var(--accent-neon); font-weight: 800; font-family: 'SF Mono', monospace;">+${task.reward_amount || 2} 🔥</span>
                 </div>
                 <div style="display: flex; justify-content: space-between; font-size: 11px; color: #ffffff;">
                     <span>Тип:</span>
@@ -2619,7 +2622,7 @@
     };
 
     // ==========================================
-    // МОДАЛКА СТАТУСОВ ГРИНДА
+    // 🛡️ МОДАЛКА СТАТУСОВ ГРИНДА
     // ==========================================
     window.openStatusesModal = function() {
         const modal = document.getElementById('statuses-modal');
@@ -2666,64 +2669,69 @@
     };
 
     window.openStreakCalcModal = function() {
-        const modal = document.getElementById('streak-calc-modal');
-        if (!modal) return;
+    const modal = document.getElementById('streak-calc-modal');
+    if (!modal) return;
 
-        const streakDay = userState.streakDays || 1;
-        const baseReward = Math.min(streakDay * 0.1, 1.0);
-        const refBonus = (userState.active_referrals_count || 0) * (grindSettings.ref_boost_coins_per_user || 0.1);
-        const vipBonus = isVipActive() ? 0.2 : 0;
-        const twitchBonus = isTwitchBoostActive() ? (grindSettings.twitch_status_boost_coins || 0.5) : 0;
+    const streakDay = userState.streakDays || 1;
+    const baseReward = Math.min(streakDay * 0.1, 1.0);
+    const refBonus = (userState.active_referrals_count || 0) * (grindSettings.ref_boost_coins_per_user || 0.1);
+    const vipBonus = isVipActive() ? 0.2 : 0;
+    const twitchBonus = isTwitchBoostActive() ? (grindSettings.twitch_status_boost_coins || 0.5) : 0;
 
-        document.getElementById('calc-modal-streak-day').textContent = streakDay;
-        document.getElementById('calc-modal-streak-val').textContent = `+${baseReward.toFixed(1)}`;
+    // 1. Базовый стрик
+    document.getElementById('calc-modal-streak-day').textContent = streakDay;
+    document.getElementById('calc-modal-streak-val').textContent = `+${baseReward.toFixed(1)}`;
 
-        const rowRefs = document.getElementById('calc-row-refs');
-        if (rowRefs) {
-            if (refBonus > 0) {
-                rowRefs.style.display = 'flex';
-                document.getElementById('calc-modal-ref-count').textContent = userState.active_referrals_count;
-                document.getElementById('calc-modal-ref-val').textContent = `+${refBonus.toFixed(1)}`;
-            } else {
-                rowRefs.style.display = 'none';
-            }
+    // 2. Рефералы
+    const rowRefs = document.getElementById('calc-row-refs');
+    if (rowRefs) {
+        if (refBonus > 0) {
+            rowRefs.style.display = 'flex';
+            document.getElementById('calc-modal-ref-count').textContent = userState.active_referrals_count;
+            document.getElementById('calc-modal-ref-val').textContent = `+${refBonus.toFixed(1)}`;
+        } else {
+            rowRefs.style.display = 'none';
         }
+    }
 
-        const rowVip = document.getElementById('calc-row-vip');
-        if (rowVip) {
-            if (vipBonus > 0) {
-                rowVip.style.display = 'flex';
-                document.getElementById('calc-modal-vip-val').textContent = `+${vipBonus.toFixed(1)}`;
-            } else {
-                rowVip.style.display = 'none';
-            }
+    // 3. VIP
+    const rowVip = document.getElementById('calc-row-vip');
+    if (rowVip) {
+        if (vipBonus > 0) {
+            rowVip.style.display = 'flex';
+            document.getElementById('calc-modal-vip-val').textContent = `+${vipBonus.toFixed(1)}`;
+        } else {
+            rowVip.style.display = 'none';
         }
+    }
 
-        const rowTwitch = document.getElementById('calc-row-twitch');
-        if (rowTwitch) {
-            if (twitchBonus > 0) {
-                rowTwitch.style.display = 'flex';
-                document.getElementById('calc-modal-twitch-status').textContent = userState.twitch_status === 'vip' ? 'VIP' : 'SUB';
-                document.getElementById('calc-modal-twitch-val').textContent = `+${twitchBonus.toFixed(1)}`;
-            } else {
-                rowTwitch.style.display = 'none';
-            }
+    // 4. Twitch
+    const rowTwitch = document.getElementById('calc-row-twitch');
+    if (rowTwitch) {
+        if (twitchBonus > 0) {
+            rowTwitch.style.display = 'flex';
+            document.getElementById('calc-modal-twitch-status').textContent = userState.twitch_status === 'vip' ? 'VIP' : 'SUB';
+            document.getElementById('calc-modal-twitch-val').textContent = `+${twitchBonus.toFixed(1)}`;
+        } else {
+            rowTwitch.style.display = 'none';
         }
+    }
 
-        const total = baseReward + refBonus + vipBonus + twitchBonus;
-        document.getElementById('calc-modal-total-reward').textContent = `+${total.toFixed(1)}`;
+    // Итоговая сумма
+    const total = baseReward + refBonus + vipBonus + twitchBonus;
+    document.getElementById('calc-modal-total-reward').textContent = `+${total.toFixed(1)}`;
 
-        modal.classList.add('visible');
-        if (tg.HapticFeedback) tg.HapticFeedback.selectionChanged();
-    };
+    modal.classList.add('visible');
+    if (tg.HapticFeedback) tg.HapticFeedback.selectionChanged();
+};
 
-    window.closeStreakCalcModal = function() {
-        const modal = document.getElementById('streak-calc-modal');
-        if (modal) modal.classList.remove('visible');
-    };
+window.closeStreakCalcModal = function() {
+    const modal = document.getElementById('streak-calc-modal');
+    if (modal) modal.classList.remove('visible');
+};
 
-    // ==========================================
-    // ВЫБОР И ПОЛУЧЕНИЕ НАГРАД (ВКЛЮЧАЯ СУПЕРПРИЗ)
+   // ==========================================
+    // 🎁 ВЫБОР И ПОЛУЧЕНИЕ НАГРАД (ВКЛЮЧАЯ СУПЕРПРИЗ)
     // ==========================================
     let pendingSuperPrize = null;
 
@@ -2751,6 +2759,7 @@
         const btn = document.getElementById(`btn-${taskKey}`);
         if (!btn || btn.disabled) return;
 
+        // Авто-определение 7-го дня (строго кроме голосования tg_vote)
         const isFinal = Boolean(
             isFinalDay || 
             (taskKey !== 'tg_vote' && btn && (btn.innerHTML.includes('fa-gift') || btn.innerText.includes('ЗАБРАТЬ ПРИЗ')))
@@ -2789,6 +2798,7 @@
             if (data && data.success) {
                 if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
 
+                // Начисляем гринд-монеты в стейт
                 const rewardVal = parseFloat(data.reward || 0);
                 if (data.new_coins !== undefined) {
                     userState.coins = parseFloat(data.new_coins);
@@ -2796,6 +2806,7 @@
                     userState.coins += rewardVal;
                 }
 
+                // Фиксируем баланс в кэше
                 try {
                     localStorage.setItem('cache_user_state', JSON.stringify({ ...userState, grind_settings: grindSettings }));
                 } catch (e) {}
@@ -2803,6 +2814,7 @@
                 updateUI();
 
                 const coinSuccess = pluralize(rewardVal, ['гринд-монета', 'гринд-монеты', 'гринд-монет']);
+                // 🔥 Если забираем tg_vote — гарантированно подставляем картинку Кейса Первооткрывателя
                 const defaultVoteImg = "https://storage.bot-t.com/bot/233790/photos/keysikblin.png";
                 const caseImg = data.image_url || (taskKey === 'tg_vote' ? defaultVoteImg : null);
 
@@ -2826,106 +2838,109 @@
     }
 
     function handleTaskError(data, taskKey, actionUrl) {
-        if(tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('error');
-        if (taskKey === 'tg_vote') {
-            if (data && data.error && (data.error.includes("31 день") || data.error.includes("30 дней") || data.error.includes("сгорела"))) {
-                window.customAlert(data.error);
-            } else {
-                injectBoostPopup(actionUrl);
-            }
-        } else if (data && data.error && (data.error.includes("Условие не выполнено") || data.error.includes("Тег"))) {
-            injectProfilePopup(taskKey === 'tg_surname' ? 'surname' : 'bio');
-        } else if (data && data.error && data.error.includes("не подписаны")) {
-            window.customAlert("Вы не подписаны на канал!");
-            if (actionUrl) tg.openTelegramLink(actionUrl);
+    if(tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('error');
+    if (taskKey === 'tg_vote') {
+        if (data && data.error && (data.error.includes("31 день") || data.error.includes("30 дней") || data.error.includes("сгорела"))) {
+            window.customAlert(data.error);
         } else {
-            window.customAlert(data?.error || "Произошла ошибка");
+            injectBoostPopup(actionUrl);
         }
+    } else if (data && data.error && (data.error.includes("Условие не выполнено") || data.error.includes("Тег"))) {
+        injectProfilePopup(taskKey === 'tg_surname' ? 'surname' : 'bio');
+    } else if (data && data.error && data.error.includes("не подписаны")) {
+        window.customAlert("Вы не подписаны на канал!");
+        if (actionUrl) tg.openTelegramLink(actionUrl);
+    } else {
+        window.customAlert(data?.error || "Произошла ошибка");
     }
+}
 
     // ==========================================
-    // МАГАЗИН
+    // 🛍️ МАГАЗИН
     // ==========================================
     const baseTickets = [
-        { type: 'ticket', cost: 3, reward: 1, title: '1 Билет', icon: 'fa-ticket', color: '#c084fc' },
-        { type: 'ticket', cost: 15, reward: 5, title: '5 Билетов', icon: 'fa-ticket', color: '#c084fc' },        
-        { type: 'ticket', cost: 30, reward: 10, title: '10 Билетов', icon: 'fa-ticket', color: '#c084fc' },
-        { type: 'ticket', cost: 75, reward: 25, title: '25 Билетов', icon: 'fa-ticket', color: '#c084fc' },
-        { type: 'ticket', cost: 150, reward: 50, title: '50 Билетов', icon: 'fa-ticket', color: '#c084fc' },
-        { type: 'ticket', cost: 300, reward: 100, title: '100 Билетов', icon: 'fa-ticket', color: '#c084fc' }
+        { type: 'ticket', cost: 3, reward: 1, title: '1 Билет', icon: 'fa-ticket', color: '#00f2ea' },
+        { type: 'ticket', cost: 15, reward: 5, title: '5 Билетов', icon: 'fa-ticket', color: '#00f2ea' },        
+        { type: 'ticket', cost: 30, reward: 10, title: '10 Билетов', icon: 'fa-ticket', color: '#00f2ea' },
+        { type: 'ticket', cost: 75, reward: 25, title: '25 Билетов', icon: 'fa-ticket', color: '#00f2ea' },
+        { type: 'ticket', cost: 150, reward: 50, title: '50 Билетов', icon: 'fa-ticket', color: '#00f2ea' },
+        { type: 'ticket', cost: 300, reward: 100, title: '100 Билетов', icon: 'fa-ticket', color: '#00f2ea' }
     ];
 
     async function fetchShopItems() {
-        // 1. Сначала показываем из кэша (0 мс задержки)
-        try {
-            const cachedSkins = JSON.parse(localStorage.getItem('cache_shop_skins') || '[]');
-            const cachedPromos = JSON.parse(localStorage.getItem('cache_shop_promos') || '[]');
-            shopItems = [...baseTickets, ...cachedSkins, ...cachedPromos];
-            renderShopList();
-        } catch (e) {
-            shopItems = [...baseTickets];
-            renderShopList();
-        }
-
-        // 2. Свежий запрос без кэша
-        try {
-            const timestamp = Date.now();
-            const [skinsRes, promosRes] = await Promise.allSettled([
-                fetch(`/api/v1/user/grind/shop/skins?_t=${timestamp}`, { 
-                    cache: 'no-store',
-                    headers: { 'Cache-Control': 'no-cache' } 
-                }).then(r => r.ok ? r.json() : []),
-                fetch(`/api/v1/user/grind/shop?_t=${timestamp}`, { 
-                    cache: 'no-store',
-                    headers: { 'Cache-Control': 'no-cache' } 
-                }).then(r => r.ok ? r.json() : [])
-            ]);
-
-            const freshSkins = [];
-            if (skinsRes.status === 'fulfilled' && Array.isArray(skinsRes.value)) {
-                skinsRes.value.forEach((s, idx) => {
-                    if (idx < 6) preloadAndCacheSkinImage(s.image_url);
-                    freshSkins.push({
-                        id: s.id,
-                        type: 'skin',
-                        cost: parseFloat(s.cost_coins),
-                        title: s.skin_name,
-                        image_url: s.image_url,
-                        quantity: s.quantity,
-                        rarity: s.rarity || 'Армейское',
-                        wear: s.wear || null
-                    });
-                });
-                localStorage.setItem('cache_shop_skins', JSON.stringify(freshSkins));
-            }
-
-            const freshPromos = [];
-            if (promosRes.status === 'fulfilled' && Array.isArray(promosRes.value)) {
-                promosRes.value.forEach(p => {
-                    freshPromos.push({
-                        type: 'promo',
-                        cost: p.reward_value,
-                        reward: p.reward_value,
-                        title: `+${p.reward_value} на баланс 🟡`,
-                        icon: 'fa-coins',
-                        color: '#fbbf24',
-                        quantity: p.quantity
-                    });
-                });
-                localStorage.setItem('cache_shop_promos', JSON.stringify(freshPromos));
-            }
-
-            shopItems = [...baseTickets, ...freshSkins, ...freshPromos];
-            renderShopList();
-        } catch (e) {
-            console.error("Ошибка обновления витрины магазина:", e);
-        }
+    // 1. Сначала показываем из кэша (0 мс задержки)
+    try {
+        const cachedSkins = JSON.parse(localStorage.getItem('cache_shop_skins') || '[]');
+        const cachedPromos = JSON.parse(localStorage.getItem('cache_shop_promos') || '[]');
+        shopItems = [...baseTickets, ...cachedSkins, ...cachedPromos];
+        renderShopList();
+    } catch (e) {
+        shopItems = [...baseTickets];
+        renderShopList();
     }
+
+    // 2. Свежий запрос без кэша (cache: no-store + timestamp)
+    try {
+        const timestamp = Date.now();
+        const [skinsRes, promosRes] = await Promise.allSettled([
+            fetch(`/api/v1/user/grind/shop/skins?_t=${timestamp}`, { 
+                cache: 'no-store',
+                headers: { 'Cache-Control': 'no-cache' } 
+            }).then(r => r.ok ? r.json() : []),
+            fetch(`/api/v1/user/grind/shop?_t=${timestamp}`, { 
+                cache: 'no-store',
+                headers: { 'Cache-Control': 'no-cache' } 
+            }).then(r => r.ok ? r.json() : [])
+        ]);
+
+        const freshSkins = [];
+        if (skinsRes.status === 'fulfilled' && Array.isArray(skinsRes.value)) {
+            skinsRes.value.forEach(s => {
+                preloadAndCacheSkinImage(s.image_url);
+                freshSkins.push({
+                    id: s.id,
+                    type: 'skin',
+                    cost: parseFloat(s.cost_coins),
+                    title: s.skin_name,
+                    image_url: s.image_url,
+                    quantity: s.quantity,
+                    rarity: s.rarity || 'Армейское',
+                    wear: s.wear || null
+                });
+            });
+            // Перезаписываем кэш свежими скинами
+            localStorage.setItem('cache_shop_skins', JSON.stringify(freshSkins));
+        }
+
+        const freshPromos = [];
+        if (promosRes.status === 'fulfilled' && Array.isArray(promosRes.value)) {
+            promosRes.value.forEach(p => {
+                freshPromos.push({
+                    type: 'promo',
+                    cost: p.reward_value,
+                    reward: p.reward_value,
+                    title: `+${p.reward_value} на баланс 🟡`,
+                    icon: 'fa-coins',
+                    color: '#FFD700',
+                    quantity: p.quantity
+                });
+            });
+            localStorage.setItem('cache_shop_promos', JSON.stringify(freshPromos));
+        }
+
+        // Обновляем витрину новыми данными
+        shopItems = [...baseTickets, ...freshSkins, ...freshPromos];
+        renderShopList();
+    } catch (e) {
+        console.error("Ошибка обновления витрины магазина:", e);
+    }
+}
     
     function renderShopList() {
         const container = document.getElementById('shop-container');
         if (!container) return;
 
+        // Панель админа видна только на вкладке скинов
         const adminPanel = document.getElementById('admin-skin-panel');
         if (adminPanel) {
             adminPanel.style.display = (userState.is_admin && currentShopTab === 'skins') ? 'block' : 'none';
@@ -2941,7 +2956,7 @@
 
         const fragment = document.createDocumentFragment();
 
-        items.forEach((item, idx) => {
+        items.forEach(item => {
             const div = document.createElement('div');
             div.className = 'glass-card shop-item';
             const isAffordable = userState.coins >= item.cost;
@@ -2963,22 +2978,21 @@
             let visualHeader = '';
             if (item.type === 'skin') {
                 const fastImg = formatSteamImg(item.image_url);
-                const loadingAttr = idx < 4 ? 'eager' : 'lazy';
                 visualHeader = `
                     <div style="position:relative; width:100%; display:flex; justify-content:center;" onclick="openSkinInspect('${item.id}')">
-                        <img id="shop-skin-img-${item.id}" src="${fastImg}" class="shop-skin-img" alt="${item.title}" loading="${loadingAttr}" decoding="async" referrerpolicy="no-referrer" onerror="this.onerror=null; this.src='${DEFAULT_SKIN_FALLBACK}'">
-                        <span style="position:absolute; bottom:2px; right:4px; font-size:9px; color:rgba(255,255,255,0.45);"><i class="fa-solid fa-magnifying-glass-plus"></i></span>
+                        <img id="shop-skin-img-${item.id}" src="${fastImg}" class="shop-skin-img" alt="${item.title}" decoding="async" referrerpolicy="no-referrer" onerror="this.onerror=null; this.src='/public/static/default_skin.png'">
+                        <span style="position:absolute; bottom:2px; right:4px; font-size:9px; color:rgba(255,255,255,0.4);"><i class="fa-solid fa-magnifying-glass-plus"></i></span>
                     </div>
                 `;
             } else {
-                const color = item.color || (item.type === 'ticket' ? '#c084fc' : '#fbbf24');
-                visualHeader = `<i class="fa-solid ${item.icon}" style="font-size:22px; color:${color}; margin: 4px 0; filter:drop-shadow(0 0 8px ${color}66);"></i>`;
+                const color = item.color || (item.type === 'ticket' ? '#00f2ea' : '#FFD700');
+                visualHeader = `<i class="fa-solid ${item.icon}" style="font-size:24px; color:${color}; margin-bottom:4px; filter:drop-shadow(0 0 10px ${color}80);"></i>`;
             }
 
             div.innerHTML = `
                 ${visualHeader}
                 <div class="shop-item-title">${item.title}</div>
-                <div class="shop-item-cost">Цена: <span style="color: #ff453a; font-weight: 800;">${item.cost} <i class="fa-solid fa-fire" style="font-size: 9px;"></i> ${costWord}</span> ${extra}</div>
+                <div class="shop-item-cost">Цена: <span style="color: #ff3b30; font-weight: 800;">${item.cost} <i class="fa-solid fa-fire" style="font-size: 9px;"></i> ${costWord}</span> ${extra}</div>
                 <div style="margin-top:auto; width:100%; padding-top:6px;">${btnHtml}</div>
             `;
             fragment.appendChild(div);
@@ -3002,7 +3016,7 @@
         if(tg.HapticFeedback) tg.HapticFeedback.selectionChanged();
     };
 
-    // Вспомогательные функции русификации и окраски
+   // 🏷️ Вспомогательные функции русификации и окраски
     function formatSkinWearRu(wear, title = '') {
         const raw = ((wear || '') + ' ' + (title || '')).toLowerCase();
         if (raw.includes('factory new') || raw.includes('прямо с завода')) return 'Прямо с завода';
@@ -3015,32 +3029,40 @@
 
     function formatSkinRarityRu(rarity) {
         const r = (rarity || '').toLowerCase().trim();
+        // Common / Ширпотреб (светло-серый/голубой)
         if (r.includes('common') || r.includes('consumer') || r.includes('ширпотреб') || r.includes('бел')) {
             return { name: 'Ширпотреб', color: '#b0c3d9' };
         }
+        // Industrial / Промышленное (светло-синий)
         if (r.includes('industrial') || r.includes('промышлен')) {
             return { name: 'Промышленное', color: '#5e98d9' };
         }
+        // Mil-spec / Армейское (синий)
         if (r.includes('mil-spec') || r.includes('blue') || r.includes('армейск') || r.includes('синее')) {
             return { name: 'Армейское', color: '#4b69ff' };
         }
+        // Restricted / Запрещенное (фиолетовый)
         if (r.includes('restricted') || r.includes('purple') || r.includes('запрещен') || r.includes('фиолетов')) {
             return { name: 'Запрещённое', color: '#8847ff' };
         }
+        // Classified / Засекреченное (розовый)
         if (r.includes('classified') || r.includes('pink') || r.includes('засекречен') || r.includes('розов')) {
             return { name: 'Засекреченное', color: '#d32ce6' };
         }
+        // Covert / Тайное (красный)
         if (r.includes('covert') || r.includes('red') || r.includes('тайное') || r.includes('красн')) {
             return { name: 'Тайное', color: '#eb4b4b' };
         }
+        // Необычайное / Золотое (ножи, перчатки)
         if (r.includes('extraordinary') || r.includes('нож') || r.includes('перчатк') || r.includes('gold') || r.includes('звезд')) {
-            return { name: 'Необычайное', color: '#fbbf24' };
+            return { name: 'Необычайное', color: '#ffd700' };
         }
         return { name: rarity || 'Армейское', color: '#4b69ff' };
     }
 
-    // МОДАЛКА ДЕТАЛЬНОГО ОСМОТРА СКИНА
+    // 🔍 МОДАЛКА ДЕТАЛЬНОГО ОСМОТРА СКИНА
     window.openSkinInspect = function(skinId) {
+        // Находим скин независимо от того, строка id или число
         const item = shopItems.find(i => String(i.id) === String(skinId));
         if (!item) return;
 
@@ -3049,6 +3071,7 @@
         img.classList.remove('zoomed');
         if (modal) modal.classList.remove('is-zoomed');
 
+        // Моментально берем готовую картинку из кэша памяти или готовой карточки
         const fastImgUrl = formatSteamImg(item.image_url);
         const loadedCardImg = document.getElementById(`shop-skin-img-${item.id}`);
         
@@ -3062,14 +3085,18 @@
         }
 
         document.getElementById('inspect-skin-title').textContent = item.title;
+        
+        // Качество на русском
         document.getElementById('inspect-skin-wear').textContent = formatSkinWearRu(item.wear, item.title);
 
+        // Редкость на русском + фирменный цвет с неоновой обводкой
         const rarityData = formatSkinRarityRu(item.rarity);
         const rarityEl = document.getElementById('inspect-skin-rarity');
         rarityEl.textContent = rarityData.name;
         rarityEl.style.color = rarityData.color;
         rarityEl.style.borderColor = `${rarityData.color}80`;
-        rarityEl.style.background = `${rarityData.color}18`;
+        rarityEl.style.background = `${rarityData.color}15`;
+        rarityEl.style.boxShadow = `0 0 10px ${rarityData.color}35`;
 
         document.getElementById('inspect-skin-qty').textContent = item.quantity ? `В наличии: ${item.quantity} шт.` : '1 шт.';
         
@@ -3101,14 +3128,14 @@
         }
     };
 
-    // ПОКУПКА БИЛЕТОВ ЗА ГРИНД-МОНЕТЫ
+// 🎟️ ПОКУПКА БИЛЕТОВ ЗА ГРИНД-МОНЕТЫ
     window.exchangeCoins = async (cost, rewardTickets) => {
         const coinWord = pluralize(cost, ['гринд-монету', 'гринд-монеты', 'гринд-монет']);
         const ticketWord = pluralize(rewardTickets, ['билет', 'билета', 'билетов']);
 
         if (userState.coins < cost) {
-            return window.customAlert(`Недостаточно гринд-монет! Нужно: ${cost}`);
-        }
+    return window.customAlert(`Недостаточно гринд-монет! Нужно: ${cost}`);
+}
 
         const doExchange = async () => {
             try {
@@ -3131,6 +3158,7 @@
                 userState.coins = parseFloat(res.new_coins);
                 userState.tickets = res.new_tickets;
 
+                // 💾 Мгновенно фиксируем в localStorage
                 localStorage.setItem('cache_user_state', JSON.stringify({ 
                     ...userState, 
                     grind_settings: grindSettings 
@@ -3147,6 +3175,7 @@
 
                 updateUI();
 
+                // Фиксируем возврат на вкладку билетов
                 sessionStorage.setItem('restore_tab_after_reload', JSON.stringify({ main: 'shop', sub: 'tickets' }));
 
                 window.showSuccessModal(
@@ -3156,21 +3185,21 @@
                     () => window.fullAppReloadWithPreload()
                 );
             } catch (e) {
-                window.customAlert(e.message || 'Ошибка обмена');
-            }
+    window.customAlert(e.message || 'Ошибка обмена');
+}
         };
 
-        const ticketVisual = `<i class="fa-solid fa-ticket" style="font-size: 64px; color: #c084fc; filter: drop-shadow(0 0 20px rgba(124, 58, 237, 0.7));"></i>`;
+        const ticketVisual = `<i class="fa-solid fa-ticket" style="font-size: 68px; color: #00f2ea; filter: drop-shadow(0 0 20px rgba(0, 242, 234, 0.75));"></i>`;
 
         window.showBuyConfirm(
             `+${rewardTickets} ${ticketWord.toUpperCase()}`,
-            `Стоимость: <span style="color: #ff453a; font-weight: 800;">${cost} <i class="fa-solid fa-fire" style="font-size: 11px;"></i> ${coinWord}</span>`,
+            `Стоимость: <span style="color: #ff3b30; font-weight: 800;">${cost} <i class="fa-solid fa-fire" style="font-size: 11px;"></i> ${coinWord}</span>`,
             doExchange,
             ticketVisual
         );
     };
 
-    // ПОКУПКА СКИНА: СРАЗУ В ИНВЕНТАРЬ (БЕЗ ТРЕЙДА)
+    // 🔥 ПОКУПКА СКИНА: СРАЗУ В ИНВЕНТАРЬ (БЕЗ ТРЕЙДА)
     window.buySkin = function(skinId, skinName, cost) {
         const coinWord = pluralize(cost, ['гринд-монету', 'гринд-монеты', 'гринд-монет']);
         const item = shopItems.find(i => String(i.id) === String(skinId));
@@ -3182,6 +3211,7 @@
                 if (res.success) {
                     if (res.new_coins !== undefined) userState.coins = parseFloat(res.new_coins);
 
+                    // 💾 Мгновенно фиксируем баланс в localStorage
                     localStorage.setItem('cache_user_state', JSON.stringify({ 
                         ...userState, 
                         grind_settings: grindSettings 
@@ -3195,6 +3225,7 @@
                         }
                     } catch(e) {}
 
+                    // 🗑️ Сбрасываем кэш витрины, чтобы сразу запросить свежий остаток
                     localStorage.removeItem('cache_shop_skins');
 
                     updateUI();
@@ -3212,16 +3243,16 @@
 
         window.showBuyConfirm(
             skinName,
-            `Стоимость: <span style="color: #ff453a; font-weight: 800;">${cost} <i class="fa-solid fa-fire" style="font-size: 11px;"></i> ${coinWord}</span>`,
+            `Стоимость: <span style="color: #ff3b30; font-weight: 800;">${cost} <i class="fa-solid fa-fire" style="font-size: 11px;"></i> ${coinWord}</span>`,
             doBuySkin,
             skinImg
         );
     };
 
-    // ПОКУПКА ОСНОВНЫХ МОНЕТ (ОБМЕН ГРИНД-МОНЕТ)
+    // 🔥 ПОКУПКА ОСНОВНЫХ МОНЕТ (ОБМЕН ГРИНД-МОНЕТ)
     window.buyItem = async (val) => {
         if (!window.coinsPurchasesEnabled) {
-            const msg = "Обмен на основные монеты временно отключен разработчиком!";
+            const msg = "🛠 Обмен на основные монеты временно отключен разработчиком!";
             if (tg.showAlert) return tg.showAlert(msg);
             return window.customAlert(msg);
         }
@@ -3249,6 +3280,7 @@
                     userState.coins = Math.max(0, userState.coins - val);
                 }
 
+                // 💾 Фиксируем новый баланс в localStorage
                 localStorage.setItem('cache_user_state', JSON.stringify({ 
                     ...userState, 
                     grind_settings: grindSettings 
@@ -3278,18 +3310,18 @@
             }
         };
 
-        const coinsVisual = `<i class="fa-solid fa-coins" style="font-size: 64px; color: #fbbf24; filter: drop-shadow(0 0 20px rgba(251, 191, 36, 0.65));"></i>`;
+        const coinsVisual = `<i class="fa-solid fa-coins" style="font-size: 68px; color: #FFD700; filter: drop-shadow(0 0 20px rgba(255, 215, 0, 0.75));"></i>`;
 
         window.showBuyConfirm(
             `+${val} основных ${mainCoinWord}`,
-            `Стоимость: <span style="color: #ff453a; font-weight: 800;">${val} <i class="fa-solid fa-fire" style="font-size: 11px;"></i> ${coinWord}</span>`,
+            `Стоимость: <span style="color: #ff3b30; font-weight: 800;">${val} <i class="fa-solid fa-fire" style="font-size: 11px;"></i> ${coinWord}</span>`,
             doBuy,
             coinsVisual
         );
     };
     
     // ==========================================
-    // УТИЛИТЫ И НАВИГАЦИЯ
+    // ⚙️ УТИЛИТЫ И НАВИГАЦИЯ
     // ==========================================
     window.switchMainTab = function(tabId, btnElement) {
         document.querySelectorAll('.segment-control:not(#tab-shop .segment-control) .segment-btn').forEach(btn => btn.classList.remove('active'));
@@ -3311,11 +3343,12 @@
         if (tabId === 'shop') renderShopList(); 
     };
 
-    // Словарь перевода и нормализации ошибок с бэкенда
+    // 🌐 Словарь перевода и нормализации ошибок с бэкенда
     function formatErrorMessage(msg) {
         if (!msg || typeof msg !== 'string') return "Произошла непредвиденная ошибка";
         const lower = msg.toLowerCase();
 
+        // Сгорание или сброс серии
         if (
             lower.includes('streak expired') || 
             lower.includes('streak has expired') || 
@@ -3330,6 +3363,7 @@
             return "Ваша ежедневная серия сгорела! Вы пропустили день, поэтому прогресс сброшен на День 1. Начните серию заново!";
         }
 
+        // Кулдаун и повторный сбор
         if (lower.includes('already claimed') || lower.includes('already collected') || lower.includes('уже забран') || lower.includes('уже получ')) {
             return "Вы уже забрали сегодняшнюю награду! Возвращайтесь после окончания таймера.";
         }
@@ -3337,10 +3371,12 @@
             return "Время сбора ещё не наступило. Дождитесь завершения кулдауна!";
         }
 
+        // Авторизация и сессия
         if (lower.includes('unauthorized') || lower.includes('invalid initdata') || lower.includes('forbidden')) {
             return "Сессия устарела. Пожалуйста, перезапустите мини-приложение.";
         }
 
+        // Сеть и сервер
         if (lower.includes('failed to fetch') || lower.includes('network') || lower.includes('load failed')) {
             return "Проблема со связью. Проверьте подключение к интернету.";
         }
@@ -3351,7 +3387,8 @@
         return msg;
     }
 
-    // Минималистичное окно ошибки/внимания в стиле RFL PRO
+    // 🎨 Кастомное модальное окно в стиле Liquid Glass
+    // 🎨 Минималистичное окно: только темный блюр и чистый текст (1-в-1 как «Подробнее»)
     window.customAlert = function(text, title = 'Внимание', type = 'warning') {
         const oldAlert = document.getElementById('custom-app-alert');
         if (oldAlert) oldAlert.remove();
@@ -3364,7 +3401,7 @@
         if (translatedText.includes('серия сгорела') || translatedText.includes('прогресс сброшен')) {
             title = 'Серия сгорела';
             iconClass = 'fa-solid fa-fire';
-            iconColor = '#ff453a';
+            iconColor = '#ff3b30';
         } else if (type === 'error') {
             iconClass = 'fa-solid fa-circle-exclamation';
             iconColor = 'var(--danger-color)';
@@ -3376,20 +3413,23 @@
         overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
 
         overlay.innerHTML = `
-            <div class="bottom-sheet" style="box-shadow: none; background: transparent; border: none; max-width: 320px; padding: 20px 18px; text-align: left;">
+            <div class="bottom-sheet" style="box-shadow: none; background: transparent; border: none; backdrop-filter: none; -webkit-backdrop-filter: none; max-width: 320px; padding: 20px 18px; text-align: left;">
                 
+                <!-- Шапка 1-в-1 как в «Подробнее» -->
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
                     <div style="display: flex; align-items: center; gap: 8px;">
-                        <i class="${iconClass}" style="color: ${iconColor}; font-size: 14px;"></i>
-                        <h3 style="margin: 0; font-size: 13px; font-weight: 900; color: #fff; text-transform: uppercase; letter-spacing: 0.5px;">${title}</h3>
+                        <i class="${iconClass}" style="color: ${iconColor}; font-size: 15px;"></i>
+                        <h3 style="margin: 0; font-size: 14px; font-weight: 900; color: #fff; text-transform: uppercase; letter-spacing: 0.5px;">${title}</h3>
                     </div>
                     <button class="tour-close-btn" onclick="this.closest('.modal-overlay').remove()"><i class="fa-solid fa-xmark"></i></button>
                 </div>
 
-                <div style="font-size: 11px; color: #d1d1d6; line-height: 1.45; font-weight: 500; margin-bottom: 18px;">
+                <!-- Чистый текст без подложек, рамок и плашек -->
+                <div style="font-size: 11px; color: #ffffff; line-height: 1.45; font-weight: 500; margin-bottom: 18px;">
                     ${translatedText}
                 </div>
 
+                <!-- Кнопка «ПОНЯТНО» -->
                 <button class="premium-btn active-state" onclick="this.closest('.modal-overlay').remove()">ПОНЯТНО</button>
             </div>
         `;
@@ -3400,7 +3440,7 @@
         }
     };
 
-    window.showBuyConfirm = function(line1, line2, onConfirm, visualContent = null) {
+   window.showBuyConfirm = function(line1, line2, onConfirm, visualContent = null) {
         const overlay = document.createElement('div'); 
         overlay.className = 'modal-overlay visible'; 
         
@@ -3418,25 +3458,26 @@
                         ${visualContent}
                     </div>`;
             } else {
+                // Высота увеличена до 170px + scale(1.08) для крупного вида
                 visualHtml = `
                     <div style="width: 100%; height: 170px; display: flex; align-items: center; justify-content: center; margin: 4px 0 12px 0;">
-                        <img src="${visualContent}" style="width: 100%; height: 165px; object-fit: contain; filter: drop-shadow(0 16px 32px rgba(0,0,0,1)); transform: scale(1.06);">
+                        <img src="${visualContent}" style="width: 100%; height: 165px; object-fit: contain; filter: drop-shadow(0 16px 32px rgba(0,0,0,1)); transform: scale(1.08);">
                     </div>`;
             }
         }
 
         overlay.onclick = (e) => { if (e.target === overlay) closeOverlay(); };
         overlay.innerHTML = `
-            <div class="bottom-sheet" style="box-shadow: none; max-width: 335px; padding: 20px 18px;">
-                <h3 style="margin: 0 0 8px 0; font-size: 14px; font-weight: 900; letter-spacing: 1px; color: #ffffff; text-transform: uppercase;">КУПИТЬ</h3>
+            <div class="bottom-sheet" style="box-shadow: none; -webkit-backdrop-filter: blur(35px); max-width: 335px; padding: 20px 18px;">
+                <h3 style="margin: 0 0 8px 0; font-size: 15px; font-weight: 900; letter-spacing: 1.2px; color: #ffffff; text-transform: uppercase;">КУПИТЬ</h3>
                 ${visualHtml}
                 <div style="margin-bottom: 18px; display: flex; flex-direction: column; gap: 6px; text-align: center;">
                     <span style="color: #ffffff; font-size: 13px; font-weight: 800; line-height: 1.2;">${line1}</span>
                     <span style="color: var(--text-color-muted); font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 4px;">${line2}</span>
                 </div>
                 <div style="display: flex; gap: 8px;">
-                    <button class="premium-btn" id="confirm-btn-cancel" style="flex: 1; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255,255,255,0.08); color: #8e8e93; font-weight: 800;">ОТМЕНА</button>
-                    <button class="premium-btn" id="confirm-btn-buy" disabled style="flex: 1.2; background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.4); border: 1px solid rgba(255,255,255,0.06); font-weight: 900; cursor: not-allowed; transition: all 0.2s ease;">КУПИТЬ (3)</button>
+                    <button class="premium-btn" id="confirm-btn-cancel" style="flex: 1; background: rgba(255, 255, 255, 0.08); border: none; color: #8e8e93; font-weight: 800;">ОТМЕНА</button>
+                    <button class="premium-btn" id="confirm-btn-buy" disabled style="flex: 1.2; background: rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.4); border: none; font-weight: 900; cursor: not-allowed; transition: all 0.25s ease;">КУПИТЬ (3)</button>
                 </div>
             </div>
         `;
@@ -3454,8 +3495,10 @@
                 clearInterval(timer);
                 timer = null;
                 buyBtn.disabled = false;
-                buyBtn.className = 'premium-btn active-state';
+                buyBtn.style.background = '#ffffff';
+                buyBtn.style.color = '#000000';
                 buyBtn.style.cursor = 'pointer';
+                buyBtn.style.boxShadow = '0 0 20px rgba(255, 255, 255, 0.25)';
                 buyBtn.textContent = 'КУПИТЬ';
             }
         }, 1000);
@@ -3470,47 +3513,48 @@
 
     let successModalCloseCallback = null;
 
-    window.showSuccessModal = function(message, promoCode = null, imgUrl = null, onCloseCallback = null) {
-        successModalCloseCallback = typeof onCloseCallback === 'function' ? onCloseCallback : null;
+window.showSuccessModal = function(message, promoCode = null, imgUrl = null, onCloseCallback = null) {
+    successModalCloseCallback = typeof onCloseCallback === 'function' ? onCloseCallback : null;
 
-        const msgEl = document.getElementById('success-message');
-        if (msgEl) msgEl.textContent = message;
+    const msgEl = document.getElementById('success-message');
+    if (msgEl) msgEl.textContent = message;
 
-        const iconBox = document.getElementById('success-modal-icon')?.parentElement;
-        if (iconBox) iconBox.style.display = imgUrl ? 'none' : 'flex';
+    // Прячем круглую иконку сверху, если есть большая картинка кейса
+    const iconBox = document.getElementById('success-modal-icon')?.parentElement;
+    if (iconBox) iconBox.style.display = imgUrl ? 'none' : 'flex';
 
-        const skinImgEl = document.getElementById('success-skin-img');
-        if (skinImgEl) {
-            if (imgUrl) {
-                skinImgEl.src = imgUrl;
-                skinImgEl.style.display = 'block';
-            } else {
-                skinImgEl.style.display = 'none';
-            }
+    const skinImgEl = document.getElementById('success-skin-img');
+    if (skinImgEl) {
+        if (imgUrl) {
+            skinImgEl.src = imgUrl;
+            skinImgEl.style.display = 'block';
+        } else {
+            skinImgEl.style.display = 'none';
         }
+    }
 
-        const promoContainer = document.getElementById('success-promo-container');
-        if (promoContainer) {
-            if (promoCode) {
-                promoContainer.style.display = 'flex';
-                document.getElementById('success-promo-code').textContent = promoCode;
-            } else {
-                promoContainer.style.display = 'none';
-            }
+    const promoContainer = document.getElementById('success-promo-container');
+    if (promoContainer) {
+        if (promoCode) {
+            promoContainer.style.display = 'flex';
+            document.getElementById('success-promo-code').textContent = promoCode;
+        } else {
+            promoContainer.style.display = 'none';
         }
-        document.getElementById('success-modal').classList.add('visible');
-        if(tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
-    };
-    window.showSuccess = window.showSuccessModal;
+    }
+    document.getElementById('success-modal').classList.add('visible');
+    if(tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+};
+window.showSuccess = window.showSuccessModal;
 
-    window.closeSuccessModal = function() { 
-        document.getElementById('success-modal').classList.remove('visible'); 
-        if (successModalCloseCallback) {
-            const cb = successModalCloseCallback;
-            successModalCloseCallback = null;
-            cb();
-        }
-    };
+window.closeSuccessModal = function() { 
+    document.getElementById('success-modal').classList.remove('visible'); 
+    if (successModalCloseCallback) {
+        const cb = successModalCloseCallback;
+        successModalCloseCallback = null;
+        cb();
+    }
+};
 
     window.copyPromo = function(el) {
         const codeElement = el || document.getElementById('success-promo-code');
@@ -3556,13 +3600,13 @@
 
         root.innerHTML = `
             <div id="profilePopup" class="modal-overlay visible">
-                <div class="bottom-sheet" style="background: #111115; border: 1px solid rgba(255,255,255,0.1); padding: 18px 16px;">
-                    <h3 style="color:var(--danger-color); margin:0 0 10px; font-size:13px; text-transform:uppercase;">${title}</h3>
-                    <p style="font-size:10.5px; color:var(--text-color-muted); margin-bottom:12px;">Скопируйте текст и вставьте в поле <b>"${fieldName}"</b>:</p>
+                <div class="bottom-sheet">
+                    <h3 style="color:var(--danger-color); margin:0 0 10px; font-size:14px;">❌ ${title}</h3>
+                    <p style="font-size:10px; color:var(--text-color-muted); margin-bottom:12px;">Скопируйте текст и вставьте в поле <b>"${fieldName}"</b>:</p>
 
-                    <div style="display:flex; gap:8px; background:#09090b; padding:8px; border-radius:10px; border:1px solid rgba(255,255,255,0.08); margin-bottom:15px;">
-                        <input type="text" readonly value="${isSurname ? botNick : refLink}" style="flex-grow:1; background:transparent; border:none; color:var(--accent-purple-light); font-weight:800; font-size:10px; outline:none; width:100%;">
-                        <button id="copyProfileBtn" style="background:var(--accent-purple); border:none; border-radius:6px; color:#fff; width:30px; height:30px; cursor:pointer;"><i class="fa-regular fa-copy"></i></button>
+                    <div style="display:flex; gap:8px; background:rgba(0,0,0,0.3); padding:8px; border-radius:10px; border:1px solid var(--glass-border); margin-bottom:15px;">
+                        <input type="text" readonly value="${isSurname ? botNick : refLink}" style="flex-grow:1; background:transparent; border:none; color:var(--accent-blue); font-weight:800; font-size:10px; outline:none; width:100%;">
+                        <button id="copyProfileBtn" style="background:var(--accent-blue); border:none; border-radius:6px; color:#fff; width:30px; height:30px; cursor:pointer;"><i class="fa-regular fa-copy"></i></button>
                     </div>
 
                     <button class="premium-btn" style="width:100%;" onclick="document.getElementById('profilePopup').remove(); activeProfileCheck = null;">ЗАКРЫТЬ</button>
@@ -3570,92 +3614,88 @@
             </div>`;
 
         setTimeout(() => {
-            const copyBtn = document.getElementById('copyProfileBtn');
-            if (copyBtn) {
-                copyBtn.addEventListener('click', function() {
-                    navigator.clipboard.writeText(copyText).then(() => {
-                        if(tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
-                        this.innerHTML = '<i class="fa-solid fa-check"></i>';
-                        setTimeout(() => this.innerHTML = '<i class="fa-regular fa-copy"></i>', 2000);
-                    });
+            document.getElementById('copyProfileBtn').addEventListener('click', function() {
+                navigator.clipboard.writeText(copyText).then(() => {
+                    if(tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+                    this.innerHTML = '<i class="fa-solid fa-check"></i>';
+                    setTimeout(() => this.innerHTML = '<i class="fa-regular fa-copy"></i>', 2000);
                 });
-            }
-        }, 50);
+            });
+        }, 100);
     }
 
     function injectBoostPopup(url) {
-        activeProfileCheck = 'vote';
-        const root = document.getElementById('profile-popup-root');
-        const boostUrl = url || 'https://t.me/boost/hatelove_ttv';
+    activeProfileCheck = 'vote'; // 🚀 Взводим флаг ожидания возврата
+    const root = document.getElementById('profile-popup-root');
+    const boostUrl = url || 'https://t.me/boost/hatelove_ttv';
 
-        root.innerHTML = `
-            <div id="actionPopup" class="modal-overlay visible">
-                <div class="bottom-sheet" style="background: #111115; border: 1px solid rgba(255,255,255,0.1); padding: 18px 16px;">
-                    <h3 style="color:#ff453a; margin:0 0 10px; font-size:13px; text-transform:uppercase;"><i class="fa-solid fa-rocket"></i> Голос не найден</h3>
-                    <p style="font-size:11px; color:var(--text-color-muted); margin-bottom:15px;">Проголосуйте (буст) за канал, затем вернитесь в приложение — награда начислится автоматически!</p>
-                    <button class="premium-btn active-state" style="width:100%; margin-bottom:8px; color:#fff;" onclick="window.Telegram.WebApp.openTelegramLink('${boostUrl}');"><i class="fa-solid fa-rocket"></i> ПРОГОЛОСОВАТЬ</button>
-                    <button class="premium-btn" style="width:100%;" onclick="document.getElementById('actionPopup').remove(); activeProfileCheck = null;">ЗАКРЫТЬ</button>
-                </div>
-            </div>`;
-    }
+    root.innerHTML = `
+        <div id="actionPopup" class="modal-overlay visible">
+            <div class="bottom-sheet">
+                <h3 style="color:#ff3b30; margin:0 0 10px; font-size:14px;"><i class="fa-solid fa-rocket"></i> Голос не найден</h3>
+                <p style="font-size:11px; color:var(--text-color-muted); margin-bottom:15px;">Проголосуйте (буст) за канал, затем вернитесь в приложение — награда начислится автоматически!</p>
+                <button class="premium-btn active-state" style="width:100%; margin-bottom:8px; color:#fff;" onclick="window.Telegram.WebApp.openTelegramLink('${boostUrl}');"><i class="fa-solid fa-rocket"></i> ПРОГОЛОСОВАТЬ</button>
+                <button class="premium-btn" style="width:100%;" onclick="document.getElementById('actionPopup').remove(); activeProfileCheck = null;">ЗАКРЫТЬ</button>
+            </div>
+        </div>`;
+}
 
     document.addEventListener('visibilitychange', async () => {
-        if (document.visibilityState === 'visible') {
-            updateUI();
-        }
-        if (document.visibilityState === 'visible' && activeProfileCheck && !isProfileChecking) {
-            const userId = tg.initDataUnsafe?.user?.id;
-            if (!userId) return;
-            isProfileChecking = true;
+    if (document.visibilityState === 'visible' && activeProfileCheck && !isProfileChecking) {
+        const userId = tg.initDataUnsafe?.user?.id;
+        if (!userId) return;
+        isProfileChecking = true;
 
-            let taskKey = 'tg_surname';
-            if (activeProfileCheck === 'surname') taskKey = 'tg_surname';
-            else if (activeProfileCheck === 'bio') taskKey = 'tg_bio';
-            else if (activeProfileCheck === 'vote') taskKey = 'tg_vote';
+        // 🔥 Поддерживаем и ник, и био, и голос
+        let taskKey = 'tg_surname';
+        if (activeProfileCheck === 'surname') taskKey = 'tg_surname';
+        else if (activeProfileCheck === 'bio') taskKey = 'tg_bio';
+        else if (activeProfileCheck === 'vote') taskKey = 'tg_vote';
 
-            await new Promise(r => setTimeout(r, 1200));
+        await new Promise(r => setTimeout(r, 1200));
 
-            try {
-                const data = await window.makeApiRequest('/api/v1/telegram/claim_daily', { user_id: userId, task_key: taskKey }, 'POST', true);
-                if (data && data.success) {
-                    const pPopup = document.getElementById('profilePopup');
-                    if (pPopup) pPopup.remove();
-                    const aPopup = document.getElementById('actionPopup');
-                    if (aPopup) aPopup.remove();
-                    
-                    const checkType = activeProfileCheck;
-                    activeProfileCheck = null;
+        try {
+            const data = await window.makeApiRequest('/api/v1/telegram/claim_daily', { user_id: userId, task_key: taskKey }, 'POST', true);
+            if (data && data.success) {
+                // Закрываем модалки подтверждения
+                const pPopup = document.getElementById('profilePopup');
+                if (pPopup) pPopup.remove();
+                const aPopup = document.getElementById('actionPopup');
+                if (aPopup) aPopup.remove();
+                
+                const checkType = activeProfileCheck;
+                activeProfileCheck = null;
 
-                    const rewardVal = parseFloat(data.reward || 0);
-                    if (data.new_coins !== undefined) {
-                        userState.coins = parseFloat(data.new_coins);
-                    } else if (rewardVal) {
-                        userState.coins += rewardVal;
-                    }
-
-                    try {
-                        localStorage.setItem('cache_user_state', JSON.stringify({ ...userState, grind_settings: grindSettings }));
-                    } catch (e) {}
-
-                    updateUI();
-
-                    const defaultVoteImg = "https://storage.bot-t.com/bot/233790/photos/keysikblin.png";
-                    const caseImg = data.image_url || (checkType === 'vote' ? defaultVoteImg : null);
-                    const successTitle = checkType === 'vote' ? "Голос подтверждён! Награда начислена!" : "Профиль подтверждён!";
-                    window.showSuccessModal(
-                        data.message || successTitle,
-                        null,
-                        caseImg
-                    );
-                    loadTelegramTasks();
+                const rewardVal = parseFloat(data.reward || 0);
+                if (data.new_coins !== undefined) {
+                    userState.coins = parseFloat(data.new_coins);
+                } else if (rewardVal) {
+                    userState.coins += rewardVal;
                 }
-            } catch (e) {
-                console.error("Auto claim check error:", e);
-            } finally {
-                isProfileChecking = false;
+
+                try {
+                    localStorage.setItem('cache_user_state', JSON.stringify({ ...userState, grind_settings: grindSettings }));
+                } catch (e) {}
+
+                updateUI();
+
+                const defaultVoteImg = "https://storage.bot-t.com/bot/233790/photos/keysikblin.png";
+                const caseImg = data.image_url || (checkType === 'vote' ? defaultVoteImg : null);
+                const successTitle = checkType === 'vote' ? "Голос подтверждён! Награда начислена!" : "Профиль подтверждён!";
+                window.showSuccessModal(
+                    data.message || successTitle,
+                    null,
+                    caseImg
+                );
+                loadTelegramTasks();
             }
+        } catch (e) {
+            console.error("Auto claim check error:", e);
+        } finally {
+            isProfileChecking = false;
         }
-    });
+    }
+});
 
     function showFloatText(element, text, color) {
         const rect = element.getBoundingClientRect();
@@ -3696,7 +3736,7 @@
                         content.style.transform = `translateY(${pulledDistance}px)`;
                         ptrContainer.style.transform = `translateY(${pulledDistance}px)`;
                         icon.style.transform = `rotate(${pulledDistance * 3}deg)`;
-                        icon.style.color = pulledDistance > 60 ? "var(--accent-purple-light)" : "var(--text-color-muted)";
+                        icon.style.color = pulledDistance > 60 ? "var(--accent-neon)" : "var(--text-color-muted)";
                         ptrRaf = null;
                     });
                 }
@@ -3708,8 +3748,8 @@
             isPulling = false;
             if (ptrRaf) { cancelAnimationFrame(ptrRaf); ptrRaf = null; }
 
-            content.style.transition = 'transform 0.25s ease-out'; 
-            ptrContainer.style.transition = 'transform 0.25s ease-out';
+            content.style.transition = 'transform 0.3s ease-out'; 
+            ptrContainer.style.transition = 'transform 0.3s ease-out';
 
             if (pulledDistance > 60) {
                 content.style.transform = `translateY(60px)`; 
@@ -3722,7 +3762,7 @@
                     ptrContainer.style.transform = 'translateY(0px)';
                     icon.style.transform = 'rotate(0deg)';
                     window.fullAppReloadWithPreload();
-                }, 260);
+                }, 300);
             } else {
                 content.style.transform = 'translateY(0px)'; 
                 ptrContainer.style.transform = 'translateY(0px)';
@@ -3732,7 +3772,7 @@
         });
     }
 
-    // HAPTIC FEEDBACK (делегированный)
+    // HAPTIC FEEDBACK
     document.body.addEventListener('click', (e) => {
         if (e.target.closest('button, .segment-btn, .footer-item')) {
             if (window.Telegram?.WebApp?.HapticFeedback) {
@@ -3742,16 +3782,19 @@
     });
 
     // ==========================================
-    // ВОССТАНОВЛЕНИЕ ВКЛАДКИ И СВАЙП
+    // 📱 ВОССТАНОВЛЕНИЕ ВКЛАДКИ И СВАЙП
     // ==========================================
     function restoreSavedTabs() {
         const pendingRestore = sessionStorage.getItem('restore_tab_after_reload');
         if (!pendingRestore) {
+            // Обычный вход / ручной свайп-обновление: ничего не делаем,
+            // страница остаётся на приоритетной главной вкладке "Задания"
             return;
         }
 
         try {
             const { main, sub } = JSON.parse(pendingRestore);
+            // СРАЗУ УДАЛЯЕМ: метка сработала, последующие обновления будут на главную
             sessionStorage.removeItem('restore_tab_after_reload');
 
             if (main && main !== 'tasks') {
@@ -3780,6 +3823,7 @@
 
         scrollArea.addEventListener('touchstart', (e) => {
             if (e.touches.length !== 1) return;
+            // Не свайпаем во время обучения, если открыты модалки или фокус в инпутах
             if (document.body.classList.contains('tour-mode')) return;
             if (document.querySelector('.modal-overlay.visible')) return;
             if (e.target.closest('input, select, textarea')) return;
@@ -3798,6 +3842,7 @@
             const diffX = endX - startX;
             const diffY = endY - startY;
 
+            // Жест должен быть четко горизонтальным (разница по X больше, чем по Y) и длинее 50px
             if (Math.abs(diffX) > Math.abs(diffY) && Math.abs(diffX) > 50) {
                 const currentTabEl = document.querySelector('.segment-control:not(#tab-shop .segment-control) .segment-btn.active');
                 const allTabBtns = Array.from(document.querySelectorAll('.segment-control:not(#tab-shop .segment-control) .segment-btn'));
@@ -3805,9 +3850,11 @@
                 if (currentIndex === -1) currentIndex = 0;
 
                 if (diffX < -50 && currentIndex < mainTabs.length - 1) {
+                    // Свайп пальцем влево -> переход на следующую вкладку
                     const nextIndex = currentIndex + 1;
                     window.switchMainTab(mainTabs[nextIndex], allTabBtns[nextIndex]);
                 } else if (diffX > 50 && currentIndex > 0) {
+                    // Свайп пальцем вправо -> переход на предыдущую вкладку
                     const prevIndex = currentIndex - 1;
                     window.switchMainTab(mainTabs[prevIndex], allTabBtns[prevIndex]);
                 }
@@ -3815,13 +3862,14 @@
         }, { passive: true });
     }
 
-    // ==========================================
-    // ИНТЕРАКТИВНОЕ ОБУЧЕНИЕ (ГРИНД-ГИД)
+// ==========================================
+    // 🎓 ИНТЕРАКТИВНОЕ ОБУЧЕНИЕ (ГРИНД-ГИД)
     // ==========================================
     let currentTourStep = 0;
     let tourStepTimeout = null;
     let tourScrollRaf = null;
 
+    // Открытие и закрытие окна билета без фигур
     window.openTicketSuccessModal = function(msg) {
         const textEl = document.getElementById('ticket-modal-text');
         if (textEl && msg) textEl.textContent = msg;
@@ -3834,6 +3882,7 @@
         if (modal) modal.classList.remove('visible');
     };
 
+    // Плавный контролируемый скролл с отменой предыдущих движений
     function smoothScrollTour(element, targetY, duration = 700) {
         if (tourScrollRaf) cancelAnimationFrame(tourScrollRaf);
         const startY = element.scrollTop;
@@ -3880,7 +3929,7 @@
         },
         {
             title: "Ежедневный Билет",
-            text: "Во вкладке <b>«Бесплатно»</b> забирай бесплатный билет каждые 24 часа. <span class='gold'>VIP-бонус</span> и <span style='color:#c084fc;'>Twitch-подписка</span> умножают награду и дают до 6 билетов в сутки!",
+            text: "Во вкладке <b>«Бесплатно»</b> забирай бесплатный билет каждые 24 часа. <span class='gold'>VIP-бонус</span> и <span style='color:#a970ff;'>Twitch-подписка</span> умножают награду и дают до 6 билетов в сутки!",
             img: "/static/grind_tickets.png",
             tab: "free",
             highlightSelector: "#tab-free .glass-card"
@@ -3891,18 +3940,19 @@
             img: "/static/grind_shop.png",
             tab: "shop",
             subTab: "skins",
-            noBlur: true,
+            noBlur: true, /* 🔥 Убирает затемнение и блюр, как на 3 шаге */
             highlightSelector: "#shop-container"
         },
         {
             title: "Билеты и Монеты",
-            text: "Твои <span class='fire'>гринд-монеты 🔥</span> универсальны: меняй их на <span style='color:#c084fc;'>Билеты</span> для аукционов и розыгрышей скинов или на <span class='gold'>основные монеты 🟡</span> для открытия кейсов!",
+            text: "Твои <span class='fire'>гринд-монеты 🔥</span> универсальны: меняй их на <span style='color:#00f2ea;'>Билеты</span> для аукционов и розыгрышей скинов или на <span class='gold'>основные монеты 🟡</span> для открытия кейсов!",
             img: "/static/grind_shop.png",
             tab: "shop",
             subTab: "tickets",
             highlightSelector: ".shop-balance-card"
         }
     ];
+    
     
     window.startGrindTour = function() {
         currentTourStep = 0;
@@ -3914,10 +3964,11 @@
 
     window.closeGrindTour = function() {
         document.body.classList.remove('tour-mode');
-        document.body.classList.remove('tour-no-blur');
+        document.body.classList.remove('tour-no-blur'); // 🔥 Снимаем класс без блюра
         document.getElementById('tour-card').style.display = 'none';
         document.querySelectorAll('.tour-target-active').forEach(el => el.classList.remove('tour-target-active'));
 
+        // Возвращаем на вкладку "Задания" и скроллим на самый верх
         const mainTabBtn = document.querySelectorAll('.segment-control:not(#tab-shop .segment-control) .segment-btn')[0];
         if (mainTabBtn) {
             window.switchMainTab('tasks', mainTabBtn);
@@ -3952,6 +4003,7 @@
     function renderCurrentTourStep() {
         const step = grindTourSteps[currentTourStep];
 
+        // 1. Программно переключаем главную вкладку
         if (step.tab) {
             const tabBtnIndex = step.tab === 'tasks' ? 0 : (step.tab === 'free' ? 1 : 2);
             const tabButtons = document.querySelectorAll('.segment-control:not(#tab-shop .segment-control) .segment-btn');
@@ -3960,18 +4012,22 @@
             }
         }
 
+        // 2. Если указана подвкладка в магазине (скины / билеты) — активируем её
         if (step.subTab && typeof window.switchShopSubTab === 'function') {
             window.switchShopSubTab(step.subTab);
         }
 
+        // 3. Снимаем старое выделение
         document.querySelectorAll('.tour-target-active').forEach(el => el.classList.remove('tour-target-active'));
 
+        // 4. Отключение блюра на тяжелых списках заданий (где noBlur: true)
         if (step.noBlur) {
             document.body.classList.add('tour-no-blur');
         } else {
             document.body.classList.remove('tour-no-blur');
         }
 
+        // 5. Заполняем карточку гида
         document.getElementById('tour-step-badge').textContent = `Шаг ${currentTourStep + 1} из ${grindTourSteps.length}`;
         document.getElementById('tour-title').textContent = step.title;
         document.getElementById('tour-text').innerHTML = step.text;
@@ -3986,12 +4042,14 @@
             stageEl.style.display = 'none';
         }
 
+        // 6. Кнопки «Назад» / «Далее»
         const prevBtn = document.getElementById('tour-prev-btn');
         const nextBtn = document.getElementById('tour-next-btn');
 
         prevBtn.style.visibility = currentTourStep === 0 ? 'hidden' : 'visible';
         nextBtn.textContent = currentTourStep === grindTourSteps.length - 1 ? 'ПОНЯТНО 👍' : 'ДАЛЕЕ ➔';
 
+        // 7. Позиционирование и плавный скролл
         if (tourStepTimeout) clearTimeout(tourStepTimeout);
         if (tourScrollRaf) cancelAnimationFrame(tourScrollRaf);
 
@@ -4001,15 +4059,21 @@
             if (target && scrollArea) {
                 target.classList.add('tour-target-active');
 
+   // =========================================================================
+                // ⚙️ ТОЧНАЯ РЕГУЛИРОВКА ВЫСОТЫ СКРОЛЛА ДЛЯ КАЖДОГО ШАГА (в пикселях)
+                // =========================================================================
+                // Чем больше число — тем ВЫШЕ поднимается карточка на экране.
+                // Можно указывать точное число в px (напр. 160) или 'bottom' (скролл в самый низ).
                 const STEP_SCROLL_CONFIG = {
-                    0: 160,
-                    1: 0,
-                    2: 'bottom',
-                    3: 160,
-                    4: 'bottom',
-                    5: 160
+                    0: 160,       // Шаг 1: Ежедневная серия (твое идеальное значение)
+                    1: 0,         // Шаг 2: Статус в шапке (0 — прижат к верху)
+                    2: 'bottom',  // Шаг 3: Задания активности (поставь число в px, если не нужен спуск в низ)
+                    3: 160,       // Шаг 4: Ежедневный билет
+                    4: 'bottom',  // Шаг 5: Витрина скинов CS2 (или точное число в px)
+                    5: 160        // Шаг 6: Баланс гринд-монет и билеты
                 };
 
+                // Скорость анимации скролла (для длинных списков 800мс, для остальных 400мс)
                 const scrollDuration = (currentTourStep === 2 || currentTourStep === 4) ? 800 : 400;
 
                 if (STEP_SCROLL_CONFIG[currentTourStep] !== undefined) {
@@ -4026,6 +4090,7 @@
             }
         }, 140);
     }
+
   </script>
 </body>
 </html>
