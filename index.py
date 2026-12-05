@@ -40512,4 +40512,3 @@ async def serve_spa_and_static(full_path: str):
 
     # 4. Если ничего не нашли — отдаем главную
     return FileResponse(TEMPLATES_DIR / "index.html")
-
