@@ -947,8 +947,327 @@
     }
     @keyframes spin-slow { 100% { transform: rotate(360deg); } }
     .fa-spin { animation: spin-slow 1s linear infinite !important; }
-    
-  </style>
+
+    /* === ВЕРХНИЙ БАННЕР ПОДПИСКИ (КАК В RAFFLES, МАТОВЫЙ СЕРЫЙ) === */
+    .hidden { display: none !important; }
+
+    .grind-prem-wrap {
+      padding: 0 12px;
+      margin-bottom: 8px;
+    }
+    .premium-banner {
+      border-radius: 13px;
+      padding: 8px 9px 8px 12px;
+      background: linear-gradient(135deg, rgba(63, 63, 70, 0.42) 0%, rgba(19, 19, 22, 0.94) 55%, rgba(39, 39, 42, 0.55) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4), inset 0 1px 1px rgba(255, 255, 255, 0.12);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+    }
+    .premium-banner.active-sub {
+      background: linear-gradient(135deg, rgba(52, 199, 89, 0.18) 0%, rgba(19, 19, 22, 0.92) 60%, rgba(52, 199, 89, 0.14) 100%);
+      border-color: rgba(52, 199, 89, 0.42);
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4), inset 0 1px 1px rgba(255, 255, 255, 0.14);
+    }
+    .prem-left {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 2px;
+      flex: 1;
+      min-width: 0;
+      z-index: 1;
+    }
+    .prem-title-line {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 800;
+      color: #ffffff;
+      letter-spacing: -0.2px;
+      line-height: 1.15;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .prem-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--gold);
+      box-shadow: 0 0 6px rgba(251, 191, 36, 0.65);
+      flex-shrink: 0;
+    }
+    .premium-banner.active-sub .prem-dot {
+      background: #4ade80;
+      box-shadow: 0 0 6px #4ade80;
+    }
+    .prem-sub-line {
+      font-size: 9.5px;
+      font-weight: 500;
+      color: #e4e4e7;
+      letter-spacing: -0.1px;
+      line-height: 1.15;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .prem-sub-line b {
+      color: #ffffff;
+      font-weight: 700;
+    }
+    .prem-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      z-index: 1;
+      flex-shrink: 0;
+    }
+    .prem-btn {
+      background: linear-gradient(180deg, #3f3f46 0%, #2e2e33 100%);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      padding: 5.5px 10px;
+      border-radius: 8px;
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: -0.1px;
+      white-space: nowrap;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      transition: transform 0.12s ease;
+    }
+    .prem-btn:active { transform: scale3d(0.95, 0.95, 1); }
+    .prem-btn.active-badge {
+      background: linear-gradient(135deg, rgba(52, 199, 89, 0.28) 0%, rgba(16, 185, 129, 0.16) 100%);
+      border-color: rgba(74, 222, 128, 0.48);
+      color: #4ade80;
+      box-shadow: 0 2px 8px rgba(52, 199, 89, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    }
+    .prem-close-btn {
+      background: rgba(255, 255, 255, 0.06);
+      color: #a1a1aa;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      width: 22px;
+      height: 22px;
+      border-radius: 7px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 9.5px;
+      cursor: pointer;
+      padding: 0;
+      transition: transform 0.12s ease;
+    }
+    .prem-close-btn:active { transform: scale3d(0.9, 0.9, 1); color: #ffffff; }
+
+    .restore-prem-row {
+      display: none;
+      justify-content: flex-end;
+    }
+    .restore-prem-pill {
+      width: 100%;
+      background: #1a1a1f;
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      color: #ffffff;
+      border-radius: 9px;
+      padding: 5.5px 10px;
+      font-size: 9.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      transition: transform 0.12s ease;
+    }
+    .restore-prem-pill:active { transform: scale3d(0.98, 0.98, 1); }
+    .restore-prem-pill span.r-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .restore-prem-pill i.bolt-ic { color: var(--gold); font-size: 9.5px; }
+
+    /* === МОДАЛКА ПОДПИСКИ ГРИНДА (В СТИЛЕ RAFFLES, МАТОВЫЙ СЕРЫЙ) === */
+    .gprem-modal-box {
+      padding: 12px 8px 54px 8px;
+      overflow: hidden;
+      position: relative;
+      min-height: 410px;
+      max-width: 300px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .gprem-icon-badge {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 6px;
+      font-size: 22px;
+      color: var(--gold);
+      filter: drop-shadow(0 0 10px rgba(251, 191, 36, 0.45));
+    }
+    .gprem-head {
+      font-size: 14.5px;
+      font-weight: 800;
+      letter-spacing: -0.25px;
+      margin-bottom: 5px;
+      color: #ffffff;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+    }
+    .gprem-subtitle {
+      font-size: 9.5px;
+      font-weight: 700;
+      color: #d4d4d8;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      margin-bottom: 14px;
+    }
+    .gprem-features-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 14px;
+      width: 100%;
+    }
+    .gprem-feat-item {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 12px;
+      padding: 9px 11px;
+      text-align: left;
+    }
+    .gprem-feat-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: #232327;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #e4e4e7;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      flex-shrink: 0;
+    }
+    .gprem-feat-item.gold-feat .gprem-feat-icon {
+      background: rgba(251, 191, 36, 0.12);
+      border-color: rgba(251, 191, 36, 0.32);
+      color: var(--gold);
+    }
+    .gprem-feat-text {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .gprem-feat-title {
+      font-size: 11px;
+      font-weight: 800;
+      color: #ffffff;
+      letter-spacing: -0.1px;
+    }
+    .gprem-feat-sub {
+      font-size: 9.5px;
+      font-weight: 500;
+      color: #a1a1aa;
+      line-height: 1.3;
+    }
+    .gprem-price-line {
+      display: inline-flex;
+      align-items: baseline;
+      justify-content: center;
+      gap: 5px;
+      margin-bottom: 12px;
+      padding-top: 9px;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      width: 78%;
+    }
+    .gprem-price-val {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--gold);
+      letter-spacing: -0.3px;
+    }
+    .gprem-price-period {
+      font-size: 10px;
+      font-weight: 600;
+      color: #e4e4e7;
+    }
+
+    /* Карточки выбора оплаты */
+    .gpay-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .gpay-card {
+      display: flex;
+      align-items: center;
+      padding: 11px 12px;
+      border-radius: 12px;
+      background: #18181c;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      cursor: pointer;
+      text-align: left;
+      transition: transform 0.12s ease, border-color 0.15s ease;
+    }
+    .gpay-card:active { transform: scale3d(0.96, 0.96, 1); }
+    .gpay-card.robo { border-color: rgba(255, 255, 255, 0.18); }
+    .gpay-card.skins {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, #16161a 100%);
+      border-color: rgba(52, 211, 153, 0.3);
+    }
+    .gpay-card.trade {
+      background: linear-gradient(135deg, rgba(251, 191, 36, 0.1) 0%, #16161a 100%);
+      border-color: rgba(251, 191, 36, 0.28);
+    }
+    .gpay-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      margin-right: 11px;
+      flex-shrink: 0;
+      background: #27272a;
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .gpay-card.skins .gpay-icon {
+      background: rgba(16, 185, 129, 0.18);
+      border-color: rgba(52, 211, 153, 0.35);
+      color: #4ade80;
+    }
+    .gpay-card.trade .gpay-icon {
+      background: rgba(251, 191, 36, 0.15);
+      border-color: rgba(251, 191, 36, 0.35);
+      color: var(--gold);
+    }
+    .gpay-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      flex: 1;
+    }
+    .gpay-title { font-size: 11.5px; font-weight: 800; color: #ffffff; letter-spacing: -0.2px;
   <style>
     /* === МАТОВАЯ СЕРАЯ ТЕМА (ПЕРЕКРЫТИЕ ФИОЛЕТОВОГО) === */
     :root {
@@ -1100,7 +1419,39 @@
       </div>
   </div>
 
-  <main id="main-scroll-area" style="position: fixed; top: 0; left: 0; right: 0; bottom: 60px; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; padding-top: calc(var(--tg-content-safe-area-inset-top, env(safe-area-inset-top, 24px)) + 150px);">
+ <main id="main-scroll-area" style="position: fixed; top: 0; left: 0; right: 0; bottom: 60px; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; padding-top: calc(var(--tg-content-safe-area-inset-top, env(safe-area-inset-top, 24px)) + 150px);">
+
+      <!-- ВЕРХНИЙ БАННЕР ПОДПИСКИ -->
+      <div class="grind-prem-wrap">
+          <div id="grind-premium-banner" class="premium-banner" onclick="openGrindPremiumModal()">
+              <div class="prem-left" id="grind-prem-desc-text">
+                  <div class="prem-title-line">
+                      <span class="prem-dot"></span>
+                      <span>Премиум-подписка Гринд</span>
+                  </div>
+                  <div class="prem-sub-line">Буст наград и бонусы на <b>30 дней</b></div>
+              </div>
+              <div class="prem-actions">
+                  <button class="prem-btn" id="grind-prem-action-btn" onclick="event.stopPropagation(); openGrindPremiumModal();">
+                      <i class="fa-solid fa-bolt" style="color: var(--gold);"></i> Подключить
+                  </button>
+                  <button class="prem-close-btn" title="Скрыть" onclick="hideGrindPremiumBanner(event)">
+                      <i class="fa-solid fa-xmark"></i>
+                  </button>
+              </div>
+          </div>
+
+          <!-- СТРОКА ВОЗВРАТА, ЕСЛИ БАННЕР СВЕРНУТ -->
+          <div id="grind-restore-prem-row" class="restore-prem-row">
+              <button class="restore-prem-pill" onclick="restoreGrindPremiumBanner()">
+                  <span class="r-left">
+                      <i class="fa-solid fa-bolt bolt-ic"></i>
+                      <span>Премиум-подписка Гринд</span>
+                  </span>
+                  <span style="color: #d4d4d8; font-weight: 800;">Развернуть <i class="fa-solid fa-chevron-down" style="font-size: 8px;"></i></span>
+              </button>
+          </div>
+      </div>
 
       <!-- ВКЛАДКА 1: ЗАДАНИЯ -->
       <div id="tab-tasks" class="tab-content active">
@@ -1549,6 +1900,148 @@
       </div>
   </div>
 
+  <!-- === МОДАЛКА ПОДПИСКИ ГРИНДА (ОФЕРТА -> ПРЕЗЕНТАЦИЯ -> ОПЛАТА -> ТРЕЙД) === -->
+  <div id="grind-premium-modal" class="modal-overlay" onclick="if(event.target===this) closeGrindPremiumModal()">
+      <div class="bottom-sheet gprem-modal-box">
+
+          <!-- ЭТАП -1: Оферта (показывается только если ещё не принята) -->
+          <div id="gprem-step-agreement" class="gstep-container gstep-hidden" style="text-align: left;">
+              <p style="text-align: center; color: #ffffff; font-size: 12px; font-weight: 800; margin: 0 0 10px 0;">Подтверждение участия</p>
+
+              <div class="gmodal-terms-box">
+                  <div style="text-align: center; margin-bottom: 10px;">
+                      <h4 style="margin: 0; font-size: 12px; font-weight: 800; color: #ffffff; text-transform: uppercase;">Пользовательское соглашение</h4>
+                  </div>
+                  <p><strong>Авторизация и оплата в Веб-приложении означают ваше согласие с условиями Соглашения (акцепт оферты) и подтверждение достижения 18-летнего возраста.</strong></p>
+                  <p>Плательщик НПД ШКОЛИН В.А. (ИНН 600902063478), далее «Исполнитель», и «Пользователь» заключили Соглашение о следующем:</p>
+                  <p><strong>1. Услуга:</strong> Премиум-подписка Гринд — возмездная цифровая услуга сроком на 30 дней, дающая дополнительные бонусы и буст наград в разделе Гринд-фарма.</p>
+                  <p><strong>2. Оплата и возвраты:</strong> Оплата производится через Robokassa, SkinsBack или прямым трейдом. Возврат средств за активированную подписку не производится, так как цифровая услуга считается оказанной в момент активации.</p>
+                  <p><strong>3. Ответственность:</strong> Запрещается использование ботов, уязвимостей и мультиаккаунтов. Нарушение влечет блокировку и аннулирование наград.</p>
+              </div>
+
+              <label class="gcheckbox-label">
+                  <input type="checkbox" id="grind-terms-checkbox" onchange="window.toggleGrindAgreementNext(this.checked)">
+                  <span>Я принимаю условия <a href="/agreement.html" onclick="event.preventDefault(); event.stopPropagation(); window.location.href='/agreement.html';" style="color: #ffffff; text-decoration: none; border-bottom: 1px dashed #a1a1aa;">соглашения</a>, подтверждаю, что мне есть 18 лет, и даю согласие на обработку персональных данных.</span>
+              </label>
+
+              <button id="grind-next-stage-btn" class="premium-btn active-state gdisabled-terms" style="margin-bottom: 6px;" disabled onclick="acceptGrindTermsAndContinue()">
+                  Продолжить <i class="fa-solid fa-arrow-right"></i>
+              </button>
+              <button class="premium-btn" style="background: transparent; border: none; box-shadow: none; color: #a1a1aa;" onclick="closeGrindPremiumModal()">Закрыть</button>
+          </div>
+
+          <!-- ЭТАП 0: Главный экран (презентация) -->
+          <div id="gprem-step-0" class="gstep-container gstep-active">
+              <div class="gprem-icon-badge">
+                  <i class="fa-solid fa-bolt"></i>
+              </div>
+              <div class="gprem-head">Максимум от Гринд-фарма</div>
+              <div class="gprem-subtitle">Месяц повышенных наград</div>
+
+              <div class="gprem-features-stack">
+                  <div class="gprem-feat-item">
+                      <div class="gprem-feat-icon">
+                          <i class="fa-solid fa-fire" style="color: #ff453a;"></i>
+                      </div>
+                      <div class="gprem-feat-text">
+                          <div class="gprem-feat-title">Буст ежедневной серии</div>
+                          <div class="gprem-feat-sub">Повышенный доход гринд-монет каждый день</div>
+                      </div>
+                  </div>
+                  <div class="gprem-feat-item gold-feat">
+                      <div class="gprem-feat-icon">
+                          <i class="fa-solid fa-ticket"></i>
+                      </div>
+                      <div class="gprem-feat-text">
+                          <div class="gprem-feat-title">Бонусные билеты и привилегии</div>
+                          <div class="gprem-feat-sub">Больше бесплатных билетов и приоритет в раздачах</div>
+                      </div>
+                  </div>
+              </div>
+
+              <div class="gprem-price-line">
+                  <span class="gprem-price-val">100 ₽</span>
+                  <span class="gprem-price-period">/ 30 дней</span>
+              </div>
+
+              <button id="gmodal-premium-action-btn" class="premium-btn active-state" style="margin-bottom: 6px;" onclick="showGrindPaymentMethods()">
+                  <i class="fa-solid fa-bolt" style="color: var(--gold);"></i> Подключить
+              </button>
+              <div id="gmodal-premium-extend-text" style="display: none; text-align: center; font-size: 9.5px; color: #a1a1aa; margin-bottom: 6px;"></div>
+
+              <button class="premium-btn" style="background: transparent; border: none; box-shadow: none; color: #a1a1aa;" onclick="closeGrindPremiumModal()">Отмена</button>
+          </div>
+
+          <!-- ЭТАП 1: Выбор способа оплаты -->
+          <div id="gprem-step-1" class="gstep-container gstep-hidden">
+              <div class="gprem-icon-badge" style="color: #e4e4e7; filter: none; margin-bottom: 4px;">
+                  <i class="fa-solid fa-wallet"></i>
+              </div>
+              <div class="gprem-head" style="margin-bottom: 12px;">Выберите способ оплаты</div>
+
+              <div class="gpay-grid">
+                  <div class="gpay-card robo" id="gbuy-prem-btn" onclick="buyGrindPremiumRobokassa()">
+                      <div class="gpay-icon"><i class="fa-solid fa-credit-card"></i></div>
+                      <div class="gpay-info">
+                          <span class="gpay-title">Банковская карта</span>
+                          <span class="gpay-desc">Robokassa • СБП и карты РФ</span>
+                      </div>
+                      <div class="gpay-arrow"><i class="fa-solid fa-chevron-right"></i></div>
+                  </div>
+
+                  <div class="gpay-card skins" id="gbuy-skinsback-btn" onclick="buyGrindPremiumSkinsback()">
+                      <div class="gpay-icon"><i class="fa-solid fa-gem"></i></div>
+                      <div class="gpay-info">
+                          <span class="gpay-title">Оплата скинами</span>
+                          <span class="gpay-desc">SkinsBack • Мгновенная выдача</span>
+                      </div>
+                      <div class="gpay-arrow"><i class="fa-solid fa-chevron-right"></i></div>
+                  </div>
+
+                  <div class="gpay-card trade" onclick="showGrindTradeStep()">
+                      <div class="gpay-icon"><i class="fa-solid fa-box-open"></i></div>
+                      <div class="gpay-info">
+                          <span class="gpay-title">Прямой трейд</span>
+                          <span class="gpay-desc">Только кейс «Грёзы и кошмары»</span>
+                      </div>
+                      <div class="gpay-arrow"><i class="fa-solid fa-chevron-right"></i></div>
+                  </div>
+              </div>
+
+              <button class="premium-btn" style="margin-top: 12px; background: transparent; border: none; box-shadow: none; color: #a1a1aa;" onclick="backToGrindStep0()">
+                  <i class="fa-solid fa-arrow-left"></i> Назад
+              </button>
+          </div>
+
+          <!-- ЭТАП 2: Оплата трейдом -->
+          <div id="gprem-step-2" class="gstep-container gstep-hidden">
+              <div class="gprem-icon-badge">
+                  <i class="fa-solid fa-box-open"></i>
+              </div>
+              <div class="gprem-head">Оплата кейсами</div>
+              <div class="gprem-subtitle" style="color: var(--gold);">Только кейс Грёзы и кошмары (2 шт.)</div>
+
+              <div style="font-size: 10.5px; color: #e4e4e7; line-height: 1.5; margin-bottom: 18px;">
+                  Цена на кейсы нестабильна, поэтому стоимость подписки в них немного выше.<br><br>
+                  Выдача происходит <b>вручную</b>. Напиши модератору и отправь по трейд-ссылке 2 кейса, чтобы активировать подписку!
+              </div>
+
+              <button class="premium-btn active-state" style="margin-bottom: 6px;" onclick="openGrindModeratorTradeDM()">
+                  <i class="fa-brands fa-telegram"></i> Написать модератору
+              </button>
+              <button class="premium-btn" style="background: transparent; border: none; box-shadow: none; color: #a1a1aa;" onclick="backToGrindStep1()">
+                  <i class="fa-solid fa-arrow-left"></i> Назад к выбору
+              </button>
+          </div>
+
+          <!-- Ссылка на правила прибита к низу -->
+          <div id="gprem-global-terms-link" style="position: absolute; bottom: 0; left: 0; right: 0; text-align: center; z-index: 10; padding: 10px 0 4px 0; border-top: 1px solid rgba(255,255,255,0.06);">
+              <a href="/agreement.html" onclick="event.preventDefault(); window.location.href='/agreement.html';" style="font-size: 9px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); text-decoration: none; display: inline-block; padding: 2px 10px;">Правила сервиса</a>
+          </div>
+
+      </div>
+  </div>
+
   <div id="profile-popup-root"></div>
 
   <!-- ОВЕРЛЕЙ БЛОКИРОВКИ ЭКРАНА В РЕЖИМЕ ТУРА -->
@@ -1724,6 +2217,7 @@
                 userState.twitch_status = data.twitch_status;
                 if (data.grind_settings) grindSettings = data.grind_settings;
                 localStorage.setItem('cache_user_state', JSON.stringify({ ...userState, grind_settings: grindSettings }));
+                updateGrindPremiumUI(data);
             }
 
             const freshSkins = [];
@@ -2053,6 +2547,14 @@
             }
         } catch (e) {}
 
+        // 0-мс статус подписки из кэша
+        try {
+            const rawPrem = JSON.parse(localStorage.getItem('rfl_prem_banner_cache') || 'null');
+            const rawBoot = JSON.parse(localStorage.getItem('cache_bootstrap') || '{}');
+            const premSource = rawPrem || rawBoot?.user || null;
+            if (premSource) updateGrindPremiumUI(premSource);
+        } catch (e) {}
+
         try {
             const cachedTasks = JSON.parse(localStorage.getItem('cache_tg_tasks') || '[]');
             const tgContainer = document.getElementById('tg-tasks-list');
@@ -2107,6 +2609,7 @@
             } catch (e) {}
 
             updateUI();
+            updateGrindPremiumUI(data);
         } catch (e) {
             console.error("Init error:", e);
         }
@@ -3868,8 +4371,325 @@
     }
 
     // ==========================================
+    // ⚡ ВЕРХНИЙ БАННЕР ПОДПИСКИ (СТАТУС / СКРЫТИЕ)
+    // ==========================================
+    let grindHasActivePremium = false;
+    let grindPremiumUntil = null;
+
+    function updateGrindPremiumUI(uData) {
+        if (!uData || typeof uData !== 'object') return;
+
+        // Поддерживаем и отдельное поле гринда, и общую подписку Raffles
+        const until = uData.grind_premium_until || uData.raffles_premium_until || null;
+        let isActive = false;
+
+        if (until) {
+            const dt = new Date(until);
+            if (!isNaN(dt.getTime()) && dt > new Date()) {
+                isActive = true;
+            }
+        } else if (uData.has_grind_premium || uData.has_raffles_premium) {
+            isActive = true;
+        }
+
+        grindHasActivePremium = isActive;
+        grindPremiumUntil = until;
+
+        const banner = document.getElementById('grind-premium-banner');
+        const descText = document.getElementById('grind-prem-desc-text');
+        const actionBtn = document.getElementById('grind-prem-action-btn');
+        const modalBtn = document.getElementById('gmodal-premium-action-btn');
+        const modalExtendText = document.getElementById('gmodal-premium-extend-text');
+
+        if (!banner || !descText || !actionBtn) return;
+
+        if (isActive) {
+            const dtUntil = until ? new Date(until) : null;
+            const untilStr = (dtUntil && !isNaN(dtUntil.getTime()))
+                ? dtUntil.toLocaleDateString('ru-RU')
+                : 'активно';
+
+            banner.classList.add('active-sub');
+            descText.innerHTML = `
+                <div class="prem-title-line">
+                    <span class="prem-dot"></span>
+                    <span>Подписка активна</span>
+                </div>
+                <div class="prem-sub-line">Действует до <b>${untilStr}</b></div>
+            `;
+            actionBtn.className = 'prem-btn active-badge';
+            actionBtn.innerHTML = `<i class="fa-solid fa-rotate-right" style="font-size: 8.5px;"></i> Продлить`;
+
+            if (modalBtn) {
+                modalBtn.innerHTML = `<i class="fa-solid fa-rotate-right"></i> Продлить`;
+            }
+            if (modalExtendText) {
+                let extendStr = '30 дней';
+                if (dtUntil && !isNaN(dtUntil.getTime())) {
+                    const extDate = new Date(dtUntil.getTime() + 30 * 24 * 60 * 60 * 1000);
+                    extendStr = extDate.toLocaleDateString('ru-RU');
+                }
+                modalExtendText.textContent = `Подписка будет продлена до ${extendStr}`;
+                modalExtendText.style.display = 'block';
+            }
+        } else {
+            banner.classList.remove('active-sub');
+            descText.innerHTML = `
+                <div class="prem-title-line">
+                    <span class="prem-dot"></span>
+                    <span>Премиум-подписка Гринд</span>
+                </div>
+                <div class="prem-sub-line">Буст наград и бонусы на <b>30 дней</b></div>
+            `;
+            actionBtn.className = 'prem-btn';
+            actionBtn.innerHTML = `<i class="fa-solid fa-bolt" style="color: var(--gold);"></i> Подключить`;
+
+            if (modalBtn) {
+                modalBtn.innerHTML = `<i class="fa-solid fa-bolt" style="color: var(--gold);"></i> Подключить`;
+            }
+            if (modalExtendText) {
+                modalExtendText.style.display = 'none';
+            }
+        }
+
+        // Бережно синхронизируем кэш, не затирая поля Raffles
+        try {
+            const prevCache = JSON.parse(localStorage.getItem('rfl_prem_banner_cache') || '{}');
+            localStorage.setItem('rfl_prem_banner_cache', JSON.stringify({
+                ...prevCache,
+                has_raffles_premium: uData.has_raffles_premium ?? prevCache.has_raffles_premium ?? isActive,
+                raffles_premium_until: uData.raffles_premium_until ?? prevCache.raffles_premium_until ?? until,
+                has_grind_premium: isActive,
+                grind_premium_until: until
+            }));
+        } catch (e) {}
+    }
+
+    function checkGrindPremiumBannerVisibility() {
+        const isHidden = localStorage.getItem('hide_grind_prem_banner') === '1';
+        const banner = document.getElementById('grind-premium-banner');
+        const restoreRow = document.getElementById('grind-restore-prem-row');
+        if (banner && restoreRow) {
+            if (isHidden) {
+                banner.classList.add('hidden');
+                restoreRow.style.display = 'flex';
+            } else {
+                banner.classList.remove('hidden');
+                restoreRow.style.display = 'none';
+            }
+        }
+    }
+
+    window.hideGrindPremiumBanner = function(e) {
+        if (e) e.stopPropagation();
+        localStorage.setItem('hide_grind_prem_banner', '1');
+        checkGrindPremiumBannerVisibility();
+    };
+
+    window.restoreGrindPremiumBanner = function() {
+        localStorage.removeItem('hide_grind_prem_banner');
+        checkGrindPremiumBannerVisibility();
+    };
+
+    // Проверка оферты (читаем из cache_bootstrap и rfl_prem_banner_cache)
+    function isGrindOfertaAccepted() {
+        try {
+            const rawPrem = JSON.parse(localStorage.getItem('rfl_prem_banner_cache') || '{}');
+            if (rawPrem.has_accepted_oferta) return true;
+        } catch (e) {}
+        try {
+            const boot = JSON.parse(localStorage.getItem('cache_bootstrap') || '{}');
+            if (boot && boot.user) {
+                return boot.user.has_accepted_oferta === true || boot.user.has_accepted_oferta === 'true' || boot.user.has_accepted_oferta === 1;
+            }
+        } catch (e) {}
+        return false;
+    }
+
+    function setGrindPremStep(activeId) {
+        ['gprem-step-agreement', 'gprem-step-0', 'gprem-step-1', 'gprem-step-2'].forEach(id => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            if (id === activeId) {
+                el.classList.remove('gstep-hidden');
+                el.classList.add('gstep-active');
+            } else {
+                el.classList.remove('gstep-active');
+                el.classList.add('gstep-hidden');
+            }
+        });
+    }
+
+    window.toggleGrindAgreementNext = function(isAgreed) {
+        const nextBtn = document.getElementById('grind-next-stage-btn');
+        if (!nextBtn) return;
+        if (isAgreed) {
+            nextBtn.classList.remove('gdisabled-terms');
+            nextBtn.removeAttribute('disabled');
+        } else {
+            nextBtn.classList.add('gdisabled-terms');
+            nextBtn.setAttribute('disabled', 'true');
+        }
+    };
+
+    window.acceptGrindTermsAndContinue = async function() {
+        const btn = document.getElementById('grind-next-stage-btn');
+        if (!btn) return;
+        const origHtml = btn.innerHTML;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+        btn.style.pointerEvents = 'none';
+
+        try {
+            const res = await fetch('/api/v1/user/accept_oferta', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ initData: tg.initData || '' })
+            });
+            if (res.ok) {
+                try {
+                    const rawPrem = JSON.parse(localStorage.getItem('rfl_prem_banner_cache') || '{}');
+                    rawPrem.has_accepted_oferta = true;
+                    localStorage.setItem('rfl_prem_banner_cache', JSON.stringify(rawPrem));
+                } catch (e) {}
+                try {
+                    const boot = JSON.parse(localStorage.getItem('cache_bootstrap') || '{}');
+                    if (boot && boot.user) {
+                        boot.user.has_accepted_oferta = true;
+                        localStorage.setItem('cache_bootstrap', JSON.stringify(boot));
+                    }
+                } catch (e) {}
+
+                setGrindPremStep('gprem-step-0');
+                const termsLink = document.getElementById('gprem-global-terms-link');
+                if (termsLink) termsLink.style.display = 'block';
+            } else {
+                if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('error');
+                window.customAlert('Не удалось сохранить согласие. Попробуйте ещё раз.', 'Ошибка', 'error');
+            }
+        } catch (e) {
+            if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('error');
+            window.customAlert('Проверьте интернет-соединение.', 'Ошибка сети', 'error');
+        } finally {
+            btn.innerHTML = origHtml;
+            btn.style.pointerEvents = 'auto';
+        }
+    };
+
+    window.openGrindPremiumModal = function() {
+        if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
+        const termsLink = document.getElementById('gprem-global-terms-link');
+
+        if (isGrindOfertaAccepted()) {
+            setGrindPremStep('gprem-step-0');
+            if (termsLink) termsLink.style.display = 'block';
+        } else {
+            const chk = document.getElementById('grind-terms-checkbox');
+            if (chk) chk.checked = false;
+            window.toggleGrindAgreementNext(false);
+            setGrindPremStep('gprem-step-agreement');
+            if (termsLink) termsLink.style.display = 'none';
+        }
+
+        const modal = document.getElementById('grind-premium-modal');
+        if (modal) modal.classList.add('visible');
+    };
+
+    window.closeGrindPremiumModal = function() {
+        const modal = document.getElementById('grind-premium-modal');
+        if (modal) modal.classList.remove('visible');
+        setTimeout(() => setGrindPremStep('gprem-step-0'), 220);
+    };
+
+    window.showGrindPaymentMethods = function() { setGrindPremStep('gprem-step-1'); };
+    window.backToGrindStep0 = function() { setGrindPremStep('gprem-step-0'); };
+    window.showGrindTradeStep = function() { setGrindPremStep('gprem-step-2'); };
+    window.backToGrindStep1 = function() { setGrindPremStep('gprem-step-1'); };
+
+    // Оплата через Robokassa (action_type при необходимости поменяй под свой бэкенд)
+    const GRIND_PREM_ACTION_TYPE = 'raffles_premium';
+
+    window.buyGrindPremiumRobokassa = async function() {
+        const btn = document.getElementById('gbuy-prem-btn');
+        if (!btn) return;
+        const oldHtml = btn.innerHTML;
+        btn.style.pointerEvents = 'none';
+        btn.innerHTML = `<div class="gpay-icon"><i class="fa-solid fa-spinner fa-spin"></i></div><div class="gpay-info"><span class="gpay-title">Загрузка...</span><span class="gpay-desc">Переход к оплате</span></div>`;
+
+        try {
+            const res = await fetch('/api/v1/payment/create', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    initData: tg.initData || '',
+                    action_type: GRIND_PREM_ACTION_TYPE,
+                    return_origin: window.location.origin
+                }),
+                cache: 'no-store'
+            });
+            const ans = await res.json().catch(() => ({}));
+            if (res.ok && ans.url) {
+                btn.innerHTML = oldHtml;
+                btn.style.pointerEvents = 'auto';
+                closeGrindPremiumModal();
+                window.location.href = ans.url;
+            } else {
+                window.customAlert(ans.detail || 'Не удалось получить ссылку оплаты', 'Ошибка оплаты', 'error');
+                btn.innerHTML = oldHtml;
+                btn.style.pointerEvents = 'auto';
+            }
+        } catch (e) {
+            window.customAlert('Проверьте интернет-соединение', 'Ошибка', 'error');
+            btn.innerHTML = oldHtml;
+            btn.style.pointerEvents = 'auto';
+        }
+    };
+
+    window.buyGrindPremiumSkinsback = async function() {
+        const btn = document.getElementById('gbuy-skinsback-btn');
+        if (!btn) return;
+        const oldHtml = btn.innerHTML;
+        btn.style.pointerEvents = 'none';
+        btn.innerHTML = `<div class="gpay-icon"><i class="fa-solid fa-spinner fa-spin"></i></div><div class="gpay-info"><span class="gpay-title">Загрузка...</span><span class="gpay-desc">Получаем ссылку</span></div>`;
+
+        try {
+            const res = await fetch('/api/v1/payment/skinsback/create', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    initData: tg.initData || '',
+                    action_type: GRIND_PREM_ACTION_TYPE
+                })
+            });
+            const ans = await res.json().catch(() => ({}));
+            if (res.ok && ans.url) {
+                btn.innerHTML = oldHtml;
+                btn.style.pointerEvents = 'auto';
+                closeGrindPremiumModal();
+                window.location.href = ans.url;
+            } else {
+                window.customAlert(ans.detail || 'Не удалось получить ссылку оплаты', 'Ошибка SkinsBack', 'error');
+                btn.innerHTML = oldHtml;
+                btn.style.pointerEvents = 'auto';
+            }
+        } catch (e) {
+            window.customAlert('Проверьте интернет-соединение', 'Ошибка', 'error');
+            btn.innerHTML = oldHtml;
+            btn.style.pointerEvents = 'auto';
+        }
+    };
+
+    window.openGrindModeratorTradeDM = function() {
+        const message = "Привет! Готов обменять 2 кейса грёзы и кошмары на премиум подписку, жду твою трейд ссылку.";
+        const tgLink = `https://t.me/hatelove_twitch?text=${encodeURIComponent(message)}`;
+        if (tg && tg.openTelegramLink) tg.openTelegramLink(tgLink);
+        else if (tg && tg.openLink) tg.openLink(tgLink);
+        else window.open(tgLink, '_blank');
+    };
+
+    // ==========================================
     // 🚀 ЗАПУСК СТРАНИЦЫ (0-МС КЭШ + ПАРАЛЛЕЛЬНАЯ СЕТЬ)
     // ==========================================
+    checkGrindPremiumBannerVisibility();
     restoreSavedTabs();
     hydrateInstantCache();
     initTabSwipe();
