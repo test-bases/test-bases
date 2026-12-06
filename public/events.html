@@ -25,13 +25,13 @@
   </script>
 
   <style>
-    /* === ПАЛИТРА И ПЕРЕМЕННЫЕ В СТИЛЕ RAFFLES === */
+    /* === МАТОВАЯ ГРАФИТОВАЯ ПАЛИТРА В РАЗМЕРАХ RAFFLES === */
     :root {
       --bg: #09090b;
-      --card: #111115;
-      --primary-blue: #6d28d9;
-      --primary-purple: #7c3aed;
-      --primary-purple-light: #c084fc;
+      --card: #131316;
+      --primary-blue: #27272a;
+      --primary-purple: #3f3f46;
+      --primary-purple-light: #d4d4d8;
       --text: #ffffff;
       --text-secondary: #f4f4f5;
       --text-muted: #a1a1aa;
@@ -39,16 +39,16 @@
       --danger: #ff453a;
       --gold: #fbbf24;
 
-      /* Алиасы для совместимости со всеми скриптами и инлайн-стилями */
+      /* Алиасы для совместимости со скриптами и инлайн-стилями */
       --bg-color: #09090b;
       --text-color: #ffffff;
       --text-color-muted: #a1a1aa;
       --accent-neon: #fbbf24;
-      --accent-blue: #c084fc;
+      --accent-blue: #d4d4d8;
       --danger-color: #ff453a;
-      --glass-bg: rgba(17, 17, 21, 0.88);
-      --glass-border: rgba(255, 255, 255, 0.11);
-      --glass-shadow: 0 4px 12px rgba(0, 0, 0, 0.42);
+      --glass-bg: rgba(19, 19, 22, 0.92);
+      --glass-border: rgba(255, 255, 255, 0.09);
+      --glass-shadow: 0 4px 12px rgba(0, 0, 0, 0.38);
       --safe-top-gap: env(safe-area-inset-top, 0px);
     }
 
@@ -73,19 +73,18 @@
     }
 
     ::-webkit-scrollbar { display: none; }
+    .hidden { display: none !important; }
 
-    /* === КАРТОЧКИ В СТИЛЕ RAFFLES (НЕОНОВЫЙ ГРАДИЕНТ БЕЗ КАРТИНОК ИЗ STATIC И БЕЗ ТЯЖЁЛОГО БЛЮРА) === */
+    /* === МАТОВЫЕ КАРТОЧКИ (БЕЗ КАРТИНОК ИЗ STATIC И БЕЗ ТЯЖЁЛОГО БЛЮРА) === */
     .glass-card {
       position: relative;
       overflow: hidden;
       border-radius: 14px;
-      padding: 9px 11px 9px 11px;
-      background-color: var(--card);
-      background-image:
-        radial-gradient(120% 90% at 100% 0%, rgba(124, 58, 237, 0.22) 0%, rgba(109, 40, 217, 0.08) 38%, rgba(17, 17, 21, 0) 72%),
-        linear-gradient(135deg, rgba(17, 17, 23, 0.96) 0%, rgba(12, 12, 16, 0.98) 100%);
-      border: 1px solid rgba(255, 255, 255, 0.11);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      padding: 9px 11px;
+      background-color: #131316;
+      background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.035) 0%, rgba(255, 255, 255, 0) 50%);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.06);
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -93,13 +92,13 @@
       animation: fadeUpIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
     }
 
-    /* === КНОПКИ 1-В-1 КАК В RAFFLES (.btn-main / .m-btn) === */
+    /* === КНОПКИ В РАЗМЕРАХ RAFFLES (МАТОВЫЙ ГРАФИТ) === */
     .premium-btn {
       width: 100%;
-      background: rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.08);
       color: #ffffff;
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
       border-radius: 10px;
       padding: 7.5px 12px;
       font-size: 10.5px;
@@ -119,31 +118,26 @@
       transform: scale3d(0.95, 0.95, 1);
     }
 
-    /* Главная неоновая фиолетовая кнопка (как .btn-main в Raffles) */
     .premium-btn.active-state {
-      background: linear-gradient(135deg, rgba(124, 58, 237, 0.88) 0%, rgba(85, 22, 183, 0.82) 100%);
-      border: 1px solid rgba(216, 180, 254, 0.58);
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.35);
+      background: linear-gradient(180deg, #3f3f46 0%, #2e2e33 100%);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.15);
       color: #ffffff;
       font-weight: 800;
     }
 
-    /* Вторичная акцентная кнопка заданий/покупки (как .prem-btn / .top-winners-btn в Raffles) */
     .premium-btn.task-claim-btn {
-      background: linear-gradient(135deg, rgba(139, 92, 246, 0.42) 0%, rgba(109, 40, 217, 0.28) 100%);
-      border: 1px solid rgba(196, 181, 253, 0.48);
-      box-shadow: 0 2px 10px rgba(139, 92, 246, 0.24), inset 0 1px 1px rgba(255, 255, 255, 0.26);
-      color: #ffffff;
+      background: linear-gradient(180deg, #2a2a2f 0%, #202024 100%);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      color: #f4f4f5;
       font-weight: 800;
-    }
-    .premium-btn.task-claim-btn:active:not(:disabled) {
-      transform: scale3d(0.95, 0.95, 1);
     }
 
     .premium-btn:disabled,
     .premium-btn.locked-state {
-      background: rgba(255, 255, 255, 0.06) !important;
-      border: 1px solid rgba(255, 255, 255, 0.09) !important;
+      background: rgba(255, 255, 255, 0.05) !important;
+      border: 1px solid rgba(255, 255, 255, 0.08) !important;
       color: #a1a1aa !important;
       cursor: not-allowed;
       box-shadow: none !important;
@@ -161,7 +155,7 @@
       transition: background 0.2s ease !important;
     }
     #universal-top-header.scrolled {
-      background: rgba(9, 9, 11, 0.88) !important;
+      background: rgba(9, 9, 11, 0.9) !important;
       backdrop-filter: blur(12px) !important;
       -webkit-backdrop-filter: blur(12px) !important;
       border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
@@ -185,13 +179,11 @@
       z-index: 10 !important;
     }
 
-    body.tour-mode #universal-top-header {
-      z-index: 9993 !important;
-    }
+    body.tour-mode #universal-top-header { z-index: 9993 !important; }
 
-    /* === SUB-HEADER (ПЛОТНЫЙ, КАК .stats-bar В RAFFLES) === */
+    /* === SUB-HEADER === */
     .sub-header {
-      padding: 6px 2px 6px 2px;
+      padding: 6px 2px;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -208,9 +200,9 @@
     }
 
     .tour-help-btn {
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(192, 132, 252, 0.42);
-      color: var(--primary-purple-light);
+      background: #232327;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #d4d4d8;
       width: 20px;
       height: 20px;
       border-radius: 7px;
@@ -222,9 +214,7 @@
       padding: 0;
       transition: transform 0.12s ease;
     }
-    .tour-help-btn:active {
-      transform: scale3d(0.92, 0.92, 1);
-    }
+    .tour-help-btn:active { transform: scale3d(0.92, 0.92, 1); }
 
     .status-pill {
       font-size: 9px;
@@ -232,10 +222,10 @@
       letter-spacing: -0.1px;
       padding: 4.5px 9px;
       border-radius: 8px;
-      background: linear-gradient(135deg, rgba(139, 92, 246, 0.32) 0%, rgba(85, 22, 183, 0.22) 100%);
-      border: 1px solid rgba(192, 132, 252, 0.42);
-      box-shadow: 0 0 10px rgba(139, 92, 246, 0.18), inset 0 1px 1px rgba(255, 255, 255, 0.22);
-      color: #ffffff;
+      background: #232327;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+      color: #f4f4f5;
       text-transform: uppercase;
       cursor: pointer;
       display: inline-flex;
@@ -244,9 +234,7 @@
       transition: transform 0.12s ease;
       user-select: none;
     }
-    .status-pill:active {
-      transform: scale3d(0.95, 0.95, 1);
-    }
+    .status-pill:active { transform: scale3d(0.95, 0.95, 1); }
 
     .status-tier-card {
       background: rgba(255, 255, 255, 0.04);
@@ -258,9 +246,8 @@
       gap: 5px;
     }
     .status-tier-card.active-tier {
-      background: linear-gradient(135deg, rgba(124, 58, 237, 0.2) 0%, rgba(17, 17, 21, 0.9) 100%);
-      border-color: rgba(192, 132, 252, 0.55);
-      box-shadow: 0 0 14px rgba(124, 58, 237, 0.2);
+      background: #1c1c20;
+      border-color: rgba(255, 255, 255, 0.24);
     }
     .status-badge-current {
       font-size: 7px;
@@ -273,21 +260,19 @@
       letter-spacing: 0.4px;
     }
 
-    /* === КОМПАКТНЫЕ GLASS-ТАБЫ 1-В-1 КАК .tabs-bar В RAFFLES === */
+    /* === КОМПАКТНЫЕ ТАБЫ (КАК В RAFFLES, МАТОВЫЙ СЕРЫЙ) === */
     .segment-control:not(#tab-shop .segment-control),
     #tab-shop .segment-control {
       display: flex;
       align-items: center;
-      background: rgba(18, 18, 24, 0.82);
+      background: rgba(18, 18, 22, 0.86);
       border: 1px solid rgba(255, 255, 255, 0.08);
       border-radius: 11px;
       padding: 3px;
       margin: 0;
       gap: 4px;
     }
-    #tab-shop .segment-control {
-      margin-bottom: 8px;
-    }
+    #tab-shop .segment-control { margin-bottom: 8px; }
 
     .segment-control:not(#tab-shop .segment-control) .segment-btn,
     #tab-shop .segment-btn {
@@ -305,7 +290,6 @@
       background: transparent;
       border: 1px solid transparent;
       cursor: pointer;
-      text-transform: none;
       transition: color 0.15s ease, background 0.15s ease, transform 0.12s ease;
     }
     .segment-control:not(#tab-shop .segment-control) .segment-btn:active,
@@ -314,643 +298,13 @@
     }
     .segment-control:not(#tab-shop .segment-control) .segment-btn.active,
     #tab-shop .segment-btn.active {
-      background: linear-gradient(135deg, rgba(139, 92, 246, 0.42) 0%, rgba(109, 40, 217, 0.28) 100%);
-      border-color: rgba(196, 181, 253, 0.42);
-      box-shadow: 0 2px 10px rgba(124, 58, 237, 0.25), inset 0 1px 1px rgba(255, 255, 255, 0.25);
+      background: #2b2b30;
+      border-color: rgba(255, 255, 255, 0.16);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12);
       color: #ffffff;
     }
-
-    /* === КОНТЕНТ ВКЛАДОК === */
-    .tab-content {
-      display: none;
-      padding: 0 12px 110px 12px;
-      animation: fadeUpIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
-    }
-    .tab-content.active { display: block; }
-    .task-list-container {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    /* === СТРОКА ЗАДАНИЯ === */
-    .task-header {
-      display: flex;
-      align-items: center;
-      gap: 9px;
-      width: 100%;
-    }
-    .task-icon {
-      width: 32px;
-      height: 32px;
-      border-radius: 9px;
-      background: linear-gradient(135deg, rgba(139, 92, 246, 0.16) 0%, rgba(109, 40, 217, 0.06) 100%);
-      border: 1px solid rgba(192, 132, 252, 0.28);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 13.5px;
-      color: var(--primary-purple-light);
-      flex-shrink: 0;
-    }
-    .task-text {
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-      flex-grow: 1;
-      min-width: 0;
-    }
-    .task-title {
-      font-size: 11.5px;
-      font-weight: 800;
-      color: #ffffff;
-      line-height: 1.18;
-      letter-spacing: -0.2px;
-      position: relative;
-      top: 0;
-      left: 0;
-    }
-    .task-desc {
-      font-size: 9.5px;
-      color: #e4e4e7;
-      line-height: 1.28;
-      font-weight: 500;
-      letter-spacing: -0.1px;
-      position: relative;
-      top: 0;
-      left: 0;
-    }
-    .task-link {
-      font-size: 8.5px;
-      color: var(--primary-purple-light);
-      text-transform: uppercase;
-      text-align: right;
-      cursor: pointer;
-      font-weight: 800;
-    }
-
-    /* Стрик точки */
-    .streak-steps-mini {
-      display: flex;
-      gap: 3px;
-      margin-top: 3px;
-    }
-    .streak-dot {
-      flex: 1;
-      height: 3px;
-      border-radius: 2px;
-      background: rgba(255, 255, 255, 0.12);
-    }
-    .streak-dot.filled {
-      background: var(--primary-purple-light);
-      box-shadow: 0 0 6px rgba(192, 132, 252, 0.65);
-    }
-
-    /* === СПОЙЛЕР ДЛЯ ВЫПОЛНЕННЫХ ЗАДАНИЙ === */
-    .completed-spoiler {
-      margin-top: 2px;
-      border-radius: 12px;
-      border: 1px solid rgba(255, 255, 255, 0.07);
-      background: rgba(17, 17, 22, 0.6);
-      overflow: hidden;
-    }
-    .completed-spoiler-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 8px 11px;
-      cursor: pointer;
-      font-size: 9.5px;
-      font-weight: 700;
-      color: var(--text-muted);
-      text-transform: uppercase;
-      letter-spacing: 0.35px;
-      user-select: none;
-    }
-    .completed-spoiler-header:active {
-      background: rgba(255, 255, 255, 0.05);
-      color: #ffffff;
-    }
-    .completed-spoiler-content {
-      display: none;
-      flex-direction: column;
-      gap: 7px;
-      padding: 0 8px 8px 8px;
-    }
-    .completed-spoiler.open .completed-spoiler-content { display: flex; }
-    .spoiler-chevron {
-      transition: transform 0.2s ease;
-      font-size: 9.5px;
-    }
-    .completed-spoiler.open .spoiler-chevron { transform: rotate(180deg); }
-
-    /* === МАГАЗИН === */
-    .shop-balance-card {
-      display: flex;
-      flex-direction: row;
-      justify-content: space-between;
-      align-items: center;
-      padding: 8px 11px;
-      margin-bottom: 8px;
-    }
-    .shop-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 8px;
-      margin-top: 4px;
-    }
-    .shop-item {
-      align-items: center;
-      text-align: center;
-      gap: 5px;
-      padding: 9px 8px 9px 8px;
-    }
-    .shop-item-title {
-      font-size: 10.5px;
-      font-weight: 800;
-      color: #ffffff;
-      line-height: 1.18;
-      letter-spacing: -0.15px;
-    }
-    .shop-item-cost {
-      font-size: 9px;
-      color: #d4d4d8;
-      font-weight: 600;
-      margin-bottom: 2px;
-    }
-    .shop-skin-img {
-      width: 100%;
-      height: 105px;
-      object-fit: contain;
-      cursor: zoom-in;
-      transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
-      filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.8));
-    }
-    .shop-skin-img:active {
-      transform: scale3d(1.06, 1.06, 1);
-    }
-
-    /* === ОКНО ОСМОТРА СКИНА === */
-    #skin-inspect-modal { transition: background 0.22s ease; }
-    #skin-inspect-modal.is-zoomed { background: rgba(4, 4, 7, 0.96) !important; }
-    #skin-inspect-modal .bottom-sheet {
-      background: transparent !important;
-      border: none !important;
-      box-shadow: none !important;
-      max-width: 96vw !important;
-      width: 100% !important;
-      padding: 12px 6px !important;
-      position: relative;
-    }
-    #skin-inspect-modal .bottom-sheet > *:not(.inspect-img-box):not(.inspect-close-box) {
-      transition: opacity 0.2s ease, transform 0.2s ease;
-    }
-    #skin-inspect-modal.is-zoomed .bottom-sheet > *:not(.inspect-img-box):not(.inspect-close-box) {
-      opacity: 0 !important;
-      pointer-events: none !important;
-      transform: scale3d(0.95, 0.95, 1);
-    }
-    .inspect-img-box {
-      position: relative;
-      width: 100%;
-      height: 260px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: transparent;
-      margin: 8px 0 12px 0;
-      touch-action: manipulation;
-      z-index: 10;
-    }
-    .inspect-img-zoom {
-      width: 100%;
-      height: auto;
-      max-width: 72vw;
-      max-height: 230px;
-      object-fit: contain;
-      filter: drop-shadow(0 14px 26px rgba(0, 0, 0, 0.92));
-      transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
-      cursor: zoom-in;
-      transform-origin: center center;
-    }
-    .inspect-img-zoom.zoomed {
-      transform: scale3d(1.32, 1.32, 1);
-      cursor: zoom-out;
-    }
-    .inspect-close-box { position: relative; z-index: 20; }
-    .inspect-tags-row {
-      display: flex;
-      gap: 6px;
-      justify-content: center;
-      flex-wrap: wrap;
-      margin-bottom: 14px;
-    }
-    .inspect-pill {
-      font-size: 9.5px;
-      font-weight: 700;
-      padding: 4.5px 10px;
-      border-radius: 8px;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      color: #ffffff;
-      text-transform: uppercase;
-    }
-
-    /* === БЕЗРАМОЧНЫЕ МОДАЛКИ 1-В-1 КАК В RAFFLES === */
-    .modal-overlay {
-      position: fixed;
-      inset: 0;
-      background: rgba(4, 4, 7, 0.88);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      z-index: 99999;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.18s ease;
-      padding: 16px;
-    }
-    .modal-overlay.visible {
-      opacity: 1;
-      pointer-events: auto;
-    }
-    .bottom-sheet {
-      background: transparent;
-      border: none;
-      box-shadow: none;
-      width: 100%;
-      max-width: 295px;
-      border-radius: 16px;
-      padding: 8px 4px;
-      text-align: center;
-      transform: scale3d(0.94, 0.94, 1) translate3d(0, 8px, 0);
-      transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-      will-change: transform;
-    }
-    .modal-overlay.visible .bottom-sheet {
-      transform: scale3d(1, 1, 1) translate3d(0, 0, 0);
-    }
-
-    /* === PULL TO REFRESH (КАК В RAFFLES) === */
-    #pull-to-refresh {
-      position: fixed;
-      top: -60px;
-      left: 0;
-      width: 100%;
-      height: 60px;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      z-index: 2000;
-      color: var(--primary-purple-light);
-      font-size: 16px;
-      pointer-events: none;
-      will-change: transform;
-    }
-    #pull-to-refresh i {
-      text-shadow: 0 0 12px rgba(168, 85, 247, 0.8);
-      transition: color 0.15s ease;
-    }
-
-    /* === РЕЖИМ ОБУЧЕНИЯ (ТУР) === */
-    body.tour-mode #main-scroll-area {
-      position: relative !important;
-      z-index: 9992 !important;
-      height: calc(100vh - 265px) !important;
-      padding-bottom: 20px !important;
-    }
-    body.tour-mode .tab-content {
-      padding-top: 28px !important;
-      animation: none !important;
-    }
-    body.tour-mode #tab-free {
-      padding-bottom: 350px !important;
-    }
-
-    .tour-backdrop {
-      display: none;
-      position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      bottom: 60px;
-      background: rgba(4, 4, 7, 0.78);
-      z-index: 9990;
-      pointer-events: auto;
-    }
-    body.tour-mode .tour-backdrop { display: block; }
-
-    body.tour-mode nav,
-    body.tour-mode footer,
-    body.tour-mode .bottom-nav,
-    body.tour-mode .bottom-bar {
-      position: fixed;
-      z-index: 99995 !important;
-      pointer-events: auto !important;
-    }
-    body.tour-mode .glass-card {
-      opacity: 0.22;
-      filter: blur(4px);
-      -webkit-filter: blur(4px);
-      pointer-events: none !important;
-    }
-    body.tour-mode .sub-header { z-index: 9993 !important; }
-
-    body.tour-mode .glass-card.tour-target-active,
-    body.tour-mode #tg-tasks-list.tour-target-active .glass-card,
-    body.tour-mode .status-pill.tour-target-active {
-      opacity: 1 !important;
-      filter: none !important;
-      -webkit-filter: none !important;
-      transform: translateZ(0) !important;
-      border: 1px solid rgba(192, 132, 252, 0.85) !important;
-      box-shadow: 0 0 22px rgba(124, 58, 237, 0.45), 0 12px 32px rgba(0, 0, 0, 0.9) !important;
-      position: relative;
-      z-index: 9995 !important;
-      pointer-events: none !important;
-    }
-
-    body.tour-no-blur .tour-backdrop {
-      display: block !important;
-      background: transparent !important;
-      pointer-events: auto !important;
-    }
-    body.tour-no-blur .glass-card {
-      opacity: 1 !important;
-      filter: none !important;
-      pointer-events: none !important;
-    }
-
-    .tour-card {
-      position: fixed;
-      bottom: 12px;
-      left: 12px;
-      right: 12px;
-      max-width: 400px;
-      margin: 0 auto;
-      background: linear-gradient(135deg, rgba(22, 18, 34, 0.94) 0%, rgba(12, 12, 16, 0.96) 100%);
-      backdrop-filter: none;
-      -webkit-backdrop-filter: none;
-      border: 1px solid rgba(192, 132, 252, 0.36);
-      box-shadow: 0 0 24px rgba(124, 58, 237, 0.22), 0 16px 48px rgba(0, 0, 0, 0.92), inset 0 1px 1px rgba(255, 255, 255, 0.16);
-      border-radius: 18px;
-      padding: 12px 14px;
-      z-index: 99999;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      animation: tourSlideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1);
-    }
-    .tour-card-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      position: relative;
-      z-index: 10;
-    }
-    .tour-step-badge {
-      font-size: 8.5px;
-      font-weight: 800;
-      color: #ffffff;
-      background: linear-gradient(135deg, rgba(139, 92, 246, 0.78), rgba(109, 40, 217, 0.62));
-      border: 1px solid rgba(216, 180, 254, 0.5);
-      padding: 3px 8px;
-      border-radius: 6px;
-      text-transform: uppercase;
-      letter-spacing: 0.4px;
-    }
-    .tour-close-btn {
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      color: var(--text-muted);
-      width: 24px;
-      height: 24px;
-      border-radius: 7px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 11px;
-      cursor: pointer;
-      padding: 0;
-    }
-    .tour-close-btn:active { color: #ffffff; transform: scale3d(0.92, 0.92, 1); }
-
-    .tour-levitate-stage {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      margin-top: -80px;
-      margin-bottom: 2px;
-      height: 112px;
-      pointer-events: none;
-      position: relative;
-    }
-    .tour-levitate-stage::before {
-  content: '';
-  position: absolute;
-  width: 190px;
-  height: 115px;
-  top: 54%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  background: radial-gradient(
-    ellipse at center,
-    rgba(0, 0, 0, 0.92) 0%,
-    rgba(0, 0, 0, 0.65) 38%,
-    rgba(0, 0, 0, 0.22) 62%,
-    transparent 78%
-  );
-  filter: none;
-  -webkit-filter: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  pointer-events: none;
-  z-index: 1;
-}
-    .tour-img {
-      max-height: 160px;
-      max-width: 225px;
-      object-fit: contain;
-      position: relative;
-      z-index: 2;
-      -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 60%, rgba(0, 0, 0, 0.3) 85%, transparent 100%);
-      mask-image: linear-gradient(to bottom, #000 0%, #000 60%, rgba(0, 0, 0, 0.3) 85%, transparent 100%);
-    }
-    .tour-card-body {
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-      position: relative;
-      z-index: 5;
-    }
-    .tour-title {
-      font-size: 12.5px;
-      font-weight: 800;
-      color: #ffffff;
-      margin: 0;
-      text-transform: uppercase;
-      letter-spacing: -0.15px;
-      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
-    }
-    .tour-text {
-      font-size: 10.5px;
-      color: #e4e4e7;
-      line-height: 1.4;
-      margin: 0;
-      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
-    }
-    .tour-text b { color: #ffffff; }
-    .tour-text span.fire { color: #ff453a; font-weight: 700; }
-    .tour-text span.gold { color: var(--gold); font-weight: 700; }
-    .tour-actions {
-      display: flex;
-      justify-content: space-between;
-      gap: 8px;
-      margin-top: 6px;
-    }
-
-    /* === СТИЛИ ДЛЯ ПИКЕРА СКИНОВ ИЗ MARKET_CACHE === */
-    .filter-spoiler {
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(255, 255, 255, 0.09);
-      border-radius: 10px;
-      margin-bottom: 10px;
-      overflow: hidden;
-    }
-    .filter-spoiler-header {
-      padding: 8px 10px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      cursor: pointer;
-      font-size: 9.5px;
-      font-weight: 700;
-      color: var(--text-muted);
-      text-transform: uppercase;
-      user-select: none;
-    }
-    .filter-spoiler-header:active { color: #ffffff; }
-    .filter-spoiler-body {
-      display: none;
-      flex-direction: column;
-      gap: 8px;
-      padding: 8px 10px 10px 10px;
-      border-top: 1px solid rgba(255, 255, 255, 0.06);
-    }
-    .filter-spoiler.open .filter-spoiler-body { display: flex; }
-    .filter-spoiler.open .spoiler-chevron { transform: rotate(180deg); }
-
-    .custom-select-input {
-      width: 100%;
-      background: rgba(0, 0, 0, 0.45);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      border-radius: 8px;
-      color: #ffffff;
-      padding: 6px 8px;
-      font-size: 10px;
-      outline: none;
-    }
-    .custom-select-input option { background: #111115; color: #ffffff; }
-
-    .market-search-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 7px;
-      max-height: 240px;
-      overflow-y: auto;
-      padding-right: 2px;
-      margin-top: 8px;
-    }
-    .market-skin-card {
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(255, 255, 255, 0.09);
-      border-radius: 10px;
-      padding: 7px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      text-align: center;
-      cursor: pointer;
-      transition: transform 0.12s ease;
-    }
-    .market-skin-card:active {
-      transform: scale3d(0.96, 0.96, 1);
-      border-color: rgba(192, 132, 252, 0.5);
-    }
-    .selected-skin-preview {
-      display: flex;
-      align-items: center;
-      gap: 9px;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 10px;
-      padding: 7px 9px;
-      margin-bottom: 10px;
-    }
-
-    /* === ПРЕЛОАДЕР === */
-    .reload-btn-spinning i {
-      animation: spin-slow 0.8s linear infinite;
-      color: var(--primary-purple-light) !important;
-    }
-    .app-preloader {
-      position: fixed;
-      inset: 0;
-      background: rgba(4, 4, 7, 0.84);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      z-index: 100005;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.2s ease;
-    }
-    .app-preloader.active {
-      opacity: 1;
-      pointer-events: auto;
-    }
-    .preloader-box {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 10px;
-    }
-    .preloader-icon-ring {
-      width: 42px;
-      height: 42px;
-      border-radius: 50%;
-      background: rgba(124, 58, 237, 0.14);
-      border: 1px solid rgba(192, 132, 252, 0.35);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 16px;
-      color: var(--primary-purple-light);
-      box-shadow: 0 0 18px rgba(124, 58, 237, 0.3);
-    }
-
-    @keyframes fadeUpIn {
-      0% { opacity: 0; transform: translate3d(0, 7px, 0); }
-      100% { opacity: 1; transform: translate3d(0, 0, 0); }
-    }
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translate3d(0, 4px, 0); }
-      to { opacity: 1; transform: translate3d(0, 0, 0); }
-    }
-    @keyframes tourSlideUp {
-      from { opacity: 0; transform: translate3d(0, 20px, 0); }
-      to { opacity: 1; transform: translate3d(0, 0, 0); }
-    }
-    @keyframes spin-slow { 100% { transform: rotate(360deg); } }
-    .fa-spin { animation: spin-slow 1s linear infinite !important; }
 
     /* === ВЕРХНИЙ БАННЕР ПОДПИСКИ (КАК В RAFFLES, МАТОВЫЙ СЕРЫЙ) === */
-    .hidden { display: none !important; }
-
     .grind-prem-wrap {
       padding: 0 12px;
       margin-bottom: 8px;
@@ -1018,10 +372,7 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .prem-sub-line b {
-      color: #ffffff;
-      font-weight: 700;
-    }
+    .prem-sub-line b { color: #ffffff; font-weight: 700; }
     .prem-actions {
       display: flex;
       align-items: center;
@@ -1099,7 +450,271 @@
     }
     .restore-prem-pill i.bolt-ic { color: var(--gold); font-size: 9.5px; }
 
-    /* === МОДАЛКА ПОДПИСКИ ГРИНДА (В СТИЛЕ RAFFLES, МАТОВЫЙ СЕРЫЙ) === */
+    /* === КОНТЕНТ ВКЛАДОК === */
+    .tab-content {
+      display: none;
+      padding: 0 12px 110px 12px;
+      animation: fadeUpIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+    .tab-content.active { display: block; }
+    .task-list-container {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    /* === СТРОКА ЗАДАНИЯ === */
+    .task-header {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      width: 100%;
+    }
+    .task-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13.5px;
+      color: #d4d4d8;
+      flex-shrink: 0;
+    }
+    .task-text {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      flex-grow: 1;
+      min-width: 0;
+    }
+    .task-title {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #ffffff;
+      line-height: 1.18;
+      letter-spacing: -0.2px;
+    }
+    .task-desc {
+      font-size: 9.5px;
+      color: #e4e4e7;
+      line-height: 1.28;
+      font-weight: 500;
+      letter-spacing: -0.1px;
+    }
+    .task-link {
+      font-size: 8.5px;
+      color: #d4d4d8;
+      text-transform: uppercase;
+      text-align: right;
+      cursor: pointer;
+      font-weight: 800;
+    }
+
+    /* Стрик точки */
+    .streak-steps-mini {
+      display: flex;
+      gap: 3px;
+      margin-top: 3px;
+    }
+    .streak-dot {
+      flex: 1;
+      height: 3px;
+      border-radius: 2px;
+      background: rgba(255, 255, 255, 0.12);
+    }
+    .streak-dot.filled {
+      background: #d4d4d8;
+    }
+
+    /* === СПОЙЛЕР ДЛЯ ВЫПОЛНЕННЫХ ЗАДАНИЙ === */
+    .completed-spoiler {
+      margin-top: 2px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      background: rgba(17, 17, 22, 0.6);
+      overflow: hidden;
+    }
+    .completed-spoiler-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 11px;
+      cursor: pointer;
+      font-size: 9.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.35px;
+      user-select: none;
+    }
+    .completed-spoiler-header:active {
+      background: rgba(255, 255, 255, 0.05);
+      color: #ffffff;
+    }
+    .completed-spoiler-content {
+      display: none;
+      flex-direction: column;
+      gap: 7px;
+      padding: 0 8px 8px 8px;
+    }
+    .completed-spoiler.open .completed-spoiler-content { display: flex; }
+    .spoiler-chevron {
+      transition: transform 0.2s ease;
+      font-size: 9.5px;
+    }
+    .completed-spoiler.open .spoiler-chevron { transform: rotate(180deg); }
+
+    /* === МАГАЗИН === */
+    .shop-balance-card {
+      display: flex;
+      flex-direction: row;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 11px;
+      margin-bottom: 8px;
+    }
+    .shop-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .shop-item {
+      align-items: center;
+      text-align: center;
+      gap: 5px;
+      padding: 9px 8px;
+    }
+    .shop-item-title {
+      font-size: 10.5px;
+      font-weight: 800;
+      color: #ffffff;
+      line-height: 1.18;
+      letter-spacing: -0.15px;
+    }
+    .shop-item-cost {
+      font-size: 9px;
+      color: #d4d4d8;
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+    .shop-skin-img {
+      width: 100%;
+      height: 105px;
+      object-fit: contain;
+      cursor: zoom-in;
+      transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+      filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.8));
+    }
+    .shop-skin-img:active { transform: scale3d(1.06, 1.06, 1); }
+
+    /* === ОКНО ОСМОТРА СКИНА === */
+    #skin-inspect-modal { transition: background 0.22s ease; }
+    #skin-inspect-modal.is-zoomed { background: rgba(4, 4, 7, 0.96) !important; }
+    #skin-inspect-modal .bottom-sheet {
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+      max-width: 96vw !important;
+      width: 100% !important;
+      padding: 12px 6px !important;
+      position: relative;
+    }
+    #skin-inspect-modal .bottom-sheet > *:not(.inspect-img-box):not(.inspect-close-box) {
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    #skin-inspect-modal.is-zoomed .bottom-sheet > *:not(.inspect-img-box):not(.inspect-close-box) {
+      opacity: 0 !important;
+      pointer-events: none !important;
+      transform: scale3d(0.95, 0.95, 1);
+    }
+    .inspect-img-box {
+      position: relative;
+      width: 100%;
+      height: 260px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: transparent;
+      margin: 8px 0 12px 0;
+      touch-action: manipulation;
+      z-index: 10;
+    }
+    .inspect-img-zoom {
+      width: 100%;
+      height: auto;
+      max-width: 72vw;
+      max-height: 230px;
+      object-fit: contain;
+      filter: drop-shadow(0 14px 26px rgba(0, 0, 0, 0.92));
+      transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+      cursor: zoom-in;
+      transform-origin: center center;
+    }
+    .inspect-img-zoom.zoomed {
+      transform: scale3d(1.32, 1.32, 1);
+      cursor: zoom-out;
+    }
+    .inspect-close-box { position: relative; z-index: 20; }
+    .inspect-tags-row {
+      display: flex;
+      gap: 6px;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .inspect-pill {
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 4.5px 10px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      text-transform: uppercase;
+    }
+
+    /* === БЕЗРАМОЧНЫЕ МОДАЛКИ (КАК В RAFFLES) === */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(4, 4, 7, 0.88);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      z-index: 99999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease;
+      padding: 16px;
+    }
+    .modal-overlay.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .bottom-sheet {
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      width: 100%;
+      max-width: 295px;
+      border-radius: 16px;
+      padding: 8px 4px;
+      text-align: center;
+      transform: scale3d(0.94, 0.94, 1) translate3d(0, 8px, 0);
+      transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+      will-change: transform;
+    }
+    .modal-overlay.visible .bottom-sheet {
+      transform: scale3d(1, 1, 1) translate3d(0, 0, 0);
+    }
+
+    /* === МОДАЛКА ПОДПИСКИ ГРИНДА (ЭТАПЫ ОПЛАТЫ И ОФЕРТЫ) === */
     .gprem-modal-box {
       padding: 12px 8px 54px 8px;
       overflow: hidden;
@@ -1209,7 +824,6 @@
       color: #e4e4e7;
     }
 
-    /* Карточки выбора оплаты */
     .gpay-grid {
       display: flex;
       flex-direction: column;
@@ -1267,121 +881,407 @@
       gap: 2px;
       flex: 1;
     }
-    .gpay-title { font-size: 11.5px; font-weight: 800; color: #ffffff; letter-spacing: -0.2px;
-  <style>
-    /* === МАТОВАЯ СЕРАЯ ТЕМА (ПЕРЕКРЫТИЕ ФИОЛЕТОВОГО) === */
-    :root {
-      --primary-blue: #27272a;
-      --primary-purple: #3f3f46;
-      --primary-purple-light: #d4d4d8;
-      --accent-blue: #d4d4d8;
-    }
+    .gpay-title { font-size: 11.5px; font-weight: 800; color: #ffffff; letter-spacing: -0.2px; }
+    .gpay-desc { font-size: 9.5px; font-weight: 500; color: #a1a1aa; }
+    .gpay-arrow { font-size: 10.5px; color: #a1a1aa; margin-left: 8px; }
 
-    /* Матовые графитовые карточки без фиолетового свечения */
-    .glass-card {
-      background-color: #131316;
-      background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.035) 0%, rgba(255, 255, 255, 0) 50%);
+    .gstep-container { transition: opacity 0.2s ease, transform 0.2s ease; width: 100%; }
+    .gstep-hidden { opacity: 0; transform: scale3d(0.96, 0.96, 1); pointer-events: none; position: absolute; visibility: hidden; }
+    .gstep-active { opacity: 1; transform: scale3d(1, 1, 1); pointer-events: auto; position: relative; visibility: visible; }
+
+    .gmodal-terms-box {
+      background: rgba(0, 0, 0, 0.45);
       border: 1px solid rgba(255, 255, 255, 0.09);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      border-radius: 11px;
+      padding: 10px 11px;
+      max-height: 200px;
+      overflow-y: auto;
+      text-align: left;
+      margin-bottom: 12px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .gmodal-terms-box p {
+      font-size: 9.5px;
+      line-height: 1.4;
+      color: #d4d4d8;
+      margin: 0 0 7px 0;
+    }
+    .gmodal-terms-box p:last-child { margin-bottom: 0; }
+    .gcheckbox-label {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      text-align: left;
+      padding: 4px 2px;
+      margin-bottom: 12px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .gcheckbox-label input[type="checkbox"] {
+      margin-top: 2px;
+      accent-color: #71717a;
+      transform: scale(1.1);
+      flex-shrink: 0;
+    }
+    .gcheckbox-label span {
+      font-size: 9.5px;
+      color: #a1a1aa;
+      line-height: 1.3;
+      font-weight: 600;
+    }
+    .gdisabled-terms {
+      opacity: 0.35 !important;
+      pointer-events: none !important;
     }
 
-    /* Главная кнопка (матовый графит) */
-    .premium-btn.active-state {
-      background: linear-gradient(180deg, #3f3f46 0%, #2e2e33 100%);
+    /* === PULL TO REFRESH === */
+    #pull-to-refresh {
+      position: fixed;
+      top: -60px;
+      left: 0;
+      width: 100%;
+      height: 60px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 2000;
+      color: #d4d4d8;
+      font-size: 16px;
+      pointer-events: none;
+      will-change: transform;
+    }
+    #pull-to-refresh i { transition: color 0.15s ease; }
+
+    /* === РЕЖИМ ОБУЧЕНИЯ (ТУР) — МАТОВЫЙ ГРАФИТ И ТЕНЬ ЗА ЛЯГУШКОЙ БЕЗ БЛЮРА === */
+    body.tour-mode #main-scroll-area {
+      position: relative !important;
+      z-index: 9992 !important;
+      height: calc(100vh - 265px) !important;
+      padding-bottom: 20px !important;
+    }
+    body.tour-mode .tab-content {
+      padding-top: 28px !important;
+      animation: none !important;
+    }
+    body.tour-mode #tab-free { padding-bottom: 350px !important; }
+
+    .tour-backdrop {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 60px;
+      background: rgba(4, 4, 7, 0.78);
+      z-index: 9990;
+      pointer-events: auto;
+    }
+    body.tour-mode .tour-backdrop { display: block; }
+
+    body.tour-mode nav,
+    body.tour-mode footer,
+    body.tour-mode .bottom-nav,
+    body.tour-mode .bottom-bar {
+      position: fixed;
+      z-index: 99995 !important;
+      pointer-events: auto !important;
+    }
+    body.tour-mode .glass-card {
+      opacity: 0.22;
+      filter: blur(4px);
+      -webkit-filter: blur(4px);
+      pointer-events: none !important;
+    }
+    body.tour-mode .sub-header { z-index: 9993 !important; }
+
+    body.tour-mode .glass-card.tour-target-active,
+    body.tour-mode #tg-tasks-list.tour-target-active .glass-card,
+    body.tour-mode .status-pill.tour-target-active {
+      opacity: 1 !important;
+      filter: none !important;
+      -webkit-filter: none !important;
+      transform: translateZ(0) !important;
+      border: 1px solid rgba(255, 255, 255, 0.45) !important;
+      box-shadow: 0 0 18px rgba(255, 255, 255, 0.12), 0 12px 32px rgba(0, 0, 0, 0.9) !important;
+      position: relative;
+      z-index: 9995 !important;
+      pointer-events: none !important;
+    }
+
+    body.tour-no-blur .tour-backdrop {
+      display: block !important;
+      background: transparent !important;
+      pointer-events: auto !important;
+    }
+    body.tour-no-blur .glass-card {
+      opacity: 1 !important;
+      filter: none !important;
+      pointer-events: none !important;
+    }
+
+    .tour-card {
+      position: fixed;
+      bottom: 12px;
+      left: 12px;
+      right: 12px;
+      max-width: 400px;
+      margin: 0 auto;
+      background: #141418;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 16px 44px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      border-radius: 18px;
+      padding: 12px 14px;
+      z-index: 99999;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      animation: tourSlideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .tour-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: relative;
+      z-index: 10;
+    }
+    .tour-step-badge {
+      font-size: 8.5px;
+      font-weight: 800;
+      color: #ffffff;
+      background: #3f3f46;
       border: 1px solid rgba(255, 255, 255, 0.2);
-      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.15);
-      color: #ffffff;
+      padding: 3px 8px;
+      border-radius: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
     }
-
-    /* Кнопка заданий и покупки (приглушённый матовый серый) */
-    .premium-btn.task-claim-btn {
-      background: linear-gradient(180deg, #2a2a2f 0%, #202024 100%);
-      border: 1px solid rgba(255, 255, 255, 0.13);
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-      color: #f4f4f5;
-    }
-
-    /* Активные табы */
-    .segment-control:not(#tab-shop .segment-control) .segment-btn.active,
-    #tab-shop .segment-btn.active {
-      background: #2b2b30;
-      border-color: rgba(255, 255, 255, 0.16);
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-      color: #ffffff;
-    }
-
-    /* Пилюля статуса и кнопка вопроса */
-    .status-pill {
-      background: #232327;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
-      color: #f4f4f5;
-    }
-    .tour-help-btn {
-      background: #232327;
-      border-color: rgba(255, 255, 255, 0.16);
-      color: #d4d4d8;
-    }
-
-    /* Иконки карточек и полоска стрика */
-    .task-icon {
-      background: rgba(255, 255, 255, 0.05);
-      border-color: rgba(255, 255, 255, 0.11);
-      color: #d4d4d8;
-    }
-    .streak-dot.filled {
-      background: #d4d4d8;
-      box-shadow: none;
-    }
-
-    /* Модалка статусов, админка, прелоадер и Pull-to-refresh */
-    .status-tier-card.active-tier {
-      background: #1c1c20;
-      border-color: rgba(255, 255, 255, 0.24);
-      box-shadow: none;
-    }
-    #pull-to-refresh i {
-      color: #d4d4d8;
-      text-shadow: none;
-    }
-    .preloader-icon-ring {
+    .tour-close-btn {
       background: rgba(255, 255, 255, 0.06);
-      border-color: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: var(--text-muted);
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      cursor: pointer;
+      padding: 0;
+    }
+    .tour-close-btn:active { color: #ffffff; transform: scale3d(0.92, 0.92, 1); }
+
+    .tour-levitate-stage {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      margin-top: -80px;
+      margin-bottom: 2px;
+      height: 112px;
+      pointer-events: none;
+      position: relative;
+    }
+    .tour-levitate-stage::before {
+      content: '';
+      position: absolute;
+      width: 190px;
+      height: 115px;
+      top: 54%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: radial-gradient(
+        ellipse at center,
+        rgba(0, 0, 0, 0.92) 0%,
+        rgba(0, 0, 0, 0.65) 38%,
+        rgba(0, 0, 0, 0.22) 62%,
+        transparent 78%
+      );
+      pointer-events: none;
+      z-index: 1;
+    }
+    .tour-img {
+      max-height: 160px;
+      max-width: 225px;
+      object-fit: contain;
+      position: relative;
+      z-index: 2;
+      -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 60%, rgba(0, 0, 0, 0.3) 85%, transparent 100%);
+      mask-image: linear-gradient(to bottom, #000 0%, #000 60%, rgba(0, 0, 0, 0.3) 85%, transparent 100%);
+    }
+    .tour-card-body {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      position: relative;
+      z-index: 5;
+    }
+    .tour-title {
+      font-size: 12.5px;
+      font-weight: 800;
+      color: #ffffff;
+      margin: 0;
+      text-transform: uppercase;
+      letter-spacing: -0.15px;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+    }
+    .tour-text {
+      font-size: 10.5px;
       color: #e4e4e7;
-      box-shadow: none;
+      line-height: 1.4;
+      margin: 0;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+    }
+    .tour-text b { color: #ffffff; }
+    .tour-text span.fire { color: #ff453a; font-weight: 700; }
+    .tour-text span.gold { color: var(--gold); font-weight: 700; }
+    .tour-actions {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    /* === СТИЛИ ДЛЯ ПИКЕРА СКИНОВ ИЗ MARKET_CACHE === */
+    .filter-spoiler {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 10px;
+      margin-bottom: 10px;
+      overflow: hidden;
+    }
+    .filter-spoiler-header {
+      padding: 8px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+      font-size: 9.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      user-select: none;
+    }
+    .filter-spoiler-header:active { color: #ffffff; }
+    .filter-spoiler-body {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      padding: 8px 10px 10px 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .filter-spoiler.open .filter-spoiler-body { display: flex; }
+    .filter-spoiler.open .spoiler-chevron { transform: rotate(180deg); }
+
+    .custom-select-input {
+      width: 100%;
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 8px;
+      color: #ffffff;
+      padding: 6px 8px;
+      font-size: 10px;
+      outline: none;
+    }
+    .custom-select-input option { background: #131316; color: #ffffff; }
+
+    .market-search-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 7px;
+      max-height: 240px;
+      overflow-y: auto;
+      padding-right: 2px;
+      margin-top: 8px;
+    }
+    .market-skin-card {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 10px;
+      padding: 7px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      cursor: pointer;
+      transition: transform 0.12s ease;
     }
     .market-skin-card:active {
+      transform: scale3d(0.96, 0.96, 1);
       border-color: rgba(255, 255, 255, 0.3);
     }
-    #admin-skin-panel .premium-btn {
-      border-color: rgba(255, 255, 255, 0.22) !important;
-    }
-    #admin-skin-modal .bottom-sheet,
-    #admin-skin-picker-modal .bottom-sheet {
-      border-color: rgba(255, 255, 255, 0.14) !important;
+    .selected-skin-preview {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 10px;
+      padding: 7px 9px;
+      margin-bottom: 10px;
     }
     #copyProfileBtn {
       background: #3f3f46 !important;
       border-color: rgba(255, 255, 255, 0.2) !important;
     }
 
-    /* Обучение (тур) в матовом графите */
-    .tour-card {
-      background: #141418;
+    /* === ПРЕЛОАДЕР === */
+    .reload-btn-spinning i {
+      animation: spin-slow 0.8s linear infinite;
+      color: #e4e4e7 !important;
+    }
+    .app-preloader {
+      position: fixed;
+      inset: 0;
+      background: rgba(4, 4, 7, 0.84);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      z-index: 100005;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .app-preloader.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .preloader-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .preloader-icon-ring {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.06);
       border: 1px solid rgba(255, 255, 255, 0.16);
-      box-shadow: 0 16px 44px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      color: #e4e4e7;
     }
-    .tour-step-badge {
-      background: #3f3f46;
-      border-color: rgba(255, 255, 255, 0.2);
-      color: #ffffff;
+
+    @keyframes fadeUpIn {
+      0% { opacity: 0; transform: translate3d(0, 7px, 0); }
+      100% { opacity: 1; transform: translate3d(0, 0, 0); }
     }
-    body.tour-mode .glass-card.tour-target-active,
-    body.tour-mode #tg-tasks-list.tour-target-active .glass-card,
-    body.tour-mode .status-pill.tour-target-active {
-      border-color: rgba(255, 255, 255, 0.45) !important;
-      box-shadow: 0 0 18px rgba(255, 255, 255, 0.12), 0 12px 32px rgba(0, 0, 0, 0.9) !important;
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translate3d(0, 4px, 0); }
+      to { opacity: 1; transform: translate3d(0, 0, 0); }
     }
+    @keyframes tourSlideUp {
+      from { opacity: 0; transform: translate3d(0, 20px, 0); }
+      to { opacity: 1; transform: translate3d(0, 0, 0); }
+    }
+    @keyframes spin-slow { 100% { transform: rotate(360deg); } }
+    .fa-spin { animation: spin-slow 1s linear infinite !important; }
   </style>
 </head>
 <body>
@@ -1419,7 +1319,7 @@
       </div>
   </div>
 
- <main id="main-scroll-area" style="position: fixed; top: 0; left: 0; right: 0; bottom: 60px; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; padding-top: calc(var(--tg-content-safe-area-inset-top, env(safe-area-inset-top, 24px)) + 150px);">
+  <main id="main-scroll-area" style="position: fixed; top: 0; left: 0; right: 0; bottom: 60px; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; padding-top: calc(var(--tg-content-safe-area-inset-top, env(safe-area-inset-top, 24px)) + 150px);">
 
       <!-- ВЕРХНИЙ БАННЕР ПОДПИСКИ -->
       <div class="grind-prem-wrap">
@@ -1527,7 +1427,7 @@
 
           <!-- Кнопка админа (видна только на вкладке Скины) -->
           <div id="admin-skin-panel" style="display: none; margin-bottom: 8px;">
-              <button class="premium-btn" onclick="openAddSkinModal()" style="border-style: dashed; border-color: rgba(192, 132, 252, 0.45);">
+              <button class="premium-btn" onclick="openAddSkinModal()" style="border-style: dashed; border-color: rgba(255, 255, 255, 0.22);">
                   <i class="fa-solid fa-sliders" style="color: var(--gold);"></i> УПРАВЛЕНИЕ СКИНАМИ МАГАЗИНА
               </button>
           </div>
@@ -1768,7 +1668,7 @@
 
   <!-- ЕДИНОЕ ОКНО УПРАВЛЕНИЯ: ДОБАВЛЕНИЕ, РЕДАКТИРОВАНИЕ, УДАЛЕНИЕ -->
   <div id="admin-skin-modal" class="modal-overlay" onclick="if(event.target===this) closeAddSkinModal()">
-      <div class="bottom-sheet" style="background: rgba(14, 14, 19, 0.96); border: 1px solid rgba(192, 132, 252, 0.25); max-width: 315px; max-height: 85vh; overflow-y: auto; padding: 14px 13px; text-align: left;">
+      <div class="bottom-sheet" style="background: rgba(14, 14, 18, 0.96); border: 1px solid rgba(255, 255, 255, 0.14); max-width: 315px; max-height: 85vh; overflow-y: auto; padding: 14px 13px; text-align: left;">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
               <h3 style="margin: 0; font-size: 12.5px; font-weight: 800; color: #fff; text-transform: uppercase;">СКИНЫ МАГАЗИНА</h3>
               <button class="tour-close-btn" onclick="closeAddSkinModal()"><i class="fa-solid fa-xmark"></i></button>
@@ -1831,7 +1731,7 @@
 
   <!-- 2. МОДАЛКА ВЫБОРА СКИНА СО СПОЙЛЕРОМ ФИЛЬТРОВ -->
   <div id="admin-skin-picker-modal" class="modal-overlay" onclick="if(event.target===this) closeSkinPickerModal()">
-      <div class="bottom-sheet" style="background: rgba(14, 14, 19, 0.98); border: 1px solid rgba(192, 132, 252, 0.28); max-width: 340px; padding: 14px; text-align: left;">
+      <div class="bottom-sheet" style="background: rgba(14, 14, 18, 0.98); border: 1px solid rgba(255, 255, 255, 0.16); max-width: 340px; padding: 14px; text-align: left;">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
               <h3 style="margin: 0; font-size: 12.5px; font-weight: 800; color: #fff; text-transform: uppercase;">ВЫБОР ИЗ MARKET_CACHE</h3>
               <button class="tour-close-btn" onclick="closeSkinPickerModal()"><i class="fa-solid fa-xmark"></i></button>
@@ -1882,7 +1782,7 @@
                   </div>
 
                   <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 9px; color: #fff; font-weight: 700; margin-top: 2px;">
-                      <input id="picker-only-weapons" type="checkbox" checked style="accent-color: var(--primary-purple);">
+                      <input id="picker-only-weapons" type="checkbox" checked style="accent-color: #71717a;">
                       Только оружие (без наклеек и граффити)
                   </label>
               </div>
@@ -2113,7 +2013,6 @@
     let isProfileChecking = false;
     let telegramTasksCache = null;
 
-    // Запасной скин
     const DEFAULT_SKIN_FALLBACK = '/static/default_skin.png';
     const STEAM_FALLBACK_IMG = 'https://community.cloudflare.steamstatic.com/economy/image/-9a81dlWLwJ2UUGcVs_nsVtzdOEdtWwKGZZLQHTxDZ7I56KU0Zwwo4NUX4oFJZEHLbXH5ApeO4YmlhxYQknCRvCo04DEVlxkKgpovbSsLQJf0ebcZThH_t26q5GHqPrxN7LEmyVQ7MEpiLuSrYmnjQO3-UdsZGHyd4_Bd1RvM1vV_Va5k-rm1pS8vc6fnXJluD5iuyG6cZ9l4w/180fx180f';
 
@@ -2126,7 +2025,6 @@
         { type: 'ticket', cost: 300, reward: 100, title: '100 Билетов', icon: 'fa-ticket', color: '#38bdf8' }
     ];
 
-    // Переключение спойлера фильтров
     window.togglePickerSpoiler = function() {
         const spoiler = document.getElementById('picker-spoiler');
         if (spoiler) {
@@ -2135,35 +2033,25 @@
         }
     };
 
-    // Надежный CDN Steam через Cloudflare
     function formatSteamImg(url) {
         if (!url) return DEFAULT_SKIN_FALLBACK;
         let clean = url.trim();
-
         if (!clean.startsWith('http://') && !clean.startsWith('https://')) {
-            if (clean.startsWith('//')) {
-                clean = 'https:' + clean;
-            } else {
-                clean = 'https://community.cloudflare.steamstatic.com/economy/image/' + clean;
-            }
+            clean = clean.startsWith('//') ? ('https:' + clean) : ('https://community.cloudflare.steamstatic.com/economy/image/' + clean);
         }
-
         clean = clean.replace('steamcommunity-a.akamaihd.net', 'community.cloudflare.steamstatic.com')
                      .replace('community.akamai.steamstatic.com', 'community.cloudflare.steamstatic.com');
         clean = clean.replace(/\/360fx360f|\/200fx200f|\/180fx180f|\/120fx120f/g, '').replace(/\/+$/, '');
         return clean + '/360fx360f';
     }
 
-    // Кэш изображений в оперативной памяти
     const skinImageMemoryCache = new Map();
 
     function preloadImageAsync(url) {
         return new Promise((resolve) => {
             if (!url || url.includes('default_skin.png')) return resolve(null);
             const targetUrl = formatSteamImg(url);
-            if (skinImageMemoryCache.has(targetUrl)) {
-                return resolve(skinImageMemoryCache.get(targetUrl));
-            }
+            if (skinImageMemoryCache.has(targetUrl)) return resolve(skinImageMemoryCache.get(targetUrl));
             const img = new Image();
             img.decoding = 'async';
             img.referrerPolicy = 'no-referrer';
@@ -2182,11 +2070,8 @@
         });
     }
 
-    function preloadAndCacheSkinImage(url) {
-        preloadImageAsync(url);
-    }
+    function preloadAndCacheSkinImage(url) { preloadImageAsync(url); }
 
-    // Главная функция бесшовного обновления
     window.fullAppReloadWithPreload = async function() {
         const preloader = document.getElementById('app-preloader');
         const reloadBtn = document.getElementById('manual-reload-btn');
@@ -2258,7 +2143,6 @@
 
             shopItems = [...baseTickets, ...freshSkins, ...freshPromos];
 
-            // Предзагружаем первые видимые скины с жёстким лимитом 900мс, чтобы не тормозить открытие
             const preloadingPromise = Promise.allSettled(imagesToPreload.slice(0, 8).map(url => preloadImageAsync(url)));
             const timeoutPromise = new Promise(r => setTimeout(r, 900));
             await Promise.race([preloadingPromise, timeoutPromise]);
@@ -2283,6 +2167,9 @@
         }
     };
 
+    // ==========================================
+    // ⚙️ АДМИНКА СКИНОВ (MARKET_CACHE)
+    // ==========================================
     window.openSkinPickerModal = function() {
         document.getElementById('admin-skin-picker-modal').classList.add('visible');
         fetchMarketSkins();
@@ -2347,14 +2234,10 @@
         const pSel = parseFloat(item.price_rub || 0);
         document.getElementById('selected-skin-price-rub').textContent = `Цена Steam: ~${pSel < 10 ? pSel.toFixed(2) : pSel.toFixed(0)} ₽`;
         document.getElementById('selected-skin-box').style.display = 'flex';
-
         closeSkinPickerModal();
         if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
     };
 
-    // ==========================================
-    // ⚙️ УПРАВЛЕНИЕ СКИНАМИ (ДОБАВИТЬ / ИЗМЕНИТЬ / УДАЛИТЬ)
-    // ==========================================
     let currentAdminSkinMode = 'add';
 
     window.openAddSkinModal = function() {
@@ -2390,28 +2273,18 @@
 
         if (mode === 'add') {
             btnAdd.className = 'premium-btn active-state';
-            btnAdd.style.background = '';
-            btnAdd.style.border = '';
-            btnAdd.style.color = '';
+            btnAdd.style.background = ''; btnAdd.style.border = ''; btnAdd.style.color = '';
             btnEdit.className = 'premium-btn';
-            btnEdit.style.background = 'transparent';
-            btnEdit.style.border = 'none';
-            btnEdit.style.color = 'var(--text-muted)';
-
+            btnEdit.style.background = 'transparent'; btnEdit.style.border = 'none'; btnEdit.style.color = 'var(--text-muted)';
             pickerBlock.style.display = 'block';
             selectorBlock.style.display = 'none';
             groupAdd.style.display = 'flex';
             groupEdit.style.display = 'none';
         } else {
             btnEdit.className = 'premium-btn active-state';
-            btnEdit.style.background = '';
-            btnEdit.style.border = '';
-            btnEdit.style.color = '';
+            btnEdit.style.background = ''; btnEdit.style.border = ''; btnEdit.style.color = '';
             btnAdd.className = 'premium-btn';
-            btnAdd.style.background = 'transparent';
-            btnAdd.style.border = 'none';
-            btnAdd.style.color = 'var(--text-muted)';
-
+            btnAdd.style.background = 'transparent'; btnAdd.style.border = 'none'; btnAdd.style.color = 'var(--text-muted)';
             pickerBlock.style.display = 'none';
             selectorBlock.style.display = 'block';
             groupAdd.style.display = 'none';
@@ -2419,8 +2292,7 @@
 
             const select = document.getElementById('admin-existing-skin-select');
             select.innerHTML = '<option value="">-- Выберите скин --</option>';
-            const currentSkins = shopItems.filter(i => i.type === 'skin');
-            currentSkins.forEach(s => {
+            shopItems.filter(i => i.type === 'skin').forEach(s => {
                 const opt = document.createElement('option');
                 opt.value = s.id;
                 opt.textContent = `${s.title} (${s.cost} 🔥, ост: ${s.quantity ?? 1})`;
@@ -2431,10 +2303,7 @@
     };
 
     window.onExistingSkinSelected = function(skinId) {
-        if (!skinId) {
-            resetAdminSkinForm();
-            return;
-        }
+        if (!skinId) { resetAdminSkinForm(); return; }
         const item = shopItems.find(i => String(i.id) === String(skinId));
         if (!item) return;
 
@@ -2442,7 +2311,6 @@
         document.getElementById('admin-skin-name-val').value = item.title;
         document.getElementById('admin-skin-cost').value = item.cost;
         document.getElementById('admin-skin-qty').value = item.quantity ?? 1;
-
         document.getElementById('selected-skin-title').textContent = item.title;
         document.getElementById('selected-skin-img').src = formatSteamImg(item.image_url);
         document.getElementById('selected-skin-price-rub').textContent = `Текущая цена: ${item.cost} монет`;
@@ -2453,17 +2321,11 @@
         const name = document.getElementById('admin-skin-name-val').value;
         const cost = parseFloat(document.getElementById('admin-skin-cost').value);
         const qty = parseInt(document.getElementById('admin-skin-qty').value) || 1;
-
         if (!name) return window.customAlert("Сначала выберите скин из базы!");
         if (isNaN(cost) || cost <= 0) return window.customAlert("Укажите цену в гринд-монетах!");
 
         try {
-            const res = await window.makeApiRequest('/api/v1/admin/grind/shop/skin/add', {
-                skin_name: name,
-                cost_coins: cost,
-                quantity: qty
-            }, 'POST');
-
+            const res = await window.makeApiRequest('/api/v1/admin/grind/shop/skin/add', { skin_name: name, cost_coins: cost, quantity: qty }, 'POST');
             localStorage.removeItem('cache_shop_skins');
             closeAddSkinModal();
             window.showSuccessModal(res.message || "Скин успешно добавлен!");
@@ -2478,18 +2340,12 @@
         const skinId = document.getElementById('admin-skin-id-val').value;
         const cost = parseFloat(document.getElementById('admin-skin-cost').value);
         const qty = parseInt(document.getElementById('admin-skin-qty').value);
-
         if (!skinId) return window.customAlert("Сначала выберите скин для редактирования!");
         if (isNaN(cost) || cost <= 0) return window.customAlert("Укажите корректную цену!");
         if (isNaN(qty) || qty < 0) return window.customAlert("Укажите корректный остаток!");
 
         try {
-            const res = await window.makeApiRequest('/api/v1/admin/grind/shop/skin/update', {
-                skin_id: skinId,
-                cost_coins: cost,
-                quantity: qty
-            }, 'POST');
-
+            const res = await window.makeApiRequest('/api/v1/admin/grind/shop/skin/update', { skin_id: skinId, cost_coins: cost, quantity: qty }, 'POST');
             closeAddSkinModal();
             window.showSuccessModal(res.message || "Скин успешно обновлён!");
             fetchShopItems();
@@ -2502,15 +2358,11 @@
     window.submitAdminDeleteSkin = async function() {
         const skinId = document.getElementById('admin-skin-id-val').value;
         const skinName = document.getElementById('admin-skin-name-val').value;
-
         if (!skinId) return window.customAlert("Сначала выберите скин для удаления!");
 
         const doDelete = async () => {
             try {
-                const res = await window.makeApiRequest('/api/v1/admin/grind/shop/skin/delete', {
-                    skin_id: skinId
-                }, 'POST');
-
+                const res = await window.makeApiRequest('/api/v1/admin/grind/shop/skin/delete', { skin_id: skinId }, 'POST');
                 closeAddSkinModal();
                 window.showSuccessModal(res.message || `Скин «${skinName}» удалён из магазина!`);
                 fetchShopItems();
@@ -2521,11 +2373,9 @@
         };
 
         if (tg.showConfirm) {
-            tg.showConfirm(`Удалить скин «${skinName}» из магазина?`, (confirmed) => {
-                if (confirmed) doDelete();
-            });
-        } else {
-            if (confirm(`Удалить скин «${skinName}» из магазина?`)) doDelete();
+            tg.showConfirm(`Удалить скин «${skinName}» из магазина?`, (confirmed) => { if (confirmed) doDelete(); });
+        } else if (confirm(`Удалить скин «${skinName}» из магазина?`)) {
+            doDelete();
         }
     };
 
@@ -2547,7 +2397,6 @@
             }
         } catch (e) {}
 
-        // 0-мс статус подписки из кэша
         try {
             const rawPrem = JSON.parse(localStorage.getItem('rfl_prem_banner_cache') || 'null');
             const rawBoot = JSON.parse(localStorage.getItem('cache_bootstrap') || '{}');
@@ -2601,7 +2450,6 @@
             userState.active_referrals_count = data.referrals_count ?? data.active_referrals_count ?? 0;
             userState.referral_activated_at = data.referral_activated_at;
             userState.twitch_status = data.twitch_status;
-
             if (data.grind_settings) grindSettings = data.grind_settings;
 
             try {
@@ -2659,7 +2507,7 @@
         if (statusEl) {
             const chevron = `<i class="fa-solid fa-chevron-right" style="font-size: 7px; opacity: 0.6; margin-left: 2px;"></i>`;
             if (userState.twitch_status === 'subscriber' || userState.twitch_status === 'vip') {
-                statusEl.innerHTML = `<span style="color:#d8b4fe;">Twitch ${userState.twitch_status === 'vip' ? 'VIP' : 'SUB'}</span> ${chevron}`;
+                statusEl.innerHTML = `<span style="color:#c084fc;">Twitch ${userState.twitch_status === 'vip' ? 'VIP' : 'SUB'}</span> ${chevron}`;
             } else if (isVipActive()) {
                 statusEl.innerHTML = `<span style="color:var(--gold);">VIP Бонус</span> ${chevron}`;
             } else {
@@ -2860,7 +2708,7 @@
             const clickAction = task.task_key === 'tg_vote'
                 ? `activeProfileCheck = 'vote'; window.Telegram.WebApp.openTelegramLink('${task.action_url}');`
                 : `window.Telegram.WebApp.openTelegramLink('${task.action_url}');`;
-            linkHtml = `<span class="task-link" style="margin: 0; font-size: 8.5px; cursor: pointer; white-space: nowrap; flex-shrink: 0; display: inline-flex; align-items: center; gap: 3px; color: var(--primary-purple-light); font-weight: 800;" onclick="${clickAction}">${text} <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 7.5px;"></i></span>`;
+            linkHtml = `<span class="task-link" style="margin: 0; font-size: 8.5px; cursor: pointer; white-space: nowrap; flex-shrink: 0; display: inline-flex; align-items: center; gap: 3px; color: #d4d4d8; font-weight: 800;" onclick="${clickAction}">${text} <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 7.5px;"></i></span>`;
         }
 
         let streakHtml = '';
@@ -2880,7 +2728,7 @@
                     <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; width: 100%;">
                         <div style="display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 5px; row-gap: 2px;">
                             <span class="task-desc" style="margin: 0; padding: 0;">${(task.description || '').trim().replace(/(@[a-zA-Z0-9_]+)/g, '<span style="color:#ffffff; font-weight:700;">$1</span>')}</span>
-                            <span onclick="openTgTaskInfoModal('${task.task_key}')" style="color: var(--primary-purple-light); cursor: pointer; text-decoration: underline; margin: 0; padding: 0; font-size: 9.5px; font-weight: 700; white-space: nowrap; line-height: 1.2;">(подробнее)</span>
+                            <span onclick="openTgTaskInfoModal('${task.task_key}')" style="color: #d4d4d8; cursor: pointer; text-decoration: underline; margin: 0; padding: 0; font-size: 9.5px; font-weight: 700; white-space: nowrap; line-height: 1.2;">(подробнее)</span>
                         </div>
                         ${linkHtml}
                     </div>
@@ -2893,13 +2741,11 @@
         if (task.last_claimed_at && !isFinalDay) {
             const timePassed = Date.now() - new Date(task.last_claimed_at).getTime();
             if (task.task_key === 'tg_vote') {
-                const cooldown31DaysMs = 31 * 24 * 60 * 60 * 1000;
-                if (timePassed < cooldown31DaysMs) {
+                if (timePassed < 31 * 24 * 60 * 60 * 1000) {
                     timersToStart.push({ id: `btn-${task.task_key}`, time: task.last_claimed_at, hours: 31 * 24 });
                 }
             } else if (!task.is_completed && (task.is_daily || task.task_key === 'tg_surname' || task.task_key === 'tg_bio')) {
-                const cooldown20HoursMs = 20 * 60 * 60 * 1000;
-                if (timePassed < cooldown20HoursMs) {
+                if (timePassed < 20 * 60 * 60 * 1000) {
                     timersToStart.push({ id: `btn-${task.task_key}`, time: task.last_claimed_at, hours: 20 });
                 }
             }
@@ -2939,19 +2785,14 @@
                 const isOpen = spoiler.classList.toggle('open');
                 if (tg.HapticFeedback) tg.HapticFeedback.selectionChanged();
                 if (isOpen) {
-                    setTimeout(() => {
-                        spoiler.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    }, 100);
+                    setTimeout(() => spoiler.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
                 }
             };
 
             const content = document.createElement('div');
             content.className = 'completed-spoiler-content';
             const completedFragment = document.createDocumentFragment();
-
-            completedTasks.forEach(task => {
-                completedFragment.appendChild(createTaskCard(task, false, timersToStart));
-            });
+            completedTasks.forEach(task => completedFragment.appendChild(createTaskCard(task, false, timersToStart)));
 
             content.appendChild(completedFragment);
             spoiler.appendChild(header);
@@ -2964,7 +2805,7 @@
     }
 
     // ==========================================
-    // ℹ️ МОДАЛКА «ПОДРОБНЕЕ» ДЛЯ ТЕЛЕГРАМ ЗАДАНИЙ
+    // ℹ️ МОДАЛКИ: ПОДРОБНЕЕ, СТАТУСЫ, КАЛЬКУЛЯТОР
     // ==========================================
     window.openTgTaskInfoModal = function(taskKey) {
         const modal = document.getElementById('tg-task-info-modal');
@@ -2985,56 +2826,23 @@
         }
 
         if (task.is_daily) {
-            const currentDay = task.current_day || 0;
-            const totalDays = task.total_days || 7;
-
             contentEl.innerHTML = `
-                <div style="display: flex; justify-content: space-between; font-size: 10.5px; color: #ffffff;">
-                    <span>Текущая серия:</span>
-                    <span style="color: var(--gold); font-weight: 800; font-variant-numeric: tabular-nums;">День ${currentDay}/${totalDays}</span>
-                </div>
-                <div style="display: flex; justify-content: space-between; font-size: 10.5px; color: #ffffff;">
-                    <span>Дни 1–6 (награда):</span>
-                    <span style="color: var(--gold); font-weight: 800; font-variant-numeric: tabular-nums;">+1.0 🔥</span>
-                </div>
-                <div style="display: flex; justify-content: space-between; font-size: 10.5px; color: #ffffff;">
-                    <span>День 7 (Суперприз):</span>
-                    <span style="color: var(--gold); font-weight: 800;">Кейс или +10 🔥</span>
-                </div>
-                <div style="display: flex; justify-content: space-between; font-size: 10.5px; color: #ffffff;">
-                    <span>Интервал сбора:</span>
-                    <span style="color: #ffffff; font-weight: 700;">Раз в 20 часов</span>
-                </div>
-                <div style="display: flex; justify-content: space-between; font-size: 10.5px; color: #ffffff;">
-                    <span>Сброс серии:</span>
-                    <span style="color: var(--danger); font-weight: 700;">Через 48 часов</span>
-                </div>
+                <div style="display: flex; justify-content: space-between; font-size: 10.5px; color: #ffffff;"><span>Текущая серия:</span><span style="color: var(--gold); font-weight: 800; font-variant-numeric: tabular-nums;">День ${task.current_day || 0}/${task.total_days || 7}</span></div>
+                <div style="display: flex; justify-content: space-between; font-size: 10.5px; color: #ffffff;"><span>Дни 1–6 (награда):</span><span style="color: var(--gold); font-weight: 800; font-variant-numeric: tabular-nums;">+1.0 🔥</span></div>
+                <div style="display: flex; justify-content: space-between; font-size: 10.5px; color: #ffffff;"><span>День 7 (Суперприз):</span><span style="color: var(--gold); font-weight: 800;">Кейс или +10 🔥</span></div>
+                <div style="display: flex; justify-content: space-between; font-size: 10.5px; color: #ffffff;"><span>Интервал сбора:</span><span style="color: #ffffff; font-weight: 700;">Раз в 20 часов</span></div>
+                <div style="display: flex; justify-content: space-between; font-size: 10.5px; color: #ffffff;"><span>Сброс серии:</span><span style="color: var(--danger); font-weight: 700;">Через 48 часов</span></div>
             `;
         } else if (taskKey === 'tg_vote') {
             contentEl.innerHTML = `
-                <div style="display: flex; justify-content: space-between; font-size: 10.5px; color: #ffffff;">
-                    <span>Награда:</span>
-                    <span style="color: var(--gold); font-weight: 800;">Кейс | Первооткрыватель + 10.0 🔥</span>
-                </div>
-                <div style="display: flex; justify-content: space-between; font-size: 10.5px; color: #ffffff;">
-                    <span>Периодичность:</span>
-                    <span style="color: var(--gold); font-weight: 800;">Раз в 31 день</span>
-                </div>
-                <div style="display: flex; justify-content: space-between; font-size: 10.5px; color: #ffffff;">
-                    <span>Условие:</span>
-                    <span style="color: #ffffff; font-weight: 700;">Голос (Boost канала)</span>
-                </div>
+                <div style="display: flex; justify-content: space-between; font-size: 10.5px; color: #ffffff;"><span>Награда:</span><span style="color: var(--gold); font-weight: 800;">Кейс | Первооткрыватель + 10.0 🔥</span></div>
+                <div style="display: flex; justify-content: space-between; font-size: 10.5px; color: #ffffff;"><span>Периодичность:</span><span style="color: var(--gold); font-weight: 800;">Раз в 31 день</span></div>
+                <div style="display: flex; justify-content: space-between; font-size: 10.5px; color: #ffffff;"><span>Условие:</span><span style="color: #ffffff; font-weight: 700;">Голос (Boost канала)</span></div>
             `;
         } else {
             contentEl.innerHTML = `
-                <div style="display: flex; justify-content: space-between; font-size: 10.5px; color: #ffffff;">
-                    <span>Награда:</span>
-                    <span style="color: var(--gold); font-weight: 800;">+${task.reward_amount || 2} 🔥</span>
-                </div>
-                <div style="display: flex; justify-content: space-between; font-size: 10.5px; color: #ffffff;">
-                    <span>Тип:</span>
-                    <span style="color: #4ade80; font-weight: 800;">Разовое</span>
-                </div>
+                <div style="display: flex; justify-content: space-between; font-size: 10.5px; color: #ffffff;"><span>Награда:</span><span style="color: var(--gold); font-weight: 800;">+${task.reward_amount || 2} 🔥</span></div>
+                <div style="display: flex; justify-content: space-between; font-size: 10.5px; color: #ffffff;"><span>Тип:</span><span style="color: #4ade80; font-weight: 800;">Разовое</span></div>
             `;
         }
 
@@ -3047,16 +2855,12 @@
         if (modal) modal.classList.remove('visible');
     };
 
-    // ==========================================
-    // 🛡️ МОДАЛКА СТАТУСОВ ГРИНДА
-    // ==========================================
     window.openStatusesModal = function() {
         const modal = document.getElementById('statuses-modal');
         if (!modal) return;
 
         const twitchCoinBoostEl = document.getElementById('modal-twitch-coin-boost');
         if (twitchCoinBoostEl) twitchCoinBoostEl.textContent = grindSettings.twitch_status_boost_coins || 0.5;
-
         const twitchTicketBoostEl = document.getElementById('modal-twitch-ticket-boost');
         if (twitchTicketBoostEl) twitchTicketBoostEl.textContent = grindSettings.twitch_status_free_tickets || 5;
 
@@ -3064,26 +2868,17 @@
         const isVip = !isTwitch && isVipActive();
         const isStandard = !isTwitch && !isVip;
 
-        const cardStandard = document.getElementById('tier-card-standard');
-        const badgeStandard = document.getElementById('tier-badge-standard');
-        if (cardStandard && badgeStandard) {
-            cardStandard.classList.toggle('active-tier', isStandard);
-            badgeStandard.style.display = isStandard ? 'inline-block' : 'none';
-        }
-
-        const cardVip = document.getElementById('tier-card-vip');
-        const badgeVip = document.getElementById('tier-badge-vip');
-        if (cardVip && badgeVip) {
-            cardVip.classList.toggle('active-tier', isVip);
-            badgeVip.style.display = isVip ? 'inline-block' : 'none';
-        }
-
-        const cardTwitch = document.getElementById('tier-card-twitch');
-        const badgeTwitch = document.getElementById('tier-badge-twitch');
-        if (cardTwitch && badgeTwitch) {
-            cardTwitch.classList.toggle('active-tier', isTwitch);
-            badgeTwitch.style.display = isTwitch ? 'inline-block' : 'none';
-        }
+        const setTier = (cardId, badgeId, active) => {
+            const c = document.getElementById(cardId);
+            const b = document.getElementById(badgeId);
+            if (c && b) {
+                c.classList.toggle('active-tier', active);
+                b.style.display = active ? 'inline-block' : 'none';
+            }
+        };
+        setTier('tier-card-standard', 'tier-badge-standard', isStandard);
+        setTier('tier-card-vip', 'tier-badge-vip', isVip);
+        setTier('tier-card-twitch', 'tier-badge-twitch', isTwitch);
 
         modal.classList.add('visible');
         if (tg.HapticFeedback) tg.HapticFeedback.selectionChanged();
@@ -3109,39 +2904,27 @@
 
         const rowRefs = document.getElementById('calc-row-refs');
         if (rowRefs) {
+            rowRefs.style.display = refBonus > 0 ? 'flex' : 'none';
             if (refBonus > 0) {
-                rowRefs.style.display = 'flex';
                 document.getElementById('calc-modal-ref-count').textContent = userState.active_referrals_count;
                 document.getElementById('calc-modal-ref-val').textContent = `+${refBonus.toFixed(1)}`;
-            } else {
-                rowRefs.style.display = 'none';
             }
         }
-
         const rowVip = document.getElementById('calc-row-vip');
         if (rowVip) {
-            if (vipBonus > 0) {
-                rowVip.style.display = 'flex';
-                document.getElementById('calc-modal-vip-val').textContent = `+${vipBonus.toFixed(1)}`;
-            } else {
-                rowVip.style.display = 'none';
-            }
+            rowVip.style.display = vipBonus > 0 ? 'flex' : 'none';
+            if (vipBonus > 0) document.getElementById('calc-modal-vip-val').textContent = `+${vipBonus.toFixed(1)}`;
         }
-
         const rowTwitch = document.getElementById('calc-row-twitch');
         if (rowTwitch) {
+            rowTwitch.style.display = twitchBonus > 0 ? 'flex' : 'none';
             if (twitchBonus > 0) {
-                rowTwitch.style.display = 'flex';
                 document.getElementById('calc-modal-twitch-status').textContent = userState.twitch_status === 'vip' ? 'VIP' : 'SUB';
                 document.getElementById('calc-modal-twitch-val').textContent = `+${twitchBonus.toFixed(1)}`;
-            } else {
-                rowTwitch.style.display = 'none';
             }
         }
 
-        const total = baseReward + refBonus + vipBonus + twitchBonus;
-        document.getElementById('calc-modal-total-reward').textContent = `+${total.toFixed(1)}`;
-
+        document.getElementById('calc-modal-total-reward').textContent = `+${(baseReward + refBonus + vipBonus + twitchBonus).toFixed(1)}`;
         modal.classList.add('visible');
         if (tg.HapticFeedback) tg.HapticFeedback.selectionChanged();
     };
@@ -3152,7 +2935,7 @@
     };
 
     // ==========================================
-    // 🎁 ВЫБОР И ПОЛУЧЕНИЕ НАГРАД (ВКЛЮЧАЯ СУПЕРПРИЗ)
+    // 🎁 ВЫБОР И ПОЛУЧЕНИЕ НАГРАД (СУПЕРПРИЗ)
     // ==========================================
     let pendingSuperPrize = null;
 
@@ -3179,17 +2962,11 @@
     window.handleDailyClaim = function(taskKey, actionUrl, isFinalDay = false) {
         const btn = document.getElementById(`btn-${taskKey}`);
         if (!btn || btn.disabled) return;
-
-        const isFinal = Boolean(
-            isFinalDay ||
-            (taskKey !== 'tg_vote' && btn && (btn.innerHTML.includes('fa-gift') || btn.innerText.includes('ЗАБРАТЬ ПРИЗ')))
-        );
-
+        const isFinal = Boolean(isFinalDay || (taskKey !== 'tg_vote' && (btn.innerHTML.includes('fa-gift') || btn.innerText.includes('ЗАБРАТЬ ПРИЗ'))));
         if (isFinal) {
             window.openSuperPrizeModal(taskKey, actionUrl);
             return;
         }
-
         executeDailyClaim(taskKey, actionUrl, null);
     };
 
@@ -3205,30 +2982,17 @@
         btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
 
         try {
-            const payload = {
-                user_id: tg.initDataUnsafe?.user?.id,
-                task_key: taskKey
-            };
-            if (rewardChoice) {
-                payload.reward_choice = rewardChoice;
-            }
+            const payload = { user_id: tg.initDataUnsafe?.user?.id, task_key: taskKey };
+            if (rewardChoice) payload.reward_choice = rewardChoice;
 
             const data = await window.makeApiRequest('/api/v1/telegram/claim_daily', payload, 'POST');
-
             if (data && data.success) {
                 if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
-
                 const rewardVal = parseFloat(data.reward || 0);
-                if (data.new_coins !== undefined) {
-                    userState.coins = parseFloat(data.new_coins);
-                } else if (rewardVal) {
-                    userState.coins += rewardVal;
-                }
+                if (data.new_coins !== undefined) userState.coins = parseFloat(data.new_coins);
+                else if (rewardVal) userState.coins += rewardVal;
 
-                try {
-                    localStorage.setItem('cache_user_state', JSON.stringify({ ...userState, grind_settings: grindSettings }));
-                } catch (e) {}
-
+                try { localStorage.setItem('cache_user_state', JSON.stringify({ ...userState, grind_settings: grindSettings })); } catch (e) {}
                 updateUI();
 
                 const coinSuccess = pluralize(rewardVal, ['гринд-монета', 'гринд-монеты', 'гринд-монет']);
@@ -3329,9 +3093,7 @@
         if (!container) return;
 
         const adminPanel = document.getElementById('admin-skin-panel');
-        if (adminPanel) {
-            adminPanel.style.display = (userState.is_admin && currentShopTab === 'skins') ? 'block' : 'none';
-        }
+        if (adminPanel) adminPanel.style.display = (userState.is_admin && currentShopTab === 'skins') ? 'block' : 'none';
 
         const tabType = currentShopTab === 'skins' ? 'skin' : (currentShopTab === 'tickets' ? 'ticket' : 'promo');
         const items = shopItems.filter(i => i.type === tabType);
@@ -3342,7 +3104,6 @@
         }
 
         const fragment = document.createDocumentFragment();
-
         items.forEach((item, idx) => {
             const div = document.createElement('div');
             div.className = 'glass-card shop-item';
@@ -3395,11 +3156,9 @@
         const btnSkins = document.getElementById('subtab-skins');
         const btnTickets = document.getElementById('subtab-tickets');
         const btnPromos = document.getElementById('subtab-promos');
-
         if (btnSkins) btnSkins.classList.toggle('active', tab === 'skins');
         if (btnTickets) btnTickets.classList.toggle('active', tab === 'tickets');
         if (btnPromos) btnPromos.classList.toggle('active', tab === 'promos');
-
         renderShopList();
         if (tg.HapticFeedback) tg.HapticFeedback.selectionChanged();
     };
@@ -3459,17 +3218,13 @@
         rarityEl.style.boxShadow = `0 0 10px ${rarityData.color}35`;
 
         document.getElementById('inspect-skin-qty').textContent = item.quantity ? `В наличии: ${item.quantity} шт.` : '1 шт.';
-
         modal.classList.add('visible');
         if (tg.HapticFeedback) tg.HapticFeedback.selectionChanged();
     };
 
     window.closeSkinInspect = function() {
         const modal = document.getElementById('skin-inspect-modal');
-        if (modal) {
-            modal.classList.remove('visible');
-            modal.classList.remove('is-zoomed');
-        }
+        if (modal) { modal.classList.remove('visible'); modal.classList.remove('is-zoomed'); }
         const img = document.getElementById('inspect-skin-img');
         if (img) img.classList.remove('zoomed');
     };
@@ -3487,65 +3242,37 @@
     window.exchangeCoins = async (cost, rewardTickets) => {
         const coinWord = pluralize(cost, ['гринд-монету', 'гринд-монеты', 'гринд-монет']);
         const ticketWord = pluralize(rewardTickets, ['билет', 'билета', 'билетов']);
-
-        if (userState.coins < cost) {
-            return window.customAlert(`Недостаточно гринд-монет! Нужно: ${cost}`);
-        }
+        if (userState.coins < cost) return window.customAlert(`Недостаточно гринд-монет! Нужно: ${cost}`);
 
         const doExchange = async () => {
             try {
                 const response = await fetch('/api/v1/user/grind/exchange', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        initData: tg.initData || window.Telegram?.WebApp?.initData || '',
-                        cost: cost,
-                        tickets_reward: rewardTickets
-                    })
+                    body: JSON.stringify({ initData: tg.initData || window.Telegram?.WebApp?.initData || '', cost: cost, tickets_reward: rewardTickets })
                 });
-
                 if (!response.ok) {
                     const err = await response.json().catch(() => ({}));
                     throw new Error(err.detail || err.error || 'Ошибка обмена');
                 }
-
                 const res = await response.json();
                 userState.coins = parseFloat(res.new_coins);
                 userState.tickets = res.new_tickets;
-
                 localStorage.setItem('cache_user_state', JSON.stringify({ ...userState, grind_settings: grindSettings }));
-
                 try {
                     const b = JSON.parse(localStorage.getItem('cache_bootstrap') || '{}');
-                    if (b && b.user) {
-                        b.user.coins = userState.coins;
-                        b.user.tickets = userState.tickets;
-                        localStorage.setItem('cache_bootstrap', JSON.stringify(b));
-                    }
+                    if (b && b.user) { b.user.coins = userState.coins; b.user.tickets = userState.tickets; localStorage.setItem('cache_bootstrap', JSON.stringify(b)); }
                 } catch (e) {}
-
                 updateUI();
                 sessionStorage.setItem('restore_tab_after_reload', JSON.stringify({ main: 'shop', sub: 'tickets' }));
-
-                window.showSuccessModal(
-                    `Успешно! Вы получили +${rewardTickets} ${ticketWord}.`,
-                    null,
-                    null,
-                    () => window.fullAppReloadWithPreload()
-                );
+                window.showSuccessModal(`Успешно! Вы получили +${rewardTickets} ${ticketWord}.`, null, null, () => window.fullAppReloadWithPreload());
             } catch (e) {
                 window.customAlert(e.message || 'Ошибка обмена');
             }
         };
 
         const ticketVisual = `<i class="fa-solid fa-ticket" style="font-size: 56px; color: #38bdf8; filter: drop-shadow(0 0 18px rgba(56, 189, 248, 0.7));"></i>`;
-
-        window.showBuyConfirm(
-            `+${rewardTickets} ${ticketWord.toUpperCase()}`,
-            `Стоимость: <span style="color: #ff453a; font-weight: 800;">${cost} <i class="fa-solid fa-fire" style="font-size: 10px;"></i> ${coinWord}</span>`,
-            doExchange,
-            ticketVisual
-        );
+        window.showBuyConfirm(`+${rewardTickets} ${ticketWord.toUpperCase()}`, `Стоимость: <span style="color: #ff453a; font-weight: 800;">${cost} <i class="fa-solid fa-fire" style="font-size: 10px;"></i> ${coinWord}</span>`, doExchange, ticketVisual);
     };
 
     window.buySkin = function(skinId, skinName, cost) {
@@ -3558,25 +3285,14 @@
                 const res = await window.makeApiRequest('/api/v1/user/grind/buy_skin', { skin_id: skinId }, 'POST');
                 if (res.success) {
                     if (res.new_coins !== undefined) userState.coins = parseFloat(res.new_coins);
-
                     localStorage.setItem('cache_user_state', JSON.stringify({ ...userState, grind_settings: grindSettings }));
-
                     try {
                         const b = JSON.parse(localStorage.getItem('cache_bootstrap') || '{}');
-                        if (b && b.user) {
-                            b.user.coins = userState.coins;
-                            localStorage.setItem('cache_bootstrap', JSON.stringify(b));
-                        }
+                        if (b && b.user) { b.user.coins = userState.coins; localStorage.setItem('cache_bootstrap', JSON.stringify(b)); }
                     } catch (e) {}
-
                     localStorage.removeItem('cache_shop_skins');
-
                     updateUI();
-                    window.showSuccessModal(
-                        `Скин «${skinName}» успешно добавлен в ваш инвентарь!\nОн сохранён в профиле. Вы можете использовать или забрать его в любое удобное время.`,
-                        null,
-                        skinImg
-                    );
+                    window.showSuccessModal(`Скин «${skinName}» успешно добавлен в ваш инвентарь!\nОн сохранён в профиле. Вы можете использовать или забрать его в любое удобное время.`, null, skinImg);
                     fetchShopItems();
                 }
             } catch (e) {
@@ -3584,12 +3300,7 @@
             }
         };
 
-        window.showBuyConfirm(
-            skinName,
-            `Стоимость: <span style="color: #ff453a; font-weight: 800;">${cost} <i class="fa-solid fa-fire" style="font-size: 10px;"></i> ${coinWord}</span>`,
-            doBuySkin,
-            skinImg
-        );
+        window.showBuyConfirm(skinName, `Стоимость: <span style="color: #ff453a; font-weight: 800;">${cost} <i class="fa-solid fa-fire" style="font-size: 10px;"></i> ${coinWord}</span>`, doBuySkin, skinImg);
     };
 
     window.buyItem = async (val) => {
@@ -3609,38 +3320,20 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ initData: tg.initData || window.Telegram?.WebApp?.initData || '', reward_value: val })
                 });
-
                 if (!response.ok) {
                     const err = await response.json().catch(() => ({}));
                     throw new Error(err.detail || 'Ошибка');
                 }
-
                 const res = await response.json();
-                if (res.new_coins !== undefined) {
-                    userState.coins = parseFloat(res.new_coins);
-                } else {
-                    userState.coins = Math.max(0, userState.coins - val);
-                }
-
+                userState.coins = res.new_coins !== undefined ? parseFloat(res.new_coins) : Math.max(0, userState.coins - val);
                 localStorage.setItem('cache_user_state', JSON.stringify({ ...userState, grind_settings: grindSettings }));
-
                 try {
                     const b = JSON.parse(localStorage.getItem('cache_bootstrap') || '{}');
-                    if (b && b.user) {
-                        b.user.coins = userState.coins;
-                        localStorage.setItem('cache_bootstrap', JSON.stringify(b));
-                    }
+                    if (b && b.user) { b.user.coins = userState.coins; localStorage.setItem('cache_bootstrap', JSON.stringify(b)); }
                 } catch (e) {}
-
                 updateUI();
                 sessionStorage.setItem('restore_tab_after_reload', JSON.stringify({ main: 'shop', sub: 'promos' }));
-
-                window.showSuccessModal(
-                    `Успешно! +${val} монет зачислено на ваш баланс.`,
-                    null,
-                    null,
-                    () => window.fullAppReloadWithPreload()
-                );
+                window.showSuccessModal(`Успешно! +${val} монет зачислено на ваш баланс.`, null, null, () => window.fullAppReloadWithPreload());
             } catch (e) {
                 if (tg.showAlert) tg.showAlert(e.message || 'Не удалось купить');
                 else window.customAlert(e.message || 'Не удалось купить');
@@ -3648,21 +3341,14 @@
         };
 
         const coinsVisual = `<i class="fa-solid fa-coins" style="font-size: 56px; color: var(--gold); filter: drop-shadow(0 0 18px rgba(251, 191, 36, 0.7));"></i>`;
-
-        window.showBuyConfirm(
-            `+${val} основных ${mainCoinWord}`,
-            `Стоимость: <span style="color: #ff453a; font-weight: 800;">${val} <i class="fa-solid fa-fire" style="font-size: 10px;"></i> ${coinWord}</span>`,
-            doBuy,
-            coinsVisual
-        );
+        window.showBuyConfirm(`+${val} основных ${mainCoinWord}`, `Стоимость: <span style="color: #ff453a; font-weight: 800;">${val} <i class="fa-solid fa-fire" style="font-size: 10px;"></i> ${coinWord}</span>`, doBuy, coinsVisual);
     };
 
     // ==========================================
-    // ⚙️ УТИЛИТЫ И НАВИГАЦИЯ
+    // ⚙️ УТИЛИТЫ, МОДАЛКИ И НАВИГАЦИЯ
     // ==========================================
     window.switchMainTab = function(tabId, btnElement) {
         document.querySelectorAll('.segment-control:not(#tab-shop .segment-control) .segment-btn').forEach(btn => btn.classList.remove('active'));
-
         if (btnElement) {
             btnElement.classList.add('active');
         } else {
@@ -3670,11 +3356,9 @@
             const btns = document.querySelectorAll('.segment-control:not(#tab-shop .segment-control) .segment-btn');
             if (btns[tabIdx]) btns[tabIdx].classList.add('active');
         }
-
         document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
         const targetContent = document.getElementById(`tab-${tabId}`);
         if (targetContent) targetContent.classList.add('active');
-
         if (tg.HapticFeedback) tg.HapticFeedback.selectionChanged();
         if (tabId === 'shop') renderShopList();
     };
@@ -3682,51 +3366,34 @@
     function formatErrorMessage(msg) {
         if (!msg || typeof msg !== 'string') return "Произошла непредвиденная ошибка";
         const lower = msg.toLowerCase();
-
         if (lower.includes('streak expired') || lower.includes('streak has expired') || lower.includes('streak was lost') || lower.includes('streak lost') || lower.includes('streak reset') || lower.includes('streak was reset') || lower.includes('missed') || lower.includes('сгорел') || lower.includes('сброшен')) {
             return "Ваша ежедневная серия сгорела! Вы пропустили день, поэтому прогресс сброшен на День 1. Начните серию заново!";
         }
-        if (lower.includes('already claimed') || lower.includes('already collected') || lower.includes('уже забран') || lower.includes('уже получ')) {
-            return "Вы уже забрали сегодняшнюю награду! Возвращайтесь после окончания таймера.";
-        }
-        if (lower.includes('cooldown') || lower.includes('too early') || lower.includes('not ready') || lower.includes('рано')) {
-            return "Время сбора ещё не наступило. Дождитесь завершения кулдауна!";
-        }
-        if (lower.includes('unauthorized') || lower.includes('invalid initdata') || lower.includes('forbidden')) {
-            return "Сессия устарела. Пожалуйста, перезапустите мини-приложение.";
-        }
-        if (lower.includes('failed to fetch') || lower.includes('network') || lower.includes('load failed')) {
-            return "Проблема со связью. Проверьте подключение к интернету.";
-        }
-        if (lower.includes('internal server error') || lower.includes('api error')) {
-            return "Временная ошибка сервера. Попробуйте через пару минут.";
-        }
+        if (lower.includes('already claimed') || lower.includes('already collected') || lower.includes('уже забран') || lower.includes('уже получ')) return "Вы уже забрали сегодняшнюю награду! Возвращайтесь после окончания таймера.";
+        if (lower.includes('cooldown') || lower.includes('too early') || lower.includes('not ready') || lower.includes('рано')) return "Время сбора ещё не наступило. Дождитесь завершения кулдауна!";
+        if (lower.includes('unauthorized') || lower.includes('invalid initdata') || lower.includes('forbidden')) return "Сессия устарела. Пожалуйста, перезапустите мини-приложение.";
+        if (lower.includes('failed to fetch') || lower.includes('network') || lower.includes('load failed')) return "Проблема со связью. Проверьте подключение к интернету.";
+        if (lower.includes('internal server error') || lower.includes('api error')) return "Временная ошибка сервера. Попробуйте через пару минут.";
         return msg;
     }
 
     window.customAlert = function(text, title = 'Внимание', type = 'warning') {
         const oldAlert = document.getElementById('custom-app-alert');
         if (oldAlert) oldAlert.remove();
-
         const translatedText = formatErrorMessage(text);
 
         let iconClass = 'fa-solid fa-triangle-exclamation';
         let iconColor = 'var(--gold)';
-
         if (translatedText.includes('серия сгорела') || translatedText.includes('прогресс сброшен')) {
-            title = 'Серия сгорела';
-            iconClass = 'fa-solid fa-fire';
-            iconColor = '#ff453a';
+            title = 'Серия сгорела'; iconClass = 'fa-solid fa-fire'; iconColor = '#ff453a';
         } else if (type === 'error') {
-            iconClass = 'fa-solid fa-circle-exclamation';
-            iconColor = 'var(--danger)';
+            iconClass = 'fa-solid fa-circle-exclamation'; iconColor = 'var(--danger)';
         }
 
         const overlay = document.createElement('div');
         overlay.id = 'custom-app-alert';
         overlay.className = 'modal-overlay visible';
         overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
-
         overlay.innerHTML = `
             <div class="bottom-sheet" style="max-width: 295px; padding: 14px 8px; text-align: left;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
@@ -3736,36 +3403,25 @@
                     </div>
                     <button class="tour-close-btn" onclick="this.closest('.modal-overlay').remove()"><i class="fa-solid fa-xmark"></i></button>
                 </div>
-                <div style="font-size: 10.5px; color: #f4f4f5; line-height: 1.45; font-weight: 500; margin-bottom: 16px;">
-                    ${translatedText}
-                </div>
+                <div style="font-size: 10.5px; color: #f4f4f5; line-height: 1.45; font-weight: 500; margin-bottom: 16px;">${translatedText}</div>
                 <button class="premium-btn active-state" onclick="this.closest('.modal-overlay').remove()">ПОНЯТНО</button>
             </div>
         `;
         document.body.appendChild(overlay);
-
-        if (window.Telegram?.WebApp?.HapticFeedback) {
-            window.Telegram.WebApp.HapticFeedback.notificationOccurred('warning');
-        }
+        if (window.Telegram?.WebApp?.HapticFeedback) window.Telegram.WebApp.HapticFeedback.notificationOccurred('warning');
     };
 
     window.showBuyConfirm = function(line1, line2, onConfirm, visualContent = null) {
         const overlay = document.createElement('div');
         overlay.className = 'modal-overlay visible';
-
         let timer = null;
-        const closeOverlay = () => {
-            if (timer) clearInterval(timer);
-            overlay.remove();
-        };
+        const closeOverlay = () => { if (timer) clearInterval(timer); overlay.remove(); };
 
         let visualHtml = '';
         if (visualContent) {
-            if (visualContent.trim().startsWith('<')) {
-                visualHtml = `<div style="width: 100%; height: 100px; display: flex; align-items: center; justify-content: center; margin: 4px 0 8px 0;">${visualContent}</div>`;
-            } else {
-                visualHtml = `<div style="width: 100%; height: 155px; display: flex; align-items: center; justify-content: center; margin: 4px 0 10px 0;"><img src="${visualContent}" style="width: 100%; height: 150px; object-fit: contain; filter: drop-shadow(0 14px 28px rgba(0,0,0,0.95)); transform: scale3d(1.06,1.06,1);"></div>`;
-            }
+            visualHtml = visualContent.trim().startsWith('<')
+                ? `<div style="width: 100%; height: 100px; display: flex; align-items: center; justify-content: center; margin: 4px 0 8px 0;">${visualContent}</div>`
+                : `<div style="width: 100%; height: 155px; display: flex; align-items: center; justify-content: center; margin: 4px 0 10px 0;"><img src="${visualContent}" style="width: 100%; height: 150px; object-fit: contain; filter: drop-shadow(0 14px 28px rgba(0,0,0,0.95)); transform: scale3d(1.06,1.06,1);"></div>`;
         }
 
         overlay.onclick = (e) => { if (e.target === overlay) closeOverlay(); };
@@ -3784,7 +3440,6 @@
             </div>
         `;
         document.body.appendChild(overlay);
-
         overlay.querySelector('#confirm-btn-cancel').onclick = closeOverlay;
 
         const buyBtn = overlay.querySelector('#confirm-btn-buy');
@@ -3794,8 +3449,7 @@
             if (secondsLeft > 0) {
                 buyBtn.textContent = `ЖДИТЕ ${secondsLeft}С...`;
             } else {
-                clearInterval(timer);
-                timer = null;
+                clearInterval(timer); timer = null;
                 buyBtn.disabled = false;
                 buyBtn.className = 'premium-btn active-state';
                 buyBtn.textContent = 'КУПИТЬ';
@@ -3814,7 +3468,6 @@
 
     window.showSuccessModal = function(message, promoCode = null, imgUrl = null, onCloseCallback = null) {
         successModalCloseCallback = typeof onCloseCallback === 'function' ? onCloseCallback : null;
-
         const msgEl = document.getElementById('success-message');
         if (msgEl) msgEl.textContent = message;
 
@@ -3823,12 +3476,8 @@
 
         const skinImgEl = document.getElementById('success-skin-img');
         if (skinImgEl) {
-            if (imgUrl) {
-                skinImgEl.src = imgUrl;
-                skinImgEl.style.display = 'block';
-            } else {
-                skinImgEl.style.display = 'none';
-            }
+            if (imgUrl) { skinImgEl.src = imgUrl; skinImgEl.style.display = 'block'; }
+            else { skinImgEl.style.display = 'none'; }
         }
 
         const promoContainer = document.getElementById('success-promo-container');
@@ -3858,7 +3507,6 @@
         const codeElement = el || document.getElementById('success-promo-code');
         if (!codeElement) return;
         const text = codeElement.innerText.trim();
-
         if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(text).then(() => {
                 if (tg.showPopup) tg.showPopup({ message: 'Код скопирован!' });
@@ -3876,19 +3524,14 @@
         textArea.value = text;
         textArea.style.position = "fixed";
         document.body.appendChild(textArea);
-        textArea.focus();
-        textArea.select();
-        try {
-            document.execCommand('copy');
-            if (tg.showPopup) tg.showPopup({ message: 'Код скопирован!' });
-        } catch (err) {}
+        textArea.focus(); textArea.select();
+        try { document.execCommand('copy'); if (tg.showPopup) tg.showPopup({ message: 'Код скопирован!' }); } catch (err) {}
         document.body.removeChild(textArea);
     }
 
     function injectProfilePopup(type) {
         activeProfileCheck = type;
         const root = document.getElementById('profile-popup-root');
-
         const isSurname = type === 'surname';
         const title = isSurname ? 'Ник бота не найден' : 'Ссылка не найдена';
         const botNick = '@HATElavka_bot';
@@ -3901,12 +3544,10 @@
                 <div class="bottom-sheet" style="max-width: 295px;">
                     <h3 style="color:var(--danger); margin:0 0 8px; font-size:14px; font-weight:800;">${title}</h3>
                     <p style="font-size:10.5px; color:#e4e4e7; margin-bottom:12px;">Скопируйте текст и вставьте в поле <b>"${fieldName}"</b>:</p>
-
                     <div style="display:flex; gap:8px; background:rgba(0,0,0,0.45); padding:7px 9px; border-radius:10px; border:1px solid rgba(255,255,255,0.16); margin-bottom:14px;">
-                        <input type="text" readonly value="${isSurname ? botNick : refLink}" style="flex-grow:1; background:transparent; border:none; color:var(--primary-purple-light); font-weight:800; font-size:10px; outline:none; width:100%;">
-                        <button id="copyProfileBtn" style="background:linear-gradient(135deg, rgba(139,92,246,0.7), rgba(109,40,217,0.5)); border:1px solid rgba(216,180,254,0.5); border-radius:7px; color:#fff; width:28px; height:28px; cursor:pointer;"><i class="fa-regular fa-copy"></i></button>
+                        <input type="text" readonly value="${isSurname ? botNick : refLink}" style="flex-grow:1; background:transparent; border:none; color:#d4d4d8; font-weight:800; font-size:10px; outline:none; width:100%;">
+                        <button id="copyProfileBtn" style="border:1px solid rgba(255,255,255,0.2); border-radius:7px; color:#fff; width:28px; height:28px; cursor:pointer;"><i class="fa-regular fa-copy"></i></button>
                     </div>
-
                     <button class="premium-btn" onclick="document.getElementById('profilePopup').remove(); activeProfileCheck = null;">ЗАКРЫТЬ</button>
                 </div>
             </div>`;
@@ -3966,16 +3607,10 @@
                     activeProfileCheck = null;
 
                     const rewardVal = parseFloat(data.reward || 0);
-                    if (data.new_coins !== undefined) {
-                        userState.coins = parseFloat(data.new_coins);
-                    } else if (rewardVal) {
-                        userState.coins += rewardVal;
-                    }
+                    if (data.new_coins !== undefined) userState.coins = parseFloat(data.new_coins);
+                    else if (rewardVal) userState.coins += rewardVal;
 
-                    try {
-                        localStorage.setItem('cache_user_state', JSON.stringify({ ...userState, grind_settings: grindSettings }));
-                    } catch (e) {}
-
+                    try { localStorage.setItem('cache_user_state', JSON.stringify({ ...userState, grind_settings: grindSettings })); } catch (e) {}
                     updateUI();
 
                     const defaultVoteImg = "https://storage.bot-t.com/bot/233790/photos/keysikblin.png";
@@ -4001,7 +3636,6 @@
         setTimeout(() => floatEl.remove(), 900);
     }
 
-    // PULL TO REFRESH (КАК В RAFFLES)
     function initPullToRefresh() {
         const content = document.getElementById('main-scroll-area');
         const ptrContainer = document.getElementById('pull-to-refresh');
@@ -4012,10 +3646,7 @@
         const pullDeadzone = 12;
 
         content.addEventListener('touchstart', (e) => {
-            if (e.target.closest('button, a, .segment-btn, .status-pill')) {
-                isPulling = false;
-                return;
-            }
+            if (e.target.closest('button, a, .segment-btn, .status-pill, .premium-banner')) { isPulling = false; return; }
             if (content.scrollTop <= 0) {
                 startY = e.touches[0].clientY;
                 isPulling = true;
@@ -4031,19 +3662,17 @@
             if (diff > pullDeadzone && content.scrollTop <= 0) {
                 if (e.cancelable) e.preventDefault();
                 pulledDistance = Math.min(Math.pow(diff - pullDeadzone, 0.85), 110);
-
                 if (!ptrRaf) {
                     ptrRaf = requestAnimationFrame(() => {
                         content.style.transform = `translate3d(0, ${pulledDistance}px, 0)`;
                         ptrContainer.style.transform = `translate3d(0, ${pulledDistance}px, 0)`;
                         icon.style.transform = `rotate(${pulledDistance * 2.5}deg)`;
-                        icon.style.color = pulledDistance > 60 ? "#34c759" : "var(--primary-purple-light)";
+                        icon.style.color = pulledDistance > 60 ? "#34c759" : "#d4d4d8";
                         ptrRaf = null;
                     });
                 }
             } else if (diff < 0) {
-                isPulling = false;
-                pulledDistance = 0;
+                isPulling = false; pulledDistance = 0;
             }
         }, { passive: false });
 
@@ -4060,7 +3689,6 @@
                 content.style.transform = `translate3d(0, 60px, 0)`;
                 ptrContainer.style.transform = `translate3d(0, 60px, 0)`;
                 icon.style.animation = 'spin-slow 0.9s linear infinite';
-
                 setTimeout(() => {
                     content.style.transform = '';
                     ptrContainer.style.transform = '';
@@ -4077,26 +3705,20 @@
         });
     }
 
-    // HAPTIC FEEDBACK
     document.body.addEventListener('click', (e) => {
-        if (e.target.closest('button, .segment-btn, .footer-item, .status-pill')) {
+        if (e.target.closest('button, .segment-btn, .footer-item, .status-pill, .premium-banner')) {
             if (window.Telegram?.WebApp?.HapticFeedback) {
                 try { window.Telegram.WebApp.HapticFeedback.impactOccurred('light'); } catch (err) {}
             }
         }
     });
 
-    // ==========================================
-    // 📱 ВОССТАНОВЛЕНИЕ ВКЛАДКИ И СВАЙП
-    // ==========================================
     function restoreSavedTabs() {
         const pendingRestore = sessionStorage.getItem('restore_tab_after_reload');
         if (!pendingRestore) return;
-
         try {
             const { main, sub } = JSON.parse(pendingRestore);
             sessionStorage.removeItem('restore_tab_after_reload');
-
             if (main && main !== 'tasks') {
                 const tabButtons = document.querySelectorAll('.segment-control:not(#tab-shop .segment-control) .segment-btn');
                 const idx = main === 'free' ? 1 : (main === 'shop' ? 2 : 0);
@@ -4114,13 +3736,11 @@
         if (!scrollArea) return;
 
         let startX = 0, startY = 0, isTouching = false;
-
         scrollArea.addEventListener('touchstart', (e) => {
             if (e.touches.length !== 1) return;
             if (document.body.classList.contains('tour-mode')) return;
             if (document.querySelector('.modal-overlay.visible')) return;
             if (e.target.closest('input, select, textarea')) return;
-
             startX = e.touches[0].clientX;
             startY = e.touches[0].clientY;
             isTouching = true;
@@ -4129,22 +3749,17 @@
         scrollArea.addEventListener('touchend', (e) => {
             if (!isTouching) return;
             isTouching = false;
-
             const diffX = e.changedTouches[0].clientX - startX;
             const diffY = e.changedTouches[0].clientY - startY;
-
             if (Math.abs(diffX) > Math.abs(diffY) && Math.abs(diffX) > 55) {
                 const currentTabEl = document.querySelector('.segment-control:not(#tab-shop .segment-control) .segment-btn.active');
                 const allTabBtns = Array.from(document.querySelectorAll('.segment-control:not(#tab-shop .segment-control) .segment-btn'));
                 let currentIndex = allTabBtns.indexOf(currentTabEl);
                 if (currentIndex === -1) currentIndex = 0;
-
                 if (diffX < -55 && currentIndex < mainTabs.length - 1) {
-                    const nextIndex = currentIndex + 1;
-                    window.switchMainTab(mainTabs[nextIndex], allTabBtns[nextIndex]);
+                    window.switchMainTab(mainTabs[currentIndex + 1], allTabBtns[currentIndex + 1]);
                 } else if (diffX > 55 && currentIndex > 0) {
-                    const prevIndex = currentIndex - 1;
-                    window.switchMainTab(mainTabs[prevIndex], allTabBtns[prevIndex]);
+                    window.switchMainTab(mainTabs[currentIndex - 1], allTabBtns[currentIndex - 1]);
                 }
             }
         }, { passive: true });
@@ -4163,13 +3778,11 @@
         const modal = document.getElementById('ticket-success-modal');
         if (modal) modal.classList.add('visible');
     };
-
     window.closeTicketSuccessModal = function() {
         const modal = document.getElementById('ticket-success-modal');
         if (modal) modal.classList.remove('visible');
     };
 
-    // Плавный контролируемый скролл с мягкой кубической кривой (easeInOutCubic)
     function smoothScrollTour(element, targetY, duration = 700) {
         if (tourScrollRaf) cancelAnimationFrame(tourScrollRaf);
         const startY = element.scrollTop;
@@ -4182,17 +3795,10 @@
         function stepScroll(currentTime) {
             const elapsed = currentTime - startTime;
             const t = Math.min(elapsed / duration, 1);
-            // Мягкое плавное ускорение и плавное торможение
-            const ease = t < 0.5
-                ? 4 * t * t * t
-                : 1 - Math.pow(-2 * t + 2, 3) / 2;
-
+            const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
             element.scrollTop = startY + diff * ease;
-            if (t < 1) {
-                tourScrollRaf = requestAnimationFrame(stepScroll);
-            } else {
-                tourScrollRaf = null;
-            }
+            if (t < 1) tourScrollRaf = requestAnimationFrame(stepScroll);
+            else tourScrollRaf = null;
         }
         tourScrollRaf = requestAnimationFrame(stepScroll);
     }
@@ -4264,7 +3870,6 @@
 
         const mainTabBtn = document.querySelectorAll('.segment-control:not(#tab-shop .segment-control) .segment-btn')[0];
         if (mainTabBtn) window.switchMainTab('tasks', mainTabBtn);
-
         const scrollArea = document.getElementById('main-scroll-area');
         if (scrollArea) scrollArea.scrollTo({ top: 0, behavior: 'smooth' });
 
@@ -4292,19 +3897,14 @@
 
     function renderCurrentTourStep() {
         const step = grindTourSteps[currentTourStep];
-
         if (step.tab) {
             const tabBtnIndex = step.tab === 'tasks' ? 0 : (step.tab === 'free' ? 1 : 2);
             const tabButtons = document.querySelectorAll('.segment-control:not(#tab-shop .segment-control) .segment-btn');
             if (tabButtons[tabBtnIndex]) window.switchMainTab(step.tab, tabButtons[tabBtnIndex]);
         }
-
-        if (step.subTab && typeof window.switchShopSubTab === 'function') {
-            window.switchShopSubTab(step.subTab);
-        }
+        if (step.subTab && typeof window.switchShopSubTab === 'function') window.switchShopSubTab(step.subTab);
 
         document.querySelectorAll('.tour-target-active').forEach(el => el.classList.remove('tour-target-active'));
-
         if (step.noBlur) document.body.classList.add('tour-no-blur');
         else document.body.classList.remove('tour-no-blur');
 
@@ -4314,17 +3914,11 @@
 
         const stageEl = document.getElementById('tour-img-stage');
         const imgEl = document.getElementById('tour-img');
-
-        if (step.img) {
-            stageEl.style.display = 'flex';
-            imgEl.src = step.img;
-        } else {
-            stageEl.style.display = 'none';
-        }
+        if (step.img) { stageEl.style.display = 'flex'; imgEl.src = step.img; }
+        else { stageEl.style.display = 'none'; }
 
         const prevBtn = document.getElementById('tour-prev-btn');
         const nextBtn = document.getElementById('tour-next-btn');
-
         prevBtn.style.visibility = currentTourStep === 0 ? 'hidden' : 'visible';
         nextBtn.textContent = currentTourStep === grindTourSteps.length - 1 ? 'ПОНЯТНО 👍' : 'ДАЛЕЕ ➔';
 
@@ -4337,26 +3931,8 @@
             if (target && scrollArea) {
                 target.classList.add('tour-target-active');
 
-                const STEP_SCROLL_CONFIG = {
-                    0: 160,
-                    1: 0,
-                    2: 'bottom',
-                    3: 160,
-                    4: 'bottom',
-                    5: 160
-                };
-
-                // Длительность плавного скролла (в мс) — замедлено на 4-м шаге и на спуске витрины
-                const STEP_DURATION_CONFIG = {
-                    0: 450,
-                    1: 450,
-                    2: 1200,
-                    3: 1300, // Шаг 4 (Ежедневный билет) — замедленный и плавный
-                    4: 2000, // Индекс 4 / Шаг 5 (Витрина скинов CS2) — медленный плавный спуск вниз
-                    5: 500
-                };
-
-                const scrollDuration = STEP_DURATION_CONFIG[currentTourStep] || 500;
+                const STEP_SCROLL_CONFIG = { 0: 160, 1: 0, 2: 'bottom', 3: 160, 4: 'bottom', 5: 160 };
+                const STEP_DURATION_CONFIG = { 0: 450, 1: 450, 2: 1200, 3: 1300, 4: 2000, 5: 500 };
 
                 if (STEP_SCROLL_CONFIG[currentTourStep] !== undefined) {
                     let targetY = STEP_SCROLL_CONFIG[currentTourStep];
@@ -4364,30 +3940,28 @@
                         if (currentTourStep === 4) scrollArea.scrollTop = 0;
                         targetY = scrollArea.scrollHeight;
                     }
-                    smoothScrollTour(scrollArea, targetY, scrollDuration);
+                    smoothScrollTour(scrollArea, targetY, STEP_DURATION_CONFIG[currentTourStep] || 500);
                 }
             }
         }, 120);
     }
 
     // ==========================================
-    // ⚡ ВЕРХНИЙ БАННЕР ПОДПИСКИ (СТАТУС / СКРЫТИЕ)
+    // ⚡ ПОДПИСКА: БАННЕР, МОДАЛКА, ОПЛАТА И ВОЗВРАТ
     // ==========================================
+    const GRIND_PREM_ACTION_TYPE = 'raffles_premium';
     let grindHasActivePremium = false;
     let grindPremiumUntil = null;
+    let grindPaymentPollTimer = null;
 
     function updateGrindPremiumUI(uData) {
         if (!uData || typeof uData !== 'object') return;
 
-        // Поддерживаем и отдельное поле гринда, и общую подписку Raffles
         const until = uData.grind_premium_until || uData.raffles_premium_until || null;
         let isActive = false;
-
         if (until) {
             const dt = new Date(until);
-            if (!isNaN(dt.getTime()) && dt > new Date()) {
-                isActive = true;
-            }
+            if (!isNaN(dt.getTime()) && dt > new Date()) isActive = true;
         } else if (uData.has_grind_premium || uData.has_raffles_premium) {
             isActive = true;
         }
@@ -4400,59 +3974,36 @@
         const actionBtn = document.getElementById('grind-prem-action-btn');
         const modalBtn = document.getElementById('gmodal-premium-action-btn');
         const modalExtendText = document.getElementById('gmodal-premium-extend-text');
-
         if (!banner || !descText || !actionBtn) return;
 
         if (isActive) {
             const dtUntil = until ? new Date(until) : null;
-            const untilStr = (dtUntil && !isNaN(dtUntil.getTime()))
-                ? dtUntil.toLocaleDateString('ru-RU')
-                : 'активно';
+            const untilStr = (dtUntil && !isNaN(dtUntil.getTime())) ? dtUntil.toLocaleDateString('ru-RU') : 'активно';
 
             banner.classList.add('active-sub');
-            descText.innerHTML = `
-                <div class="prem-title-line">
-                    <span class="prem-dot"></span>
-                    <span>Подписка активна</span>
-                </div>
-                <div class="prem-sub-line">Действует до <b>${untilStr}</b></div>
-            `;
+            descText.innerHTML = `<div class="prem-title-line"><span class="prem-dot"></span><span>Подписка активна</span></div><div class="prem-sub-line">Действует до <b>${untilStr}</b></div>`;
             actionBtn.className = 'prem-btn active-badge';
             actionBtn.innerHTML = `<i class="fa-solid fa-rotate-right" style="font-size: 8.5px;"></i> Продлить`;
 
-            if (modalBtn) {
-                modalBtn.innerHTML = `<i class="fa-solid fa-rotate-right"></i> Продлить`;
-            }
+            if (modalBtn) modalBtn.innerHTML = `<i class="fa-solid fa-rotate-right"></i> Продлить`;
             if (modalExtendText) {
                 let extendStr = '30 дней';
                 if (dtUntil && !isNaN(dtUntil.getTime())) {
-                    const extDate = new Date(dtUntil.getTime() + 30 * 24 * 60 * 60 * 1000);
-                    extendStr = extDate.toLocaleDateString('ru-RU');
+                    extendStr = new Date(dtUntil.getTime() + 30 * 24 * 60 * 60 * 1000).toLocaleDateString('ru-RU');
                 }
                 modalExtendText.textContent = `Подписка будет продлена до ${extendStr}`;
                 modalExtendText.style.display = 'block';
             }
         } else {
             banner.classList.remove('active-sub');
-            descText.innerHTML = `
-                <div class="prem-title-line">
-                    <span class="prem-dot"></span>
-                    <span>Премиум-подписка Гринд</span>
-                </div>
-                <div class="prem-sub-line">Буст наград и бонусы на <b>30 дней</b></div>
-            `;
+            descText.innerHTML = `<div class="prem-title-line"><span class="prem-dot"></span><span>Премиум-подписка Гринд</span></div><div class="prem-sub-line">Буст наград и бонусы на <b>30 дней</b></div>`;
             actionBtn.className = 'prem-btn';
             actionBtn.innerHTML = `<i class="fa-solid fa-bolt" style="color: var(--gold);"></i> Подключить`;
 
-            if (modalBtn) {
-                modalBtn.innerHTML = `<i class="fa-solid fa-bolt" style="color: var(--gold);"></i> Подключить`;
-            }
-            if (modalExtendText) {
-                modalExtendText.style.display = 'none';
-            }
+            if (modalBtn) modalBtn.innerHTML = `<i class="fa-solid fa-bolt" style="color: var(--gold);"></i> Подключить`;
+            if (modalExtendText) modalExtendText.style.display = 'none';
         }
 
-        // Бережно синхронизируем кэш, не затирая поля Raffles
         try {
             const prevCache = JSON.parse(localStorage.getItem('rfl_prem_banner_cache') || '{}');
             localStorage.setItem('rfl_prem_banner_cache', JSON.stringify({
@@ -4470,13 +4021,8 @@
         const banner = document.getElementById('grind-premium-banner');
         const restoreRow = document.getElementById('grind-restore-prem-row');
         if (banner && restoreRow) {
-            if (isHidden) {
-                banner.classList.add('hidden');
-                restoreRow.style.display = 'flex';
-            } else {
-                banner.classList.remove('hidden');
-                restoreRow.style.display = 'none';
-            }
+            banner.classList.toggle('hidden', isHidden);
+            restoreRow.style.display = isHidden ? 'flex' : 'none';
         }
     }
 
@@ -4491,7 +4037,6 @@
         checkGrindPremiumBannerVisibility();
     };
 
-    // Проверка оферты (читаем из cache_bootstrap и rfl_prem_banner_cache)
     function isGrindOfertaAccepted() {
         try {
             const rawPrem = JSON.parse(localStorage.getItem('rfl_prem_banner_cache') || '{}');
@@ -4510,26 +4055,17 @@
         ['gprem-step-agreement', 'gprem-step-0', 'gprem-step-1', 'gprem-step-2'].forEach(id => {
             const el = document.getElementById(id);
             if (!el) return;
-            if (id === activeId) {
-                el.classList.remove('gstep-hidden');
-                el.classList.add('gstep-active');
-            } else {
-                el.classList.remove('gstep-active');
-                el.classList.add('gstep-hidden');
-            }
+            el.classList.toggle('gstep-active', id === activeId);
+            el.classList.toggle('gstep-hidden', id !== activeId);
         });
     }
 
     window.toggleGrindAgreementNext = function(isAgreed) {
         const nextBtn = document.getElementById('grind-next-stage-btn');
         if (!nextBtn) return;
-        if (isAgreed) {
-            nextBtn.classList.remove('gdisabled-terms');
-            nextBtn.removeAttribute('disabled');
-        } else {
-            nextBtn.classList.add('gdisabled-terms');
-            nextBtn.setAttribute('disabled', 'true');
-        }
+        nextBtn.classList.toggle('gdisabled-terms', !isAgreed);
+        if (isAgreed) nextBtn.removeAttribute('disabled');
+        else nextBtn.setAttribute('disabled', 'true');
     };
 
     window.acceptGrindTermsAndContinue = async function() {
@@ -4553,10 +4089,7 @@
                 } catch (e) {}
                 try {
                     const boot = JSON.parse(localStorage.getItem('cache_bootstrap') || '{}');
-                    if (boot && boot.user) {
-                        boot.user.has_accepted_oferta = true;
-                        localStorage.setItem('cache_bootstrap', JSON.stringify(boot));
-                    }
+                    if (boot && boot.user) { boot.user.has_accepted_oferta = true; localStorage.setItem('cache_bootstrap', JSON.stringify(boot)); }
                 } catch (e) {}
 
                 setGrindPremStep('gprem-step-0');
@@ -4578,7 +4111,6 @@
     window.openGrindPremiumModal = function() {
         if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
         const termsLink = document.getElementById('gprem-global-terms-link');
-
         if (isGrindOfertaAccepted()) {
             setGrindPremStep('gprem-step-0');
             if (termsLink) termsLink.style.display = 'block';
@@ -4589,7 +4121,6 @@
             setGrindPremStep('gprem-step-agreement');
             if (termsLink) termsLink.style.display = 'none';
         }
-
         const modal = document.getElementById('grind-premium-modal');
         if (modal) modal.classList.add('visible');
     };
@@ -4605,9 +4136,6 @@
     window.showGrindTradeStep = function() { setGrindPremStep('gprem-step-2'); };
     window.backToGrindStep1 = function() { setGrindPremStep('gprem-step-1'); };
 
-    // Оплата через Robokassa (action_type при необходимости поменяй под свой бэкенд)
-    const GRIND_PREM_ACTION_TYPE = 'raffles_premium';
-
     window.buyGrindPremiumRobokassa = async function() {
         const btn = document.getElementById('gbuy-prem-btn');
         if (!btn) return;
@@ -4619,15 +4147,13 @@
             const res = await fetch('/api/v1/payment/create', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    initData: tg.initData || '',
-                    action_type: GRIND_PREM_ACTION_TYPE,
-                    return_origin: window.location.origin
-                }),
+                body: JSON.stringify({ initData: tg.initData || '', action_type: GRIND_PREM_ACTION_TYPE, return_origin: window.location.origin }),
                 cache: 'no-store'
             });
             const ans = await res.json().catch(() => ({}));
             if (res.ok && ans.url) {
+                localStorage.setItem('pending_grind_prem_payment', String(Date.now()));
+                localStorage.setItem('prev_grind_prem_until', String(grindPremiumUntil || ''));
                 btn.innerHTML = oldHtml;
                 btn.style.pointerEvents = 'auto';
                 closeGrindPremiumModal();
@@ -4655,13 +4181,12 @@
             const res = await fetch('/api/v1/payment/skinsback/create', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    initData: tg.initData || '',
-                    action_type: GRIND_PREM_ACTION_TYPE
-                })
+                body: JSON.stringify({ initData: tg.initData || '', action_type: GRIND_PREM_ACTION_TYPE })
             });
             const ans = await res.json().catch(() => ({}));
             if (res.ok && ans.url) {
+                localStorage.setItem('pending_grind_prem_payment', String(Date.now()));
+                localStorage.setItem('prev_grind_prem_until', String(grindPremiumUntil || ''));
                 btn.innerHTML = oldHtml;
                 btn.style.pointerEvents = 'auto';
                 closeGrindPremiumModal();
@@ -4686,6 +4211,88 @@
         else window.open(tgLink, '_blank');
     };
 
+    async function syncGrindPremiumStatusFromServer(showSuccessToast = false) {
+        try {
+            const res = await fetch('/api/v1/user/me', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ initData: tg.initData || '' }),
+                cache: 'no-store'
+            });
+            if (!res.ok) return false;
+            const uData = await res.json();
+            if (!uData) return false;
+
+            const prevUntil = localStorage.getItem('prev_grind_prem_until') || '';
+            updateGrindPremiumUI(uData);
+
+            const newUntil = String(uData.grind_premium_until || uData.raffles_premium_until || '');
+            const isUpgraded = grindHasActivePremium && (showSuccessToast || (newUntil && newUntil !== prevUntil));
+
+            if (isUpgraded && localStorage.getItem('pending_grind_prem_payment')) {
+                localStorage.removeItem('pending_grind_prem_payment');
+                localStorage.removeItem('prev_grind_prem_until');
+                if (grindPaymentPollTimer) { clearInterval(grindPaymentPollTimer); grindPaymentPollTimer = null; }
+
+                const untilStr = grindPremiumUntil ? new Date(grindPremiumUntil).toLocaleDateString('ru-RU') : '';
+                window.showSuccessModal(`Подписка успешно активирована${untilStr ? ` до ${untilStr}` : ''}!`);
+                updateUI();
+                return true;
+            }
+        } catch (e) {}
+        return false;
+    }
+
+    function startGrindPaymentReturnWatcher() {
+        if (grindPaymentPollTimer) clearInterval(grindPaymentPollTimer);
+        let attempts = 0;
+        grindPaymentPollTimer = setInterval(async () => {
+            attempts++;
+            const pendingTs = parseInt(localStorage.getItem('pending_grind_prem_payment') || '0', 10);
+            if (!pendingTs || (Date.now() - pendingTs > 600000) || attempts > 60) {
+                clearInterval(grindPaymentPollTimer);
+                grindPaymentPollTimer = null;
+                return;
+            }
+            if (!document.hidden) await syncGrindPremiumStatusFromServer(false);
+        }, 3000);
+    }
+
+    function initGrindPaymentReturnHandlers() {
+        const urlParams = new URLSearchParams(window.location.search);
+        const paidParam = urlParams.get('paid');
+
+        if (paidParam === '1') {
+            localStorage.setItem('pending_grind_prem_payment', String(Date.now()));
+            window.history.replaceState({}, document.title, window.location.pathname);
+            setTimeout(() => syncGrindPremiumStatusFromServer(true), 250);
+            startGrindPaymentReturnWatcher();
+        } else if (paidParam === '0') {
+            localStorage.removeItem('pending_grind_prem_payment');
+            window.history.replaceState({}, document.title, window.location.pathname);
+            setTimeout(() => window.customAlert('Платёж был отменён. Вы можете повторить попытку в любой момент.', 'Оплата не завершена', 'error'), 300);
+        } else if (localStorage.getItem('pending_grind_prem_payment')) {
+            const pendingTs = parseInt(localStorage.getItem('pending_grind_prem_payment') || '0', 10);
+            if (Date.now() - pendingTs < 600000) {
+                setTimeout(() => syncGrindPremiumStatusFromServer(false), 300);
+                startGrindPaymentReturnWatcher();
+            } else {
+                localStorage.removeItem('pending_grind_prem_payment');
+            }
+        }
+
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden && localStorage.getItem('pending_grind_prem_payment')) {
+                syncGrindPremiumStatusFromServer(false);
+            }
+        });
+        window.addEventListener('focus', () => {
+            if (localStorage.getItem('pending_grind_prem_payment')) {
+                syncGrindPremiumStatusFromServer(false);
+            }
+        });
+    }
+
     // ==========================================
     // 🚀 ЗАПУСК СТРАНИЦЫ (0-МС КЭШ + ПАРАЛЛЕЛЬНАЯ СЕТЬ)
     // ==========================================
@@ -4694,26 +4301,20 @@
     hydrateInstantCache();
     initTabSwipe();
     initPullToRefresh();
+    initGrindPaymentReturnHandlers();
 
-    // Объединение шапки top_nav + локальных меню и лёгкий скролл-слушатель
     function unifyHeader() {
         const topHeader = document.getElementById('universal-top-header');
         const questsMenus = document.getElementById('quests-sticky-menus');
         const scrollArea = document.getElementById('main-scroll-area');
-
         if (topHeader && questsMenus) {
-            if (questsMenus.parentElement !== topHeader) {
-                topHeader.appendChild(questsMenus);
-            }
-            if (scrollArea && topHeader.offsetHeight > 50) {
-                scrollArea.style.paddingTop = (topHeader.offsetHeight + 8) + 'px';
-            }
+            if (questsMenus.parentElement !== topHeader) topHeader.appendChild(questsMenus);
+            if (scrollArea && topHeader.offsetHeight > 50) scrollArea.style.paddingTop = (topHeader.offsetHeight + 8) + 'px';
         }
     }
 
     const headerSyncInterval = setInterval(() => {
-        const topHeader = document.getElementById('universal-top-header');
-        if (topHeader) {
+        if (document.getElementById('universal-top-header')) {
             unifyHeader();
             clearInterval(headerSyncInterval);
         }
@@ -4750,7 +4351,6 @@
                 userState.lastGrindTime = res.last_grind_at;
 
                 localStorage.setItem('cache_user_state', JSON.stringify({ ...userState, grind_settings: grindSettings }));
-
                 try {
                     const b = JSON.parse(localStorage.getItem('cache_bootstrap') || '{}');
                     if (b && b.user) {
@@ -4771,12 +4371,8 @@
         });
     }
 
-    // Обновляем кулдауны раз в минуту с паузой в фоновом режиме
-    setInterval(() => {
-        if (!document.hidden) updateUI();
-    }, 60000);
+    setInterval(() => { if (!document.hidden) updateUI(); }, 60000);
 
-    // Параллельная фоновая актуализация всех данных
     Promise.allSettled([
         checkMaintenance(),
         init(),
